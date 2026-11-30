@@ -37,3 +37,14 @@ export function leadsReturnPath(state: unknown): string {
   if (typeof returnTo === "string" && /^\/leads(\?[^#]*)?$/.test(returnTo)) return returnTo;
   return "/leads";
 }
+
+/**
+ * The list view to return to when opening a lead from wherever the user is now.
+ * On a lead page (`/leads/:id`) that is the list view that page was itself opened
+ * from, so list -> lead A -> nearby lead B -> Back still lands on the original
+ * filtered list; anywhere else it is the current address (validated on return).
+ */
+export function currentLeadsListView(location: { pathname: string; search: string; state: unknown }): string {
+  if (location.pathname.startsWith("/leads/")) return leadsReturnPath(location.state);
+  return `${location.pathname}${location.search}`;
+}

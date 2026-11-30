@@ -2,7 +2,7 @@ import type { MouseEvent } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { leadsReturnPath, openLeadFromClick } from "@/lib/lead-navigation";
+import { currentLeadsListView, leadsReturnPath, openLeadFromClick } from "@/lib/lead-navigation";
 
 const click = (modifiers: { ctrlKey?: boolean; metaKey?: boolean } = {}) =>
   ({
@@ -83,5 +83,20 @@ describe("returning from a lead to the list view it was opened from", () => {
     for (const bad of ["https://evil.example/leads", "//evil.example", "/leads/abc", "/settings", "/leadsX", "/leads?status=x#frag", "javascript:alert(1)"]) {
       expect(leadsReturnPath({ returnTo: bad })).toBe("/leads");
     }
+  });
+});
+
+describe("currentLeadsListView", () => {
+  it("uses the current list address when on the leads list", () => {
+    expect(currentLeadsListView({ pathname: "/leads", search: "?status=cancelled", state: null })).toBe("/leads?status=cancelled");
+  });
+
+  it("carries the original list view forward from a lead page (lead A -> nearby lead B)", () => {
+    expect(currentLeadsListView({ pathname: "/leads/lead-a", search: "", state: { returnTo: "/leads?status=urgent_job" } }))
+      .toBe("/leads?status=urgent_job");
+  });
+
+  it("falls back to All Leads from a lead page that was not opened from the list", () => {
+    expect(currentLeadsListView({ pathname: "/leads/lead-a", search: "", state: null })).toBe("/leads");
   });
 });
