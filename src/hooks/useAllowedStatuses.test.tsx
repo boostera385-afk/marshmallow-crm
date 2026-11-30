@@ -69,3 +69,11 @@ it("hides paid leads when Paid is not granted", async () => {
   const { result } = renderHook(() => useAllowedStatuses(), { wrapper });
   await waitFor(() => expect(result.current.filterLeads(leads).map((l) => l.id)).toEqual([C]));
 });
+
+it("reports the rules as not loaded until this user's visibility rows arrive", async () => {
+  state.visibility = [{ user_id: "17000000-0000-4000-8000-000000000002", status: "cancelled", is_visible: true }];
+  const { result } = renderHook(() => useAllowedStatuses(), { wrapper });
+  expect(result.current.statusesLoaded).toBe(false);
+  await waitFor(() => expect(result.current.statusesLoaded).toBe(true));
+  expect(result.current.allowedStatuses.has("cancelled")).toBe(true);
+});

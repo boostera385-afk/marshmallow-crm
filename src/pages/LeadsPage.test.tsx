@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useEffect } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LeadsPage from "./LeadsPage";
 import { LEADS_DELTA_LIMIT, LEADS_FULL_RECONCILE_MS, LEADS_VISIBILITY_CHECK_MS, resetLeadsSyncState } from "@/lib/leads-sync";
@@ -35,6 +35,7 @@ const state = vi.hoisted(() => ({
   pendingMetadata: [] as PendingMetadata[],
   metadataRows: {} as Record<string, Record<string, unknown>[]>,
   metadataErrors: {} as Record<string, { message: string; code?: string }>,
+  statusesLoaded: true,
 }));
 
 const has = (read: Read, method: string, first?: unknown) =>
@@ -133,8 +134,10 @@ vi.mock("@/contexts/NotepadContext", () => {
 });
 vi.mock("@/hooks/useAllowedStatuses", () => {
   // Stable identities, like the real hook's memoized values.
-  const value = { filterLeads: <T,>(rows: T[]) => rows, allowedStatuses: new Set(["new"]) };
-  return { useAllowedStatuses: () => value };
+  const filterLeads = <T,>(rows: T[]) => rows;
+  const loaded = { filterLeads, allowedStatuses: new Set(["new", "cancelled"]), statusesLoaded: true };
+  const loading = { filterLeads, allowedStatuses: new Set(["new"]), statusesLoaded: false };
+  return { useAllowedStatuses: () => (state.statusesLoaded ? loaded : loading) };
 });
 vi.mock("@/lib/leadsCache", () => ({
   readLeadsCacheEntry: async () => state.cache,
@@ -198,6 +201,7 @@ beforeEach(() => {
   state.pendingMetadata = [];
   state.metadataRows = {};
   state.metadataErrors = {};
+  state.statusesLoaded = true;
   vi.mocked(subscribeToLeadChanges).mockClear();
   localStorage.removeItem("leadsViewMode");
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
@@ -561,5 +565,35 @@ describe("Leads page: plain Operator safe reads", () => {
     await advance(15_000);
     expect(deltaReads()).toHaveLength(0);
     expect(fullReads()).toHaveLength(0);
+  });
+});
+
+describe("Leads page: keeping the list view when returning from a lead", () => {
+  let currentUrl = "";
+  function UrlProbe() {
+    const location = useLocation();
+    currentUrl = `${location.pathname}${location.search}`;
+    return null;
+  }
+  const renderAt = (url: string) =>
+    render(<MemoryRouter initialEntries={[url]}><LeadsPage /><UrlProbe /></MemoryRouter>);
+
+  it("stays on Cancelled while the visibility rules are still loading", async () => {
+    state.statusesLoaded = false; // e.g. cached rules expired while the user read a lead
+    renderAt("/leads?status=cancelled");
+    await advance(0);
+    expect(currentUrl).toBe("/leads?status=cancelled");
+  });
+
+  it("stays on Cancelled once the rules load and allow it", async () => {
+    renderAt("/leads?status=cancelled");
+    await advance(0);
+    expect(currentUrl).toBe("/leads?status=cancelled");
+  });
+
+  it("still resets a status the loaded rules do not allow", async () => {
+    renderAt("/leads?status=scammed");
+    await advance(0);
+    expect(currentUrl).toBe("/leads");
   });
 });

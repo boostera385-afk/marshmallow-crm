@@ -55,7 +55,7 @@ import {
 } from "@/lib/leads-sync";
 import { LEADS_INDEX_COLUMNS } from "@/lib/leads-index-columns";
 import { Plus, Search, Download, Share2, X, SlidersHorizontal, BarChart3, Puzzle, FileText, Calendar as CalendarIcon, LayoutGrid, List, MapPin, Copy, RefreshCw } from "lucide-react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { useNotepad } from "@/contexts/NotepadContext";
 import LeadCard from "@/components/leads/LeadCard";
 import LeadTable from "@/components/leads/LeadTable";
@@ -207,6 +207,10 @@ export default function LeadsPage() {
   const isAnyNotepadOpen = activeUserIds.length > 0;
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  // The exact list view (status filter, search, Need Attention) a lead is opened
+  // from, so the lead page's Back returns here instead of to All Leads.
+  const listViewPath = `${location.pathname}${location.search}`;
 
   const [leads, setLeads] = useState<Lead[]>([]);
   const [sharedLeads, setSharedLeads] = useState<Lead[]>([]);
@@ -273,9 +277,13 @@ export default function LeadsPage() {
   // Processors and Operators add leads by neither route.
   const canAddViaExtension = canAddLeadViaExtension(role, profile);
 
-  const { filterLeads, allowedStatuses } = useAllowedStatuses();
+  const { filterLeads, allowedStatuses, statusesLoaded } = useAllowedStatuses();
 
+  // Keep the requested status (e.g. Cancelled) while the visibility rules are
+  // still loading; resetting then would throw the user back to All Leads for a
+  // status they are allowed to see. Leads are still filtered by the rules.
   const safeStatusFilter =
+    !statusesLoaded ||
     rawStatusFilter === "all" ||
     allowedStatuses.has(rawStatusFilter) ||
     // opr_admin only: a tagged lead they own can still move the status filter.
@@ -1652,7 +1660,7 @@ export default function LeadsPage() {
                     {urgentNeedsCxReply.map((row) => redactLeadForOperator(row, role)).map((l) => (
                       <tr
                         key={l.id}
-                        onClick={(event) => openLeadFromClick(event, l.id, navigate)}
+                        onClick={(event) => openLeadFromClick(event, l.id, navigate, listViewPath)}
                         className="cursor-pointer border-t border-border/40 transition-colors hover:bg-muted/40"
                         title="Open lead"
                       >
@@ -1774,7 +1782,7 @@ export default function LeadsPage() {
                   return (
                     <tr
                       key={l.id}
-                      onClick={(event) => openLeadFromClick(event, l.id, navigate)}
+                      onClick={(event) => openLeadFromClick(event, l.id, navigate, listViewPath)}
                       className="cursor-pointer border-t border-border/40 transition-colors hover:bg-muted/40"
                       title="Open lead"
                     >

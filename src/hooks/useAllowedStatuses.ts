@@ -93,6 +93,11 @@ export function useAllowedStatuses() {
 
   return {
     allowedStatuses: statuses,
+    // False until this user's visibility rules have loaded (also after the cached
+    // rules expire, e.g. when returning from a lead after a while). Until then
+    // `allowedStatuses` is only the role default and may lack a per-user grant,
+    // so callers must not treat a status missing from it as forbidden yet.
+    statusesLoaded: allowedStatuses !== undefined,
     filterLeads,
   };
 }

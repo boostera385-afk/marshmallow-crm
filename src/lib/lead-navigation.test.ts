@@ -2,7 +2,7 @@ import type { MouseEvent } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { openLeadFromClick } from "@/lib/lead-navigation";
+import { leadsReturnPath, openLeadFromClick } from "@/lib/lead-navigation";
 
 const click = (modifiers: { ctrlKey?: boolean; metaKey?: boolean } = {}) =>
   ({
@@ -44,5 +44,44 @@ describe("openLeadFromClick", () => {
 
     expect(open).toHaveBeenCalledWith("/leads/lead-123", "_blank", "noopener,noreferrer");
     expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe("returning from a lead to the list view it was opened from", () => {
+  it("remembers the list view (status, search) when the lead is opened from it", () => {
+    const navigate = vi.fn() as unknown as NavigateFunction;
+
+    openLeadFromClick(click(), "lead-123", navigate, "/leads?status=cancelled&search=Tampa");
+
+    expect(navigate).toHaveBeenCalledWith("/leads/lead-123", { state: { returnTo: "/leads?status=cancelled&search=Tampa" } });
+  });
+
+  it("does not attach list state to a new-tab open", () => {
+    const navigate = vi.fn() as unknown as NavigateFunction;
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+
+    openLeadFromClick(click({ ctrlKey: true }), "lead-123", navigate, "/leads?status=cancelled");
+
+    expect(open).toHaveBeenCalledWith("/leads/lead-123", "_blank", "noopener,noreferrer");
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the remembered filtered view", () => {
+    expect(leadsReturnPath({ returnTo: "/leads?status=cancelled" })).toBe("/leads?status=cancelled");
+    expect(leadsReturnPath({ returnTo: "/leads?attention=1" })).toBe("/leads?attention=1");
+    expect(leadsReturnPath({ returnTo: "/leads" })).toBe("/leads");
+  });
+
+  it("falls back to All Leads when the lead was opened from anywhere else", () => {
+    expect(leadsReturnPath(null)).toBe("/leads");
+    expect(leadsReturnPath(undefined)).toBe("/leads");
+    expect(leadsReturnPath({})).toBe("/leads");
+    expect(leadsReturnPath({ returnTo: 42 })).toBe("/leads");
+  });
+
+  it("never sends the user outside the leads list", () => {
+    for (const bad of ["https://evil.example/leads", "//evil.example", "/leads/abc", "/settings", "/leadsX", "/leads?status=x#frag", "javascript:alert(1)"]) {
+      expect(leadsReturnPath({ returnTo: bad })).toBe("/leads");
+    }
   });
 });
