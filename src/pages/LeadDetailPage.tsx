@@ -1,7 +1,8 @@
 import { onScheduleRequirementSaved } from "@/lib/schedule-requirement";
 import { redactLeadForOperator, withOperatorLocation } from "@/lib/operator-privacy";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { leadsReturnPath } from "@/lib/lead-navigation";
 import { useCallback } from "react";
 import type { ChangeEvent, ElementType } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -128,6 +129,9 @@ const SectionHeader = ({
 export default function LeadDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  // The leads-list view this lead was opened from (e.g. Cancelled), else All Leads.
+  const backToLeads = leadsReturnPath(location.state);
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, role, profile, canAccess } = useAuth();
 
@@ -353,7 +357,7 @@ export default function LeadDetailPage() {
 
     if (error || !lead) {
       toast.error("Lead not found");
-      navigate("/leads");
+      navigate(backToLeads);
       return;
     }
 
@@ -366,7 +370,7 @@ export default function LeadDetailPage() {
     setFormFromLead(typedLead);
     await fetchProfilesAndMeta(typedLead);
     setLoading(false);
-  }, [id, isNew, navigate, role]);
+  }, [id, isNew, navigate, role, backToLeads]);
 
   const fetchPhotos = async (currentLeadId: string) => {
     const { data } = await supabase
@@ -453,7 +457,7 @@ export default function LeadDetailPage() {
         { event: "DELETE", schema: "public", table: "leads", filter: `id=eq.${leadId}` },
         () => {
           toast.error("This lead was deleted");
-          navigate("/leads");
+          navigate(backToLeads);
         },
       )
       .subscribe();
@@ -461,7 +465,7 @@ export default function LeadDetailPage() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [leadId, isNew, user?.id, navigate]);
+  }, [leadId, isNew, user?.id, navigate, backToLeads]);
 
   // A schedule requirement saved from a prompt in this tab updates this page too, so a
   // later "Save Lead" cannot write the old value back.
@@ -1335,7 +1339,7 @@ export default function LeadDetailPage() {
         <div className="flex flex-col gap-5 px-5 py-5 sm:px-6 sm:py-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="flex min-w-0 items-start gap-3">
-              <Button variant="ghost" size="icon" onClick={() => navigate("/leads")} className="mt-1 shrink-0 rounded-xl" aria-label="Back to leads">
+              <Button variant="ghost" size="icon" onClick={() => navigate(backToLeads)} className="mt-1 shrink-0 rounded-xl" aria-label="Back to leads">
                 <ArrowLeft className="h-5 w-5" />
               </Button>
 

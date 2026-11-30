@@ -2,7 +2,7 @@ import ScheduleRequirementDialog from "./ScheduleRequirementDialog";
 import { promptsForNewSchedule, requestScheduleRequirementPrompt } from "@/lib/schedule-requirement";
 import { isLocationOnlyOperator, redactLeadForOperator } from "@/lib/operator-privacy";
 import { useState, useEffect, useRef, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { memo } from "react";
 import { differenceInCalendarDays, startOfDay, isBefore } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
@@ -727,6 +727,7 @@ function LeadCard({
   // The original phone is used only for the attention/blink signals, never shown.
   const lead = useMemo(() => redactLeadForOperator(incomingLead, role), [incomingLead, role]);
   const navigate = useNavigate();
+  const location = useLocation();
   const [changingStatus, setChangingStatus] = useState(false);
   const [csOpen, setCsOpen] = useState(false);
   const [processorOpen, setProcessorOpen] = useState(false);
@@ -1971,7 +1972,7 @@ function LeadCard({
                   variant="outline"
                   size="sm"
                   className="crm-lead-card-inner h-11 min-w-[100px] flex-1 overflow-hidden rounded-[14px] px-2 text-[11px] font-semibold transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/28 hover:bg-primary/[0.05] hover:shadow-[0_18px_28px_-20px_rgba(59,130,246,0.2)] dark:hover:bg-primary/[0.10] dark:hover:shadow-none"
-                  onClick={(event) => openLeadFromClick(event, lead.id, navigate)}
+                  onClick={(event) => openLeadFromClick(event, lead.id, navigate, `${location.pathname}${location.search}`)}
                 >
                   <Pencil className="h-3 w-3 shrink-0" />
                   <span className="truncate">Edit Lead</span>
