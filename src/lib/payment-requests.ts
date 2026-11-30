@@ -119,6 +119,21 @@ export async function fetchPendingPaymentRequest(leadId: string): Promise<LeadPa
   return request;
 }
 
+/**
+ * The pending request an Admin's Paid / Partial Paid choice should approve, if any.
+ * A lead in Payment Approval Pending already carries the Processor's amount; the
+ * server refuses a new direct payment while that request is pending, which used to
+ * push Admins into declining it and re-recording Paid by hand (losing the amount).
+ * Returns null for any other role or status, or when no pending request is found.
+ */
+export async function findPaymentRequestToApprove(
+  role: AppRole | null | undefined,
+  lead: { id: string; status: string } | null | undefined,
+): Promise<LeadPaymentRequest | null> {
+  if (role !== "admin" || !lead || lead.status !== PAYMENT_REQUEST_STATUS) return null;
+  return fetchPendingPaymentRequest(lead.id);
+}
+
 export async function createPaymentRequest({
   lead,
   userId,

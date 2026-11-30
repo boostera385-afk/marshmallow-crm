@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LeadPaymentRequest } from "./payment-requests";
 import {
-  canCreatePaymentRequest, canReviewPaymentRequest, createPaymentRequest,
+  canCreatePaymentRequest, canReviewPaymentRequest, createPaymentRequest, findPaymentRequestToApprove,
   paymentRequestTypeTagClass, PAYMENT_REQUEST_TYPE_LABELS, recordDirectPayment,
   reviewPaymentRequest, shouldOfferPaymentTypeChoice,
 } from "./payment-requests";
@@ -151,5 +151,60 @@ describe("payment evidence", () => {
     expect(path).toMatch(new RegExp(`^payment-requests/${ID}/${ID}/${OP}/`));
     expect(mocks.rpc.mock.calls[0][1].p_input.screenshotPath).toBe(path);
     expect(mocks.rpc.mock.calls[1][1].p_input.screenshotPath).toBe(path);
+  });
+});
+
+describe("Admin Paid on a lead awaiting payment approval", () => {
+  // Chainable read fake: every builder call returns the chain; the terminal
+  // maybeSingle() resolves with the row for the table being read.
+  const readsFrom = (rows: Record<string, unknown>) => {
+    const tables: string[] = [];
+    mocks.from.mockImplementation((table: string) => {
+      tables.push(table);
+      const chain: Record<string, unknown> = {};
+      for (const method of ["select", "eq", "order", "limit"]) chain[method] = () => chain;
+      chain.maybeSingle = () => Promise.resolve({ data: rows[table] ?? null, error: null });
+      return chain;
+    });
+    return tables;
+  };
+  const awaiting = { id: ID, status: "payment_requested" };
+
+  it("finds the pending request (with its amount) for an Admin", async () => {
+    const tables = readsFrom({
+      lead_payment_requests: { ...request, amount: 200, requested_by_name: "Rayan S" },
+      profiles_public: { full_name: "Rayan S" },
+    });
+    const found = await findPaymentRequestToApprove("admin", awaiting);
+    expect(found).toMatchObject({ id: ID, amount: 200, request_type: "paid", requester_name: "Rayan S" });
+    expect(tables[0]).toBe("lead_payment_requests");
+  });
+
+  it.each(["processor", "customer_service", "cs_admin", "opr", "opr_admin", null] as const)(
+    "never routes %s into approving, and does not read requests", async (role) => {
+      readsFrom({ lead_payment_requests: request });
+      expect(await findPaymentRequestToApprove(role, awaiting)).toBeNull();
+      expect(mocks.from).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not look for a request on a lead that is not awaiting payment approval", async () => {
+    readsFrom({ lead_payment_requests: request });
+    expect(await findPaymentRequestToApprove("admin", { id: ID, status: "payment_pending" })).toBeNull();
+    expect(await findPaymentRequestToApprove("admin", null)).toBeNull();
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the normal direct payment when no pending request is found", async () => {
+    readsFrom({});
+    expect(await findPaymentRequestToApprove("admin", awaiting)).toBeNull();
+  });
+
+  it("approves through the review RPC, so the server copies the requested amount", async () => {
+    mocks.rpc.mockResolvedValue({ data: { saved: true, id: ID, status: "paid" }, error: null });
+    await reviewPaymentRequest({ ...review, request: { ...request, amount: 200 } });
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("workflow_requests", { p_input: {
+      kind: "payment", action: "review", operationId: OP, leadId: ID, requestId: ID, decision: "approved", comment: null,
+    } });
   });
 });

@@ -79,7 +79,7 @@ import {
   createCancellationRequest,
   fetchPendingCancellationRequest,
 } from "@/lib/cancellation-requests";
-import { createPaymentRequest, recordDirectPayment, PAYMENT_REQUEST_TYPE_LABELS, shouldOfferPaymentTypeChoice, type PaymentRequestType } from "@/lib/payment-requests";
+import { createPaymentRequest, findPaymentRequestToApprove, recordDirectPayment, reviewPaymentRequest, PAYMENT_REQUEST_TYPE_LABELS, shouldOfferPaymentTypeChoice, type LeadPaymentRequest, type PaymentRequestType } from "@/lib/payment-requests";
 import type { LeadCancellationRequest } from "@/types";
 import { optimizeImageForUpload } from "@/lib/image-upload";
 import { getAssignableLeadTags, isQuotationMaster } from "@/lib/lead-tags";
@@ -756,6 +756,8 @@ function LeadCard({
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentRequestType, setPaymentRequestType] = useState<PaymentRequestType>("paid");
   const [paymentTypeChoice, setPaymentTypeChoice] = useState(false);
+  // Admin on a lead awaiting payment approval: the pending request the dialog approves.
+  const [approvalRequest, setApprovalRequest] = useState<LeadPaymentRequest | null>(null);
   const [cancelRequestOpen, setCancelRequestOpen] = useState(false);
   const [cancelRequestLoading, setCancelRequestLoading] = useState(false);
   const [cancelReviewLoading, setCancelReviewLoading] = useState(false);
@@ -1067,6 +1069,7 @@ function LeadCard({
     if (newStatus === "paid" || newStatus === "partial_paid") {
       setPaymentRequestType(newStatus);
       setPaymentTypeChoice(shouldOfferPaymentTypeChoice(role, newStatus, lead.status));
+      setApprovalRequest(await findPaymentRequestToApprove(role, lead));
       setPaymentOpen(true);
       return;
     }
@@ -1207,6 +1210,20 @@ function LeadCard({
     setPaymentLoading(true);
     try {
       const typeLabel = PAYMENT_REQUEST_TYPE_LABELS[paymentRequestType];
+
+      if (approvalRequest) {
+        // Approve the Processor's pending request, so the lead keeps its requested amount.
+        await reviewPaymentRequest({
+          request: approvalRequest, lead: lead, reviewerId: user.id,
+          reviewerName: profile?.full_name || user.email || "Unknown user", reviewerRole: role,
+          action: "approved", operationId,
+        });
+        toast.success(`Request approved: lead marked ${PAYMENT_REQUEST_TYPE_LABELS[approvalRequest.request_type]} ($${Number(approvalRequest.amount).toFixed(2)})`);
+        setApprovalRequest(null);
+        setPaymentOpen(false);
+        onRefresh();
+        return;
+      }
 
       if (isProcessor) {
         // Processor -> send a request (Admin must approve) for either outcome
@@ -2052,6 +2069,7 @@ function LeadCard({
           requestType={paymentRequestType}
           allowTypeChoice={paymentTypeChoice}
           onRequestTypeChange={setPaymentRequestType}
+          approvalRequest={approvalRequest ? { amount: Number(approvalRequest.amount), requestType: approvalRequest.request_type, requesterName: approvalRequest.requester_name } : null}
         />
 
         <CancellationRequestSheet

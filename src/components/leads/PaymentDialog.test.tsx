@@ -79,3 +79,35 @@ describe("payment confirmation outcomes", () => {
     expect(screen.getByRole("textbox")).toHaveValue("");
   });
 });
+
+describe("approving a pending payment request", () => {
+  const approvalRequest = { amount: 200, requestType: "paid" as const, requesterName: "Rayan S" };
+
+  it("shows the requested amount and approves with it, with no amount to type", () => {
+    const onConfirm = vi.fn();
+    render(<PaymentDialog open onOpenChange={vi.fn()} onConfirm={onConfirm} requestType="paid" approvalRequest={approvalRequest} />);
+    expect(screen.getByRole("dialog", { name: "Approve Paid Request" })).toBeInTheDocument();
+    expect(screen.getByText(/Rayan S requested Paid/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Requested amount")).toHaveTextContent("$200.00");
+    expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve & mark Paid" }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith(200, null, undefined, expect.any(String));
+  });
+
+  it("uses the request's own type, even when the Admin picked the other one", () => {
+    render(
+      <PaymentDialog open onOpenChange={vi.fn()} onConfirm={vi.fn()} requestType="paid" allowTypeChoice onRequestTypeChange={vi.fn()}
+        approvalRequest={{ amount: 80, requestType: "partial_paid", requesterName: null }} />,
+    );
+    expect(screen.getByRole("dialog", { name: "Approve Partial Paid Request" })).toBeInTheDocument();
+    expect(screen.getByText(/A Processor requested Partial Paid/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve & mark Partial Paid" })).toBeEnabled();
+  });
+
+  it("ignores an approval request in Processor request mode", () => {
+    render(<PaymentDialog open onOpenChange={vi.fn()} onConfirm={vi.fn()} mode="request" approvalRequest={approvalRequest} />);
+    expect(screen.getByRole("dialog", { name: "Request Paid Approval" })).toBeInTheDocument();
+    expect(screen.getByRole("spinbutton")).toBeInTheDocument();
+  });
+});

@@ -21,16 +21,25 @@ interface Props {
   /** Direct mode only: let the Admin pick Paid or Partial Paid before confirming. */
   allowTypeChoice?: boolean;
   onRequestTypeChange?: (requestType: PaymentRequestType) => void;
+  /**
+   * Direct mode only: the lead's pending payment request. The dialog then approves
+   * that request with its own amount and type instead of recording a new payment.
+   */
+  approvalRequest?: { amount: number; requestType: PaymentRequestType; requesterName?: string | null } | null;
 }
 
 const TYPE_CHOICES: PaymentRequestType[] = ['paid', 'partial_paid'];
 
 export default function PaymentDialog({
   open, onOpenChange, onConfirm, loading, mode = 'direct', requestType = 'paid', allowTypeChoice = false, onRequestTypeChange,
+  approvalRequest = null,
 }: Props) {
   const isRequest = mode === 'request';
-  const isPartial = requestType === 'partial_paid';
-  const typeLabel = PAYMENT_REQUEST_TYPE_LABELS[requestType];
+  const approval = isRequest ? null : approvalRequest;
+  const approving = approval != null;
+  const shownType = approval ? approval.requestType : requestType;
+  const isPartial = shownType === 'partial_paid';
+  const typeLabel = PAYMENT_REQUEST_TYPE_LABELS[shownType];
   const [amount, setAmount] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -64,7 +73,7 @@ export default function PaymentDialog({
   };
 
   const handleConfirm = async () => {
-    const parsedAmount = Number(amount);
+    const parsedAmount = approval ? approval.amount : Number(amount);
     if (saving.current || busy || !Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
     saving.current = true;
     setSubmitting(true);
@@ -85,15 +94,24 @@ export default function PaymentDialog({
             <div className="w-8 h-8 rounded-lg bg-[hsl(var(--success)/0.08)] flex items-center justify-center">
               <DollarSign className="h-4 w-4 text-[hsl(var(--success))]" />
             </div>
-            {isRequest ? `Request ${typeLabel} Approval` : `${typeLabel} Confirmation`}
+            {isRequest ? `Request ${typeLabel} Approval` : approving ? `Approve ${typeLabel} Request` : `${typeLabel} Confirmation`}
           </DialogTitle>
           <DialogDescription>
             {isRequest
               ? `This lead will move to Payment Approval Pending until an Admin approves it as ${typeLabel}.`
-              : 'Enter the payment amount and optionally upload a payment screenshot.'}
+              : approval
+                ? `${approval.requesterName || 'A Processor'} requested ${typeLabel} for this lead. Approving marks it ${typeLabel} with the requested amount.`
+                : 'Enter the payment amount and optionally upload a payment screenshot.'}
           </DialogDescription>
         </DialogHeader>
 
+        {approval ? (
+          <div className="rounded-2xl border border-border/50 bg-muted/[0.16] p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Requested amount</p>
+            <p className="mt-1 text-lg font-semibold text-emerald-600" aria-label="Requested amount">${approval.amount.toFixed(2)}</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">To change the amount, decline the request in Payment Requests and record the payment again.</p>
+          </div>
+        ) : (
         <div className="space-y-4 py-2">
           {!isRequest && allowTypeChoice && onRequestTypeChange && (
             <div className="space-y-2">
@@ -180,15 +198,16 @@ export default function PaymentDialog({
             </div>
           )}
         </div>
+        )}
 
         <DialogFooter>
           <Button disabled={busy} variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
             onClick={handleConfirm}
-            disabled={!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0 || busy}
+            disabled={busy || (!approving && (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0))}
             className="bg-[hsl(var(--success))] hover:bg-[hsl(var(--success)/0.9)] text-[hsl(var(--success-foreground))]"
           >
-            {busy ? 'Saving...' : isRequest ? 'Send request' : `Confirm ${typeLabel}`}
+            {busy ? 'Saving...' : isRequest ? 'Send request' : approving ? `Approve & mark ${typeLabel}` : `Confirm ${typeLabel}`}
           </Button>
         </DialogFooter>
       </DialogContent>

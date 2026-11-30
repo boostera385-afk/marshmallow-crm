@@ -74,7 +74,7 @@ import QuoteBreakdownFields from "./QuoteBreakdownFields";
 import { hasMaterialCharge, termsAllowMaterials, termsRecordAmount, validateDiagnosticFee, validateLaborPercent, validateQuoteBreakdown, type QuoteFormValue } from "@/lib/quote-breakdown";
 import TechnicianShareFields from "./TechnicianShareFields";
 import { operatorQuoteFormValue } from "@/lib/operator-quote";
-import { createPaymentRequest, recordDirectPayment, PAYMENT_REQUEST_TYPE_LABELS, shouldOfferPaymentTypeChoice, type PaymentRequestType } from "@/lib/payment-requests";
+import { createPaymentRequest, findPaymentRequestToApprove, recordDirectPayment, reviewPaymentRequest, PAYMENT_REQUEST_TYPE_LABELS, shouldOfferPaymentTypeChoice, type LeadPaymentRequest, type PaymentRequestType } from "@/lib/payment-requests";
 import { DateInput } from "@/components/ui/date-input";
 import { TimeInput } from "@/components/ui/time-input";
 
@@ -191,6 +191,8 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentRequestType, setPaymentRequestType] = useState<PaymentRequestType>("paid");
   const [paymentTypeChoice, setPaymentTypeChoice] = useState(false);
+  // Admin on a lead awaiting payment approval: the pending request the dialog approves.
+  const [approvalRequest, setApprovalRequest] = useState<LeadPaymentRequest | null>(null);
   const [cancelRequestOpen, setCancelRequestOpen] = useState(false);
   const [cancelRequestLoading, setCancelRequestLoading] = useState(false);
   const [adminCancelOpen, setAdminCancelOpen] = useState(false);
@@ -344,7 +346,10 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
     if (key === "status" && (value === "paid" || value === "partial_paid")) {
       setPaymentRequestType(value);
       setPaymentTypeChoice(shouldOfferPaymentTypeChoice(role, value, lead?.status));
-      setPaymentOpen(true);
+      void findPaymentRequestToApprove(role, lead).then((request) => {
+        setApprovalRequest(request);
+        setPaymentOpen(true);
+      });
       return;
     }
     if (key === "status" && value === "cancelled") {
@@ -501,6 +506,22 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
     if (!user || !lead || paymentLoading) return;
     setPaymentLoading(true);
     try {
+      if (approvalRequest) {
+        // Approve the Processor's pending request, so the lead keeps its requested amount.
+        await reviewPaymentRequest({
+          request: approvalRequest, lead: lead, reviewerId: user.id,
+          reviewerName: profile?.full_name || user.email || "Unknown user", reviewerRole: role,
+          action: "approved", operationId,
+        });
+        toast.success(`Request approved: lead marked ${PAYMENT_REQUEST_TYPE_LABELS[approvalRequest.request_type]} ($${Number(approvalRequest.amount).toFixed(2)})`);
+        setApprovalRequest(null);
+        setPaymentOpen(false);
+        queryClient.invalidateQueries({ queryKey: ["lead", leadId] });
+        queryClient.invalidateQueries({ queryKey: ["leads"] });
+        queryClient.invalidateQueries({ queryKey: ["pending-payment-requests-count"] });
+        onUpdate();
+        return;
+      }
       if (role === "processor") {
         await createPaymentRequest({
           lead,
@@ -1351,6 +1372,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
           requestType={paymentRequestType}
           allowTypeChoice={paymentTypeChoice}
           onRequestTypeChange={setPaymentRequestType}
+          approvalRequest={approvalRequest ? { amount: Number(approvalRequest.amount), requestType: approvalRequest.request_type, requesterName: approvalRequest.requester_name } : null}
         />
 
         <CancellationRequestSheet
