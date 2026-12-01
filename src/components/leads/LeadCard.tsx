@@ -1394,7 +1394,7 @@ function LeadCard({
       transition={{ type: "spring", stiffness: 200, damping: 24, mass: 0.6 }}
     >
       <Card
-        className={`crm-lead-card group relative flex h-full flex-col overflow-hidden rounded-[30px] transition-shadow duration-500 hover:border-primary/28 hover:shadow-[0_42px_92px_-46px_rgba(59,130,246,0.34),0_20px_36px_-26px_rgba(125,211,252,0.2)] ${
+        className={`crm-lead-card group relative flex h-full flex-col overflow-hidden rounded-[30px] transition-[box-shadow,border-color] duration-500 hover:border-emerald-400/60 hover:shadow-[0_42px_92px_-46px_rgba(16,185,129,0.38),0_0_28px_-8px_rgba(52,211,153,0.35)] focus-within:border-emerald-400/60 ${
           shouldBlinkCard 
             ? "ring-[3px] ring-emerald-500 border-emerald-500 bg-emerald-500/20 animate-pulse hover:animate-none"
             : isUrgent 
