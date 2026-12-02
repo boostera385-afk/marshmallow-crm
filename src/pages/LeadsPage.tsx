@@ -77,6 +77,7 @@ import { UrgentAiStatusBadge } from "@/components/leads/UrgentAiStatusBadge";
 
 import { formatDateTime } from "@/lib/date-time-format";
 import { formatClockTime } from "@/lib/time-value";
+import { normalizeSearchQuery } from "@/lib/search-query";
 const PAGE_SIZES = [20, 40, 60, 100];
 
 interface ProfileRow {
@@ -728,8 +729,8 @@ export default function LeadsPage() {
       result = result.filter((l) => l.status === safeStatusFilter);
     }
 
-    if (deferredSearch) {
-      const s = deferredSearch.toLowerCase();
+    const s = normalizeSearchQuery(deferredSearch).toLowerCase();
+    if (s) {
       result = result.filter(
         (l) =>
           l.customer_name?.toLowerCase().includes(s) ||

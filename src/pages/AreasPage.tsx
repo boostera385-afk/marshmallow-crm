@@ -20,6 +20,7 @@ import AreaStatusBreakdown from "@/components/areas/AreaStatusBreakdown";
 import { motion } from "framer-motion";
 import { staggerContainer, staggerItem } from "@/lib/motion";
 import { fetchAllRows } from "@/lib/supabase-paginate";
+import { normalizeSearchQuery } from "@/lib/search-query";
 
 type Granularity = "daily" | "weekly" | "monthly";
 type TabType = "all" | "closed" | "cancelled";
@@ -144,8 +145,8 @@ export default function AreasPage() {
       .map(([name, data]) => ({ name, ...data }))
       .sort((a, b) => b.count - a.count);
 
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
+    const q = normalizeSearchQuery(searchQuery).toLowerCase();
+    if (q) {
       sorted = sorted.filter((a) => a.name.toLowerCase().includes(q));
     }
     return sorted;

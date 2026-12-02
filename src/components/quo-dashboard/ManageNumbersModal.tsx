@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getQuoNumberName, getQuoNumberEmoji, formatUsPhone } from "@/lib/quo-dashboard";
 import RenderEmoji from "@/components/common/RenderEmoji";
+import { normalizeSearchQuery } from "@/lib/search-query";
 
 export interface QuoNumberPrefItem {
   phone_number_id: string; // UUID from quo_phone_numbers
@@ -121,8 +122,8 @@ export default function ManageNumbersModal({
 
   // Filtered list by search
   const filteredList = useMemo(() => {
-    if (!search.trim()) return localList;
-    const q = search.toLowerCase();
+    const q = normalizeSearchQuery(search).toLowerCase();
+    if (!q) return localList;
     return localList.filter(
       (item) =>
         item.displayName.toLowerCase().includes(q) ||

@@ -23,6 +23,7 @@ import { LEAD_STATUS_CONFIG } from "@/types";
 import { format } from "date-fns";
 import { useAllowedStatuses } from "@/hooks/useAllowedStatuses";
 import { compareLeadDisplayPriority } from "@/lib/constants";
+import { normalizeSearchQuery } from "@/lib/search-query";
 
 const ALL_LEADS_TABLE_COLUMNS =
   "id, job_id, customer_name, customer_phone, address, status, service_type, created_at, last_edited_at, cs_tag, created_by, quote_requested_by, urgent_at, coverage_level, coverage_tech_count, coverage_area_label";
@@ -137,8 +138,8 @@ const AllLeads = () => {
   const filteredLeads = useMemo(() => {
     let result = [...visibleLeads];
 
-    if (search) {
-      const q = search.toLowerCase();
+    const q = normalizeSearchQuery(search).toLowerCase();
+    if (q) {
       result = result.filter(
         (l) =>
           l.customer_name?.toLowerCase().includes(q) ||

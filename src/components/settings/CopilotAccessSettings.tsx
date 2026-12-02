@@ -13,6 +13,7 @@ import CopilotLogo from "@/components/copilot/CopilotLogo";
 import type { AppRole } from "@/types";
 import CopilotReadiness from "./CopilotReadiness";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { normalizeSearchQuery } from "@/lib/search-query";
 
 export default function CopilotAccessSettings({ users }: { users: { id: string; full_name: string | null; role: AppRole }[] }) {
   const { role, user } = useAuth();
@@ -34,7 +35,7 @@ export default function CopilotAccessSettings({ users }: { users: { id: string; 
   }); }, [savedConfig, user?.id, role]);
   if (role !== "admin") return null;
   const data = query.data;
-  const filtered = users.filter((u) => u.role !== "admin" && (filterRole === "all" || filterRole === u.role) && (u.full_name || "Unnamed user").toLowerCase().includes(search.toLowerCase()));
+  const filtered = users.filter((u) => u.role !== "admin" && (filterRole === "all" || filterRole === u.role) && (u.full_name || "Unnamed user").toLowerCase().includes(normalizeSearchQuery(search).toLowerCase()));
   const valid = draft && Number.isInteger(draft.monthly_budget_cents) && draft.monthly_budget_cents >= 0 && draft.monthly_budget_cents <= 100000 && Number.isInteger(draft.daily_ai_limit) && draft.daily_ai_limit >= 0 && draft.daily_ai_limit <= 100 && Boolean(draft.timezone.trim());
   const dirty = JSON.stringify(draft) !== JSON.stringify(savedConfig);
   const conflict = baseline.current && JSON.stringify(baseline.current) !== JSON.stringify(savedConfig) && dirty;

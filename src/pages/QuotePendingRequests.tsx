@@ -11,6 +11,7 @@ import { motion } from "framer-motion";
 import { cardGridContainer, cardGridItem, premiumEase } from "@/lib/motion";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRealtimeAwareInterval, useRealtimeReconnect } from "@/lib/realtime-health";
+import { normalizeSearchQuery } from "@/lib/search-query";
 
 export default function QuotePendingRequests() {
   const { user } = useAuth();
@@ -91,8 +92,8 @@ export default function QuotePendingRequests() {
 
   const filteredLeads = useMemo(() => {
     let result = leads;
-    if (search.trim()) {
-      const q = search.toLowerCase();
+    const q = normalizeSearchQuery(search).toLowerCase();
+    if (q) {
       result = result.filter(
         (l) =>
           (l.customer_name && l.customer_name.toLowerCase().includes(q)) ||
