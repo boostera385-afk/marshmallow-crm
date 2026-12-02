@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
+import { normalizeSearchQuery } from "@/lib/search-query";
 import { Search, FileText, User, Shield, Check, ExternalLink, XCircle } from "lucide-react";
 
 interface WorkspaceUser {
@@ -71,11 +72,12 @@ export default function NotepadUserPickerModal() {
 
   if (!isAdmin) return null;
 
+  const query = normalizeSearchQuery(search).toLowerCase();
   const filteredUsers = users.filter(
     (u) =>
-      u.full_name.toLowerCase().includes(search.toLowerCase()) ||
-      u.role.toLowerCase().includes(search.toLowerCase()) ||
-      u.email.toLowerCase().includes(search.toLowerCase())
+      u.full_name.toLowerCase().includes(query) ||
+      u.role.toLowerCase().includes(query) ||
+      u.email.toLowerCase().includes(query)
   );
 
   const handleToggleUserNotepad = (targetId: string) => {

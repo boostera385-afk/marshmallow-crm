@@ -597,3 +597,39 @@ describe("Leads page: keeping the list view when returning from a lead", () => {
     expect(currentUrl).toBe("/leads");
   });
 });
+
+describe("Leads page search ignores pasted spaces", () => {
+  const searchCache = () => ({
+    leads: [
+      { id: "lead-1", job_id: "LD-RZX61L", customer_name: "Freddie Synthetic", status: "new", created_at: "2026-11-01T00:00:00.000Z", updated_at: "2026-11-10T11:58:00.000Z" },
+      { id: "lead-2", job_id: "LD-OTHER1", customer_name: "Terry Synthetic", status: "new", created_at: "2026-11-02T00:00:00.000Z", updated_at: "2026-11-10T11:30:00.000Z" },
+    ],
+    savedAt: Date.now() - 60_000,
+  });
+  const typeSearch = async (value: string) => {
+    fireEvent.change(screen.getByPlaceholderText("Search by name, phone, address, job ID..."), { target: { value } });
+    await advance(10);
+  };
+  const shownIds = () => screen.queryAllByTestId("lead-card").map((card) => card.textContent);
+
+  it.each([" LD-RZX61L", "LD-RZX61L  ", " ld-rzx61l​"])("finds the lead when the job ID is pasted as %j", async (pasted) => {
+    state.cache = searchCache();
+    await mount();
+    await typeSearch(pasted);
+    expect(shownIds()).toEqual(["lead-1"]);
+  });
+
+  it("keeps the single space inside a name search", async () => {
+    state.cache = searchCache();
+    await mount();
+    await typeSearch("  Terry   Synthetic ");
+    expect(shownIds()).toEqual(["lead-2"]);
+  });
+
+  it("shows every lead when the box holds only spaces", async () => {
+    state.cache = searchCache();
+    await mount();
+    await typeSearch("   ");
+    expect(shownIds().sort()).toEqual(["lead-1", "lead-2"]);
+  });
+});
