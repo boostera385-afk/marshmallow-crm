@@ -42,7 +42,7 @@ export default function LeadCoverageBadge({ level, count, areaLabel, className }
       title={coverageTitle(resolved, count, areaLabel)}
       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${COVERAGE_CLASS[resolved]} ${className ?? ""}`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${COVERAGE_DOT_CLASS[resolved]}`} aria-hidden="true" />
+      <span className={`lead-status-dot h-1.5 w-1.5 shrink-0 rounded-full ${COVERAGE_DOT_CLASS[resolved]}`} aria-hidden="true" />
       {COVERAGE_LABEL[resolved]}
     </span>
   );

@@ -106,7 +106,7 @@ export default function OprLeadCard({ lead, initialPhotoPaths, initialHasOprNote
 
   return (
     <motion.div whileHover={{ y: -2 }} transition={{ type: "spring", stiffness: 220, damping: 24 }} className="h-full">
-      <Card className={`relative flex h-full flex-col overflow-hidden rounded-3xl ${
+      <Card className={`lead-dots-on-hover relative flex h-full flex-col overflow-hidden rounded-3xl ${
         shouldBlinkCard
           ? "ring-[3px] ring-emerald-500 border-emerald-500 bg-emerald-500/20 animate-pulse hover:animate-none"
           : "border-border/60"

@@ -52,7 +52,7 @@ const StatusBadge = ({ status, size = "md", truncate = false }: StatusBadgeProps
       ) : (
         <span
           className={cn(
-            "shrink-0 rounded-full",
+            "lead-status-dot shrink-0 rounded-full",
             dotColorMap[config.color] ?? dotColorMap["status-muted"],
             size === "sm" ? "h-1.5 w-1.5" : "h-2 w-2",
             isUrgent && "shadow-[0_0_10px_hsl(var(--status-red)/0.38)]",
