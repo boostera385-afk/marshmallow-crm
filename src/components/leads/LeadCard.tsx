@@ -1394,7 +1394,7 @@ function LeadCard({
       transition={{ type: "spring", stiffness: 200, damping: 24, mass: 0.6 }}
     >
       <Card
-        className={`crm-lead-card group relative flex h-full flex-col overflow-hidden rounded-[30px] transition-[box-shadow,border-color] duration-500 hover:border-emerald-400/60 hover:shadow-[0_42px_92px_-46px_rgba(16,185,129,0.38),0_0_28px_-8px_rgba(52,211,153,0.35)] focus-within:border-emerald-400/60 ${
+        className={`crm-lead-card lead-dots-on-hover group relative flex h-full flex-col overflow-hidden rounded-[30px] transition-[box-shadow,border-color] duration-500 hover:border-emerald-400/60 hover:shadow-[0_42px_92px_-46px_rgba(16,185,129,0.38),0_0_28px_-8px_rgba(52,211,153,0.35)] focus-within:border-emerald-400/60 ${
           shouldBlinkCard 
             ? "ring-[3px] ring-emerald-500 border-emerald-500 bg-emerald-500/20 animate-pulse hover:animate-none"
             : isUrgent 
@@ -1511,7 +1511,7 @@ function LeadCard({
                   className="inline-flex items-center gap-1 rounded-full border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold text-rose-600 dark:text-rose-300 animate-pulse"
                   title="Customer messaged again on Quo after this lead was resolved/cancelled"
                 >
-                  <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                  <span className="lead-status-dot h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500" />
                   Needs attention
                 </span>
               )}
