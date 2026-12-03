@@ -113,6 +113,8 @@ interface LeadCardProps {
   initialHasNotes?: { general: boolean; cs: boolean; processor: boolean; opr?: boolean };
   /** Techs recorded in the processor notes, shown on the collapsed row. */
   initialTechCount?: number;
+  /** CS notes on the lead, from the same batched read as the note dots. */
+  initialCsCount?: number;
   /** Reason from the newest cancellation request, shown inline on a cancelled card. */
   initialCancellationReason?: string | null;
   /** Lets the list drop the card immediately instead of waiting for the refetch. */
@@ -522,6 +524,8 @@ interface NoteCollapsibleProps {
   tone?: "default" | "cs" | "processor" | "opr";
   hasNotes?: boolean;
   techCount?: number;
+  /** Number of notes in the thread (CS); techCount is the processor thread's number. */
+  noteCount?: number;
   reduceMotion?: boolean;
   leadId: string;
   profiles: Record<string, string>;
@@ -538,6 +542,7 @@ function NoteCollapsible({
   tone = "default",
   hasNotes = false,
   techCount = 0,
+  noteCount = 0,
   reduceMotion,
   leadId,
   profiles,
@@ -639,7 +644,7 @@ function NoteCollapsible({
                 setOpen(true);
               }
             }}
-            title={hasNotes ? `${label} — has notes` : label}
+            title={noteCount > 0 ? `${label} — ${noteCount} ${noteCount === 1 ? "note" : "notes"}` : hasNotes ? `${label} — has notes` : label}
             className={`flex w-full items-center justify-center gap-1.5 h-11 rounded-xl border px-1.5 text-[11px] text-muted-foreground hover:text-foreground ${open ? "border-primary/30" : ""} ${toneClasses}`}
           >
             <span className="relative inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center">
@@ -655,6 +660,12 @@ function NoteCollapsible({
             {techCount > 0 && (
               <span className="shrink-0 rounded-full bg-sky-500/15 px-1 py-px text-[9px] font-semibold text-sky-700 dark:bg-sky-400/15 dark:text-sky-200">
                 {techCount}
+              </span>
+            )}
+            {noteCount > 0 && (
+              <span className="shrink-0 rounded-full bg-amber-500/15 px-1 py-px text-[9px] font-semibold text-amber-800 dark:bg-amber-400/15 dark:text-amber-200">
+                {noteCount}
+                <span className="sr-only">{noteCount === 1 ? " note" : " notes"}</span>
               </span>
             )}
           </Button>
@@ -713,6 +724,7 @@ function LeadCard({
   disablePhotoPreview = false,
   initialHasNotes,
   initialTechCount,
+  initialCsCount,
   initialCancellationReason,
   onDeleted,
   nearbyUrgentLeads,
@@ -737,6 +749,7 @@ function LeadCard({
   // Seeded from the list query so the collapsed row can show it, then recounted locally once
   // the thread has been opened and edited.
   const [techCount, setTechCount] = useState(initialTechCount ?? 0);
+  const [csCount, setCsCount] = useState(initialCsCount ?? 0);
 
   // Schedule requirement is editable straight from the card, so CS does not have to open the
   // lead just to add a date.
@@ -748,6 +761,10 @@ function LeadCard({
   useEffect(() => {
     if (initialTechCount !== undefined) setTechCount(initialTechCount);
   }, [initialTechCount]);
+
+  useEffect(() => {
+    if (initialCsCount !== undefined) setCsCount(initialCsCount);
+  }, [initialCsCount]);
 
   const [generalPinned, setGeneralPinned] = useState(false);
   const [csPinned, setCsPinned] = useState(false);
@@ -824,6 +841,7 @@ function LeadCard({
   const refreshNotePresence = async () => {
     if (!shouldShowPersistentNoteDots()) {
       setHasNotes({ general: false, cs: false, processor: false, opr: false });
+      setCsCount(0);
       return;
     }
 
@@ -833,7 +851,9 @@ function LeadCard({
       .eq("lead_id", lead.id);
     if (!data) return;
 
-    const present = new Set((data as { note_type: string }[]).map((row) => row.note_type));
+    const types = (data as { note_type: string }[]).map((row) => row.note_type);
+    const present = new Set(types);
+    setCsCount(types.filter((type) => type === "cs").length);
     setHasNotes({
       general: present.has("general"),
       cs: present.has("cs"),
@@ -1377,6 +1397,7 @@ function LeadCard({
     tone = "default",
     hasNotes = false,
     techCount = 0,
+    noteCount = 0,
   }: {
     open: boolean;
     setOpen: (v: boolean) => void;
@@ -1387,6 +1408,7 @@ function LeadCard({
     tone?: "default" | "cs" | "processor" | "opr";
     hasNotes?: boolean;
     techCount?: number;
+    noteCount?: number;
   }) => (
     <NoteCollapsible
       open={open}
@@ -1398,6 +1420,7 @@ function LeadCard({
       tone={tone}
       hasNotes={hasNotes}
       techCount={techCount}
+      noteCount={noteCount}
       reduceMotion={reduceMotion}
       leadId={lead.id}
       profiles={profiles}
@@ -1452,8 +1475,8 @@ function LeadCard({
                     />
                   </span>
                   {lead.number_name && (
-                    <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded-full border border-primary/15 bg-primary/[0.07] px-2 py-0.5 text-[10px] font-semibold text-white">
-                      <Phone className="h-3 w-3 shrink-0" />
+                    <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded-full border border-primary/15 bg-primary/[0.07] px-2 py-0.5 text-[10px] font-semibold text-foreground">
+                      <Phone className="h-3 w-3 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />
                       <span className="truncate">{lead.number_name}</span>
                     </span>
                   )}
@@ -1830,6 +1853,7 @@ function LeadCard({
               noteType: "cs",
               tone: "cs",
               hasNotes: hasNotes.cs,
+              noteCount: csCount,
             })}
 
           {(isProcessor || isAdmin) &&

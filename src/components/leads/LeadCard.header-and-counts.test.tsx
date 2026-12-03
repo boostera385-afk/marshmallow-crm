@@ -46,17 +46,29 @@ vi.mock("@/contexts/AuthContext", () => {
 vi.mock("@/hooks/useQuoAttention", () => ({ useQuoAttention: () => ({ needsAttention: false }) }));
 vi.mock("@/hooks/useIsLastMessageFromCustomer", () => ({ useIsLastMessageFromCustomer: () => ({ isFromCustomer: false }) }));
 
-it("copies the lead's ID from the lead card", async () => {
+function renderCard(props: { initialCsCount?: number } = {}) {
   const lead = {
     id: "lead-1", job_id: "LD-TEST01", status: "urgent_job", customer_name: "Synthetic Customer",
     customer_phone: "+15555550100", service_type: "Lights service", address: "1 Test St, Testville, CA 90000",
     created_by: "cs-creator", created_at: "2026-11-26T00:00:00Z", updated_at: "2026-11-29T00:00:00Z",
   } as unknown as Lead;
-  render(
+  return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter><LeadCard lead={lead} profiles={{}} onRefresh={() => {}} firstContactPrefetched /></MemoryRouter>
+      <MemoryRouter><LeadCard lead={lead} profiles={{}} onRefresh={() => {}} firstContactPrefetched {...props} /></MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+it("copies the lead's ID from the lead card", async () => {
+  renderCard();
   fireEvent.click(screen.getByRole("button", { name: "Copy Lead ID" }));
   await waitFor(() => expect(copy).toHaveBeenCalledWith("LD-TEST01"));
+});
+
+it("shows the number of CS notes on the CS button, and no number when there are none", () => {
+  const withNotes = renderCard({ initialCsCount: 3 });
+  expect(screen.getByTitle("CS Notes — 3 notes")).toHaveTextContent("CS3 notes");
+  withNotes.unmount();
+  renderCard({ initialCsCount: 0 });
+  expect(screen.getByTitle("CS Notes")).toHaveTextContent(/^CS$/);
 });

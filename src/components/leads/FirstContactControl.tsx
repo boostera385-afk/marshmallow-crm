@@ -1,4 +1,4 @@
-import { Check, Loader2, PhoneCall, RotateCcw } from "lucide-react";
+import { Check, Loader2, Phone, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -81,7 +81,7 @@ export function FirstContactControl({ leadId, prefetched, className }: FirstCont
             "inline-flex h-5 items-center gap-1 rounded-full border px-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             firstContact && direction
               ? CONTACT_CHIP_TONE[direction]
-              : "border-dashed border-border/70 text-muted-foreground/70 hover:bg-muted/50",
+              : "border-dashed border-muted-foreground/50 text-muted-foreground hover:bg-muted/50",
             className,
           )}
         >
@@ -90,7 +90,7 @@ export function FirstContactControl({ leadId, prefetched, className }: FirstCont
           ) : firstContact ? (
             <ContactTypeIcon type={firstContact.contact} />
           ) : (
-            <PhoneCall className="h-3 w-3" aria-hidden="true" />
+            <Phone className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} aria-hidden="true" />
           )}
           {firstContact?.source === "manual" && (
             <span className="text-[8px] font-bold uppercase tracking-wide text-muted-foreground" aria-hidden="true">M</span>

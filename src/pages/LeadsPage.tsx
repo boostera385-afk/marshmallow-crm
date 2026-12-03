@@ -254,6 +254,7 @@ export default function LeadsPage() {
   const [pagedMetadata, setPagedMetadata] = useState<Record<string, {
     hasNotes: { general: boolean; cs: boolean; processor: boolean; opr: boolean };
     techCount: number;
+    csCount: number;
     photoCount: number;
     photoPaths: string[];
     pendingCancellationRequest: LeadCancellationRequest | null;
@@ -908,6 +909,7 @@ export default function LeadsPage() {
         const metadataMap: Record<string, {
           hasNotes: { general: boolean; cs: boolean; processor: boolean; opr: boolean };
           techCount: number;
+          csCount: number;
           photoCount: number;
           photoPaths: string[];
           pendingCancellationRequest: LeadCancellationRequest | null;
@@ -919,6 +921,7 @@ export default function LeadsPage() {
           metadataMap[id] = {
             hasNotes: { general: false, cs: false, processor: false, opr: false },
             techCount: 0,
+            csCount: 0,
             photoCount: 0,
             photoPaths: [],
             pendingCancellationRequest: null,
@@ -932,7 +935,10 @@ export default function LeadsPage() {
             const mapItem = metadataMap[note.lead_id];
             if (mapItem) {
               if (note.note_type === "general") mapItem.hasNotes.general = true;
-              else if (note.note_type === "cs") mapItem.hasNotes.cs = true;
+              else if (note.note_type === "cs") {
+                mapItem.hasNotes.cs = true;
+                mapItem.csCount += 1;
+              }
               else if (note.note_type === "processor") mapItem.hasNotes.processor = true;
               else if (note.note_type === "opr") mapItem.hasNotes.opr = true;
             }
@@ -2061,6 +2067,7 @@ export default function LeadsPage() {
                 nearbyUrgentLeads={nearbyUrgentMap.get(lead.id)}
                 initialHasNotes={metadata?.hasNotes}
                 initialTechCount={metadata?.techCount}
+                initialCsCount={metadata?.csCount}
                 initialCancellationReason={metadata?.cancellationReason}
                 initialPhotoCount={metadata?.photoCount}
                 initialPhotoPaths={metadata?.photoPaths}

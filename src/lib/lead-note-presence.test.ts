@@ -3,15 +3,23 @@ import { mergeNotePresence } from "./lead-note-presence";
 
 const none = { general: false, cs: false, processor: false, opr: false };
 const page = {
-  a: { hasNotes: { ...none }, techCount: 0, photoCount: 2 },
-  b: { hasNotes: { ...none, general: true }, techCount: 0, photoCount: 0 },
+  a: { hasNotes: { ...none }, techCount: 0, csCount: 0, photoCount: 2 },
+  b: { hasNotes: { ...none, general: true }, techCount: 0, csCount: 0, photoCount: 0 },
 };
 
 describe("mergeNotePresence", () => {
   it("lights the CS dot when another user adds a CS note, keeping other card fields", () => {
     const next = mergeNotePresence(page, ["a"], [{ lead_id: "a", note_type: "cs", content: "called customer" }]);
-    expect(next.a).toEqual({ hasNotes: { ...none, cs: true }, techCount: 0, photoCount: 2 });
+    expect(next.a).toEqual({ hasNotes: { ...none, cs: true }, techCount: 0, csCount: 1, photoCount: 2 });
     expect(next.b).toBe(page.b);
+  });
+
+  it("recounts only this lead's CS notes, even when the dot was already on", () => {
+    const cs = (lead_id: string) => ({ lead_id, note_type: "cs", content: "x" });
+    const one = mergeNotePresence(page, ["a"], [cs("a")]);
+    const two = mergeNotePresence(one, ["a"], [cs("a"), cs("a"), cs("b"), { lead_id: "a", note_type: "general", content: "x" }]);
+    expect(two.a.csCount).toBe(2);
+    expect(mergeNotePresence(two, ["a"], []).a.csCount).toBe(0);
   });
 
   it("recounts techs from processor notes", () => {
