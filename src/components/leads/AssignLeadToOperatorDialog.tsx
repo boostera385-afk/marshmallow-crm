@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { UserPlus, MapPin, Wrench, FileText, Image as ImageIcon, X, ImagePlus, Send, Loader2 } from "lucide-react";
 import { optimizeImageForUpload } from "@/lib/image-upload";
 import { logActivity } from "@/lib/activity";
+import { deleteLeadPhotos, PHOTO_DELETE_BLOCKED_MESSAGE } from "@/lib/lead-photos";
 import { motion, AnimatePresence } from "framer-motion";
 import MultiDateTimePicker from "./MultiDateTimePicker";
 
@@ -244,9 +245,14 @@ export default function AssignLeadToOperatorDialog({ open, onOpenChange, lead, o
 
       // 2. Remove deleted photos
       if (removedPhotoPaths.size > 0) {
-        const pathsToRemove = Array.from(removedPhotoPaths);
-        await supabase.from("lead_photos").delete().in("photo_url", pathsToRemove);
-        await supabase.storage.from("lead-photos").remove(pathsToRemove);
+        // A photo that can't be removed is reported on its own; it must not stop the assignment.
+        try {
+          const { blocked } = await deleteLeadPhotos(lead.id, Array.from(removedPhotoPaths));
+          if (blocked.length > 0) toast.error(PHOTO_DELETE_BLOCKED_MESSAGE);
+        } catch (photoError) {
+          console.error("Failed to remove photos:", photoError);
+          toast.error("Couldn't remove the selected photos. They are still on the lead.");
+        }
       }
 
       // 3. Upload new photos

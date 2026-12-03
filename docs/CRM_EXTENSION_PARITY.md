@@ -725,3 +725,12 @@ whose region defaults to 24-hour time.
   pass `hour12: true`. Donut shows no scheduled times itself.
 - Not changed: the lead report download filename (`…_yyyyMMdd_HHmmss.csv`) stays
   24-hour so files sort chronologically.
+
+## Removing saved lead photos (2026-12-03; CRM publish pending)
+
+The CRM lead details page and Assign to Operator dialog share `deleteLeadPhotos`
+(`src/lib/lead-photos.ts`): the `lead_photos` row is deleted and confirmed first, then
+the stored file. A denied removal keeps the photo and says who may remove it. Admin,
+Processor and the uploader may delete, in both the row and storage policies
+(`20261231001100_lead_photos_processor_delete.sql`). Donut cannot remove a saved photo
+(it only cleans up its own failed uploads), so no extension change or ZIP is required.
