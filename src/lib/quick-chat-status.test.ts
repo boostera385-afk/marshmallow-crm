@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { latestChatTime, quickChatStatus, type QuickChatConversationRow } from "@/lib/quick-chat-status";
+import { latestChatTime, quickChatStatus, showContactDot, type QuickChatConversationRow } from "@/lib/quick-chat-status";
 
 const row = (over: Partial<QuickChatConversationRow>): QuickChatConversationRow => ({
   last_customer_message_at: null,
@@ -7,6 +7,23 @@ const row = (over: Partial<QuickChatConversationRow>): QuickChatConversationRow 
   last_message_at: null,
   isTechLine: false,
   ...over,
+});
+
+describe("showContactDot", () => {
+  const status = (fromContact: boolean, lastMessageAt: string | null) => ({ fromContact, lastMessageAt });
+  const message = (direction: string, createdAt: string) => ({ direction, createdAt });
+
+  it("ignores an old loaded thread once the batched status is newer", () => {
+    expect(showContactDot(status(true, "2026-11-08T12:00:00Z"), message("outgoing", "2026-11-08T11:00:00Z"))).toBe(true);
+    expect(showContactDot(status(false, "2026-11-08T12:00:00Z"), message("incoming", "2026-11-08T11:00:00Z"))).toBe(false);
+  });
+
+  it("uses the thread when it is newer, equally new, or the only source", () => {
+    expect(showContactDot(status(true, "2026-11-08T11:00:00Z"), message("outgoing", "2026-11-08T12:00:00Z"))).toBe(false);
+    expect(showContactDot(status(false, "2026-11-08T12:00:00Z"), message("incoming", "2026-11-08T12:00:00Z"))).toBe(true);
+    expect(showContactDot(status(false, null), message("incoming", "2026-11-08T12:00:00Z"))).toBe(true);
+    expect(showContactDot(status(true, "2026-11-08T12:00:00Z"), null)).toBe(true);
+  });
 });
 
 describe("quickChatStatus", () => {
