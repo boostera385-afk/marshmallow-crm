@@ -26,7 +26,7 @@ import {
 } from "@/lib/quo-dashboard";
 import ImageLightbox from "@/components/leads/ImageLightbox";
 import { cn } from "@/lib/utils";
-import { latestChatTime, quickChatStatus, type QuickChatStatus } from "@/lib/quick-chat-status";
+import { latestChatTime, quickChatStatus, showContactDot, type QuickChatStatus } from "@/lib/quick-chat-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -117,6 +117,8 @@ async function refreshQuickChatUnreadStatuses() {
   if (!phones.length) return;
 
   const rowsByPhone = new Map<string, UnreadConversation[]>();
+  // Numbers whose read failed keep their current dot and time until the next refresh.
+  const failedPhones = new Set<string>();
 
   for (let index = 0; index < phones.length; index += QUICK_CHAT_UNREAD_CHUNK_SIZE) {
     const chunk = phones.slice(index, index + QUICK_CHAT_UNREAD_CHUNK_SIZE);
@@ -128,6 +130,7 @@ async function refreshQuickChatUnreadStatuses() {
 
     if (error) {
       console.warn("Failed to refresh Quo unread status", error);
+      chunk.forEach((phone) => failedPhones.add(phone));
       continue;
     }
 
@@ -142,6 +145,7 @@ async function refreshQuickChatUnreadStatuses() {
 
   watchers.forEach((watcher) => {
     const normalized = normalizePhoneE164(watcher.phone) ?? getPhoneKey(watcher.phone);
+    if (failedPhones.has(normalized)) return;
     const rows = normalized ? rowsByPhone.get(normalized) ?? [] : [];
     watcher.setState(quickChatStatus(rows.map((row) => {
       const numRow = row.quo_phone_numbers;
@@ -253,7 +257,6 @@ export default function QuoPhoneTrigger({
   // Quick Chat is available to admins and to any user an admin granted access to.
   const canUseQuickChat = isAdmin || auth.canAccess?.(requiredAccessKey) === true;
   const [chatStatus, setChatStatus] = useState<QuickChatStatus>({ fromContact: false, lastMessageAt: null });
-  const lastFromCustomer = chatStatus.fromContact;
   const closeChat = () => { setOpen(false); onCloseRef.current?.(); };
 
   useEffect(() => {
@@ -567,7 +570,7 @@ export default function QuoPhoneTrigger({
   }
 
   const latestMessage = messages.length > 0 ? messages[messages.length - 1] : null;
-  const showCustomerDot = latestMessage ? latestMessage.direction === "incoming" : lastFromCustomer;
+  const showCustomerDot = showContactDot(chatStatus, latestMessage);
   // Last message in this chat, whoever sent it (the open thread can be newer than the batched read).
   const lastMessageAt = latestChatTime(chatStatus.lastMessageAt, latestMessage?.createdAt);
 

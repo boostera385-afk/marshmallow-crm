@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import QuoPhoneTrigger from "@/components/leads/QuoPhoneTrigger";
@@ -240,6 +240,69 @@ describe("QuoPhoneTrigger", () => {
     // Both buttons share one batched read; no per-button request.
     expect(reads.filter((table) => table === "quo_conversations")).toHaveLength(1);
   });
+
+  describe("customer dot refresh", () => {
+    afterEach(() => vi.useRealTimers());
+
+    const dot = () => screen.queryByTitle("Customer sent the last message");
+    const row = (customerAt: string, agentAt: string) => ({
+      customer_number: "+15551234567", last_customer_message_at: customerAt, last_agent_message_at: agentAt,
+      last_message_at: customerAt > agentAt ? customerAt : agentAt,
+      quo_phone_numbers: { number: "+15551230000", display_number: null, name: "Main Line" },
+    });
+    const renderWith = (first: { data: unknown; error: unknown }) => {
+      vi.useFakeTimers();
+      vi.mocked(useAuth).mockReturnValue({ role: "admin", canAccess: vi.fn(() => true) } as unknown as ReturnType<typeof useAuth>);
+      const result = { current: first };
+      vi.spyOn(supabase, "from").mockImplementation((() => {
+        const builder = { select: () => builder, in: () => builder, order: () => Promise.resolve(result.current) };
+        return builder;
+      }) as never);
+      render(
+        <QuoPhoneTrigger contactName="Jane Doe" phone="(555) 123-4567" chatType="customer" showLastMessageTime>
+          <span>CX Quick Chat</span>
+        </QuoPhoneTrigger>,
+      );
+      return result;
+    };
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it("shows a new customer reply after the chat was opened and closed", async () => {
+      const result = renderWith({ data: [row("2026-11-08T10:00:00Z", "2026-11-08T11:00:00Z")], error: null });
+      await advance(250);
+      expect(dot()).toBeNull();
+
+      vi.mocked(fetchQuoChatThread).mockResolvedValueOnce({
+        contact: { participant: "+15551234567" }, phoneNumber: null, conversation: null,
+        messages: [{ id: "m1", to: [], from: "", text: "On our way", phoneNumberId: "", conversationId: "", direction: "outgoing", status: "sent", createdAt: "2026-11-08T11:00:00Z", media: [] }],
+      } as never);
+      fireEvent.click(screen.getByRole("button", { name: /CX Quick Chat/ }));
+      await advance(50);
+      expect(screen.getByText("On our way")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close Chat" }));
+
+      result.current = { data: [row("2026-11-08T12:00:00Z", "2026-11-08T11:00:00Z")], error: null };
+      await advance(60_250);
+      expect(dot()).not.toBeNull();
+    });
+
+    it("keeps the dot and time when a refresh fails, then follows the next good one", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const result = renderWith({ data: [row("2026-11-08T12:00:00Z", "2026-11-08T11:00:00Z")], error: null });
+      await advance(250);
+      expect(dot()).not.toBeNull();
+
+      result.current = { data: null, error: { message: "timeout" } };
+      await advance(60_250);
+      expect(dot()).not.toBeNull();
+      expect(document.querySelector("time")).not.toBeNull();
+
+      result.current = { data: [row("2026-11-08T12:00:00Z", "2026-11-08T13:00:00Z")], error: null };
+      await advance(60_250);
+      expect(dot()).toBeNull();
+    });
+  });
+
   describe("unread badge polling in a hidden tab", () => {
     const setVisibility = (state: DocumentVisibilityState) => {
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });

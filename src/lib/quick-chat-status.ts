@@ -42,6 +42,21 @@ export function quickChatStatus(rows: QuickChatConversationRow[], chatType: "cus
   };
 }
 
+/**
+ * Whether the contact sent the last message. The loaded thread wins only while it is at least
+ * as new as the batched status: a closed chat keeps its old messages, and those must not hide
+ * a newer reply from either side.
+ */
+export function showContactDot(
+  status: QuickChatStatus,
+  latestMessage: { direction: string; createdAt: string } | null,
+): boolean {
+  if (latestMessage && time(latestMessage.createdAt) >= time(status.lastMessageAt)) {
+    return latestMessage.direction === "incoming";
+  }
+  return status.fromContact;
+}
+
 /** The later of the batched time and the open thread's newest message. */
 export function latestChatTime(...values: (string | null | undefined)[]): string | null {
   const latest = Math.max(0, ...values.map(time));
