@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import StatusBadge from "./StatusBadge";
 import LeadCoverageBadge from "./LeadCoverageBadge";
+import QuoTag from "./QuoTag";
 import { geocodeAndPersistLeadAddress } from "@/lib/lead-address-geocoding";
 import LeadStatusHistoryDialog from "./LeadStatusHistoryDialog";
 import UrgentAICheckDialog from "./UrgentAICheckDialog";
@@ -796,15 +797,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
                     areaLabel={lead.coverage_area_label}
                   />
                   {lead.source_url && (
-                    <a
-                      href={lead.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Open source chat on Quo.com"
-                      className="inline-flex items-center justify-center rounded-[8px] bg-[#EEFF41] hover:bg-[#F4FF40] text-[#1A237E] font-extrabold text-[10px] px-2 py-1 tracking-wider transition-all duration-300 border border-[#D4E157] shadow-sm select-none"
-                    >
-                      QUO
-                    </a>
+                    <QuoTag href={lead.source_url} size="md" />
                   )}
                 </div>
 
