@@ -97,6 +97,7 @@ import { useQuoAttention } from "@/hooks/useQuoAttention";
 import { History } from "lucide-react";
 import LeadStatusHistoryDialog from "./LeadStatusHistoryDialog";
 import LeadCoverageBadge from "./LeadCoverageBadge";
+import QuoTag from "./QuoTag";
 import { ScheduleRequirementChip } from "./ScheduleRequirementChip";
 import UrgentAICheckDialog from "./UrgentAICheckDialog";
 import { FirstContactControl } from "./FirstContactControl";
@@ -1436,16 +1437,7 @@ function LeadCard({
                     {lead.customer_name || lead.job_id}
                   </p>
                   {lead.source_url && (
-                    <a
-                      href={lead.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Open source chat on Quo.com"
-                      className="inline-flex items-center justify-center rounded-[8px] bg-[#EEFF41] hover:bg-[#F4FF40] text-[#1A237E] font-extrabold text-[9px] px-1.5 py-0.5 tracking-wider transition-all duration-300 border border-[#D4E157] shadow-sm select-none"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      QUO
-                    </a>
+                    <QuoTag href={lead.source_url} onClick={(e) => e.stopPropagation()} />
                   )}
                 </div>
 
