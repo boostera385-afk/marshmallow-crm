@@ -92,15 +92,16 @@ const TONES = {
     line: "from-pink-500 via-pink-500/70",
     badge: "border-pink-300 bg-pink-100 text-pink-800 dark:border-pink-500/40 dark:bg-pink-500/15 dark:text-pink-200",
   },
-  rose: {
-    dot: "bg-rose-500",
-    line: "from-rose-500 via-rose-500/70",
-    badge: "border-rose-300 bg-rose-100 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-200",
-  },
   gray: {
     dot: "bg-gray-500",
     line: "from-gray-500 via-gray-500/70",
     badge: "border-gray-300 bg-gray-100 text-gray-800 dark:border-gray-500/40 dark:bg-gray-500/15 dark:text-gray-200",
+  },
+  // Tailwind has no brown. Used for Needs Reschedule so it cannot be mistaken for Urgent red.
+  brown: {
+    dot: "bg-[#a0694a]",
+    line: "from-[#a0694a] via-[#a0694a]/70",
+    badge: "border-[#c9a88a] bg-[#f0e2d5] text-[#5c3a21] dark:border-[#a0694a]/50 dark:bg-[#a0694a]/20 dark:text-[#ecd5c0]",
   },
   darkRed: {
     dot: "bg-red-800 dark:bg-red-700",
@@ -128,7 +129,7 @@ const STATUS_TONE: Record<LeadStatus, keyof typeof TONES> = {
   need_tech: "indigo",
   scheduled: "cyan",
   job_in_progress: "sky",
-  needs_reschedule: "rose",
+  needs_reschedule: "brown",
   payment_pending: "lime",
   activate_customer: "emerald",
   job_done: "emerald",

@@ -7,19 +7,21 @@ describe("status colours", () => {
   it("gives every status the same colour in the line, badge, dot, sidebar and filters", () => {
     for (const status of Object.keys(LEAD_STATUS_CONFIG) as (keyof typeof LEAD_STATUS_CONFIG)[]) {
       const tone = statusTone(status);
-      const hue = /^bg-([a-z]+)-/.exec(tone.dot)?.[1];
+      const hue = /^bg-(\[#[0-9a-f]+\]|[a-z]+)/.exec(tone.dot)?.[1];
       expect(hue, status).toBeTruthy();
-      expect(tone.line, status).toContain(`from-${hue}-`);
-      expect(tone.badge, status).toContain(`bg-${hue}-`);
+      expect(tone.line, status).toContain(`from-${hue}`);
+      expect(tone.badge, status).toContain(`bg-${hue}`);
       expect(STATUS_DOT_COLORS[status], status).toBe(tone.dot);
       expect(STATUS_COLORS[status], status).toBe(tone.badge);
     }
   });
 
-  it("keeps only Cancelled grey, and Scammed apart from Urgent Job", () => {
+  it("keeps only Cancelled grey, and Scammed and Needs Reschedule apart from Urgent Job", () => {
     const grey = Object.keys(LEAD_STATUS_CONFIG).filter((status) => statusTone(status) === statusTone("cancelled"));
     expect(grey).toEqual(["cancelled"]);
-    expect(statusTone("scammed").dot).not.toBe(statusTone("urgent_job").dot);
+    const dots = ["urgent_job", "scammed", "needs_reschedule"].map((status) => statusTone(status).dot);
+    expect(new Set(dots).size).toBe(3);
+    expect(statusTone("needs_reschedule").dot).not.toMatch(/red|rose/);
   });
 
   it("falls back to grey for an unknown or missing status", () => {
