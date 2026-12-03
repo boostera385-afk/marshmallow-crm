@@ -1442,7 +1442,15 @@ function LeadCard({
                 </div>
 
                 <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                  <p className="font-mono text-[10px] text-muted-foreground/70">{lead.job_id}</p>
+                  <span className="inline-flex items-center gap-0.5">
+                    <span className="font-mono text-[10px] text-muted-foreground/70">{lead.job_id}</span>
+                    {/* 24px hit area, 12px icon; the negative margin keeps the row height unchanged. */}
+                    <CopyValueButton
+                      value={lead.job_id}
+                      label="Lead ID"
+                      className="-my-1 h-6 w-6 rounded-md border-transparent bg-transparent text-muted-foreground/70 [&_svg]:h-3 [&_svg]:w-3"
+                    />
+                  </span>
                   {lead.number_name && (
                     <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded-full border border-primary/15 bg-primary/[0.07] px-2 py-0.5 text-[10px] font-semibold text-white">
                       <Phone className="h-3 w-3 shrink-0" />

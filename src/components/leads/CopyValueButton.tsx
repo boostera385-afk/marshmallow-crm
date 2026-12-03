@@ -21,7 +21,12 @@ export default function CopyValueButton({ value, label = "detail", className }: 
     event.preventDefault();
     event.stopPropagation();
 
-    await copyTextToClipboard(safeValue);
+    try {
+      await copyTextToClipboard(safeValue);
+    } catch {
+      toast.error(`Could not copy ${label}`);
+      return;
+    }
     setCopied(true);
     toast.success(`${label} copied`);
     window.setTimeout(() => setCopied(false), 1200);
