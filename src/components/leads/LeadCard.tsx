@@ -98,6 +98,7 @@ import { History } from "lucide-react";
 import LeadStatusHistoryDialog from "./LeadStatusHistoryDialog";
 import LeadCoverageBadge from "./LeadCoverageBadge";
 import QuoTag from "./QuoTag";
+import { statusTone } from "@/lib/status-colors";
 import { ScheduleRequirementChip } from "./ScheduleRequirementChip";
 import UrgentAICheckDialog from "./UrgentAICheckDialog";
 import { FirstContactControl } from "./FirstContactControl";
@@ -1447,9 +1448,12 @@ function LeadCard({
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,hsl(194_100%_86%/0.18),transparent_32%),radial-gradient(circle_at_top_right,hsl(211_100%_88%/0.22),transparent_28%),radial-gradient(circle_at_bottom_left,hsl(188_100%_90%/0.14),transparent_26%),linear-gradient(180deg,rgba(255,255,255,0.26),transparent_42%)] opacity-100 dark:bg-[radial-gradient(circle_at_top_right,hsl(var(--primary)/0.14),transparent_28%),radial-gradient(circle_at_bottom_left,hsl(196_100%_72%/0.08),transparent_24%)]" />
         <div className="pointer-events-none absolute inset-x-6 top-0 h-16 rounded-b-[28px] bg-[linear-gradient(180deg,rgba(255,255,255,0.5),transparent)] blur-xl opacity-90 dark:hidden" />
 
-        {isUrgent && (
-          <div className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-destructive via-destructive/70 to-transparent" />
-        )}
+        {/* Same colour as the status dot; the status badge carries the text. */}
+        <div
+          data-testid="lead-status-line"
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r to-transparent ${statusTone(lead.status).line}`}
+        />
 
         <div className="relative px-4 pb-3 pt-4">
           <div className="border-b border-border/55 pb-3">
