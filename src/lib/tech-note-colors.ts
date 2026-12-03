@@ -1,45 +1,64 @@
 /**
- * Per-tech colours for the processor notes thread (option C from the colour samples).
+ * Colours for the CS and Processor notes threads.
  *
- * A note that starts with a "Tech N:" heading (as written by the tech form, see
- * lead-techs.ts) is drawn in tech N's colour with a "TECH N" chip, so Tech 1 and Tech 2
- * never look alike. Other notes keep the normal bubble. Display only: the saved note text
- * is never changed.
+ * The bubble and avatar follow the PERSON: my notes keep the blue bubble, and everyone else
+ * has one colour for all their notes in a thread. A processor note that starts with a
+ * "Tech N:" heading (as written by the tech form, see lead-techs.ts) also gets a "TECH N"
+ * chip in tech N's colour. Display only: the saved note text is never changed.
  */
 
-export interface TechNoteColor {
+export interface PersonNoteColor {
   /** Classes for the bubble background, border and text. */
   bubble: string;
-  /** Classes for the "TECH N" chip. */
-  chip: string;
+  /** Classes for the avatar circle. */
+  avatar: string;
 }
 
-// Literal class strings so Tailwind keeps them. Cycles after six techs.
-export const TECH_NOTE_COLORS: readonly TechNoteColor[] = [
+// Literal class strings so Tailwind keeps them. No blues: nobody may look like "my" bubble.
+// No teal or pink either: too close to emerald and rose / fuchsia, above all in dark mode.
+export const PERSON_NOTE_COLORS: readonly PersonNoteColor[] = [
   {
-    bubble: "border-sky-300 bg-sky-50 text-sky-950 dark:border-sky-500/50 dark:bg-sky-500/15 dark:text-sky-50",
-    chip: "border-sky-400 text-sky-700 dark:border-sky-400/60 dark:text-sky-200",
+    bubble: "border-emerald-300 bg-emerald-100 text-emerald-950 dark:border-emerald-500/50 dark:bg-emerald-500/20 dark:text-emerald-50",
+    avatar: "bg-emerald-200 text-emerald-900 dark:bg-emerald-500/30 dark:text-emerald-100",
   },
   {
-    bubble: "border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-500/50 dark:bg-emerald-500/15 dark:text-emerald-50",
-    chip: "border-emerald-400 text-emerald-700 dark:border-emerald-400/60 dark:text-emerald-200",
+    bubble: "border-amber-300 bg-amber-100 text-amber-950 dark:border-amber-500/50 dark:bg-amber-500/20 dark:text-amber-50",
+    avatar: "bg-amber-200 text-amber-900 dark:bg-amber-500/30 dark:text-amber-100",
   },
   {
-    bubble: "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-500/50 dark:bg-amber-500/15 dark:text-amber-50",
-    chip: "border-amber-400 text-amber-700 dark:border-amber-400/60 dark:text-amber-200",
+    bubble: "border-violet-300 bg-violet-100 text-violet-950 dark:border-violet-500/50 dark:bg-violet-500/20 dark:text-violet-50",
+    avatar: "bg-violet-200 text-violet-900 dark:bg-violet-500/30 dark:text-violet-100",
   },
   {
-    bubble: "border-violet-300 bg-violet-50 text-violet-950 dark:border-violet-500/50 dark:bg-violet-500/15 dark:text-violet-50",
-    chip: "border-violet-400 text-violet-700 dark:border-violet-400/60 dark:text-violet-200",
+    bubble: "border-rose-300 bg-rose-100 text-rose-950 dark:border-rose-500/50 dark:bg-rose-500/20 dark:text-rose-50",
+    avatar: "bg-rose-200 text-rose-900 dark:bg-rose-500/30 dark:text-rose-100",
   },
   {
-    bubble: "border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-500/50 dark:bg-rose-500/15 dark:text-rose-50",
-    chip: "border-rose-400 text-rose-700 dark:border-rose-400/60 dark:text-rose-200",
+    bubble: "border-orange-300 bg-orange-100 text-orange-950 dark:border-orange-500/50 dark:bg-orange-500/20 dark:text-orange-50",
+    avatar: "bg-orange-200 text-orange-900 dark:bg-orange-500/30 dark:text-orange-100",
   },
   {
-    bubble: "border-teal-300 bg-teal-50 text-teal-950 dark:border-teal-500/50 dark:bg-teal-500/15 dark:text-teal-50",
-    chip: "border-teal-400 text-teal-700 dark:border-teal-400/60 dark:text-teal-200",
+    bubble: "border-lime-300 bg-lime-100 text-lime-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-50",
+    avatar: "bg-lime-200 text-lime-900 dark:bg-lime-500/30 dark:text-lime-100",
   },
+  {
+    bubble: "border-fuchsia-300 bg-fuchsia-100 text-fuchsia-950 dark:border-fuchsia-500/50 dark:bg-fuchsia-500/20 dark:text-fuchsia-50",
+    avatar: "bg-fuchsia-200 text-fuchsia-900 dark:bg-fuchsia-500/30 dark:text-fuchsia-100",
+  },
+  {
+    bubble: "border-stone-300 bg-stone-100 text-stone-950 dark:border-stone-500/50 dark:bg-stone-500/20 dark:text-stone-50",
+    avatar: "bg-stone-200 text-stone-900 dark:bg-stone-500/30 dark:text-stone-100",
+  },
+];
+
+// "TECH N" chip. It has its own background so it reads on any bubble. Cycles after six techs.
+export const TECH_CHIP_COLORS: readonly string[] = [
+  "border-sky-400 bg-sky-50 text-sky-800 dark:border-sky-400/60 dark:bg-sky-950 dark:text-sky-200",
+  "border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-400/60 dark:bg-emerald-950 dark:text-emerald-200",
+  "border-amber-400 bg-amber-50 text-amber-800 dark:border-amber-400/60 dark:bg-amber-950 dark:text-amber-200",
+  "border-violet-400 bg-violet-50 text-violet-800 dark:border-violet-400/60 dark:bg-violet-950 dark:text-violet-200",
+  "border-rose-400 bg-rose-50 text-rose-800 dark:border-rose-400/60 dark:bg-rose-950 dark:text-rose-200",
+  "border-teal-400 bg-teal-50 text-teal-800 dark:border-teal-400/60 dark:bg-teal-950 dark:text-teal-200",
 ];
 
 // Same heading shape lead-techs.ts counts, anchored to the start of the note.
@@ -49,24 +68,47 @@ export interface TechNoteDisplay {
   techNumber: number;
   /** The note text after the "Tech N:" heading (the chip shows the heading). */
   body: string;
-  color: TechNoteColor;
+  /** Classes for the "TECH N" chip. */
+  chip: string;
 }
 
-// Others' colours skip sky blue so nobody's bubble looks like "my" blue bubble.
-const PERSON_NOTE_COLORS = TECH_NOTE_COLORS.slice(1);
+interface NoteAuthor {
+  user_id: string | null;
+  user_name?: string | null;
+}
+
+/** Identifies a note's author: the user id, or the name on legacy rows without one. */
+export function noteAuthorKey(note: NoteAuthor): string {
+  return note.user_id?.trim() || note.user_name?.trim() || "unknown";
+}
 
 /**
- * CS notes, Messenger style: my notes keep the blue bubble, and every other person always
- * gets the same colour (hashed from their user id, or name for legacy rows), on every lead.
+ * One colour per person in a thread, keyed by noteAuthorKey. Each person starts from a colour
+ * hashed from their key, so they usually keep it on every lead; if someone earlier in the
+ * thread already has it, they take the next free one. Expects notes oldest first, so a new
+ * author never changes the colours already shown. Colours repeat only when all are in use.
  */
-export function personNoteColor(personKey: string | null | undefined): TechNoteColor {
-  const key = personKey?.trim() || "unknown";
-  let hash = 0;
-  for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-  return PERSON_NOTE_COLORS[hash % PERSON_NOTE_COLORS.length];
+export function assignPersonNoteColors(
+  notes: readonly NoteAuthor[],
+  myUserId: string | null | undefined,
+): Map<string, PersonNoteColor> {
+  const assigned = new Map<string, PersonNoteColor>();
+  const used = new Set<number>();
+  const size = PERSON_NOTE_COLORS.length;
+  for (const note of notes) {
+    const key = noteAuthorKey(note);
+    if (assigned.has(key) || (myUserId && note.user_id === myUserId)) continue;
+    let hash = 0;
+    for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+    let index = hash % size;
+    if (used.size < size) while (used.has(index)) index = (index + 1) % size;
+    used.add(index);
+    assigned.set(key, PERSON_NOTE_COLORS[index]);
+  }
+  return assigned;
 }
 
-/** How a processor note should be coloured, or null when it is not a tech entry. */
+/** The tech chip and text for a processor note, or null when it is not a tech entry. */
 export function techNoteDisplay(content: string | null | undefined): TechNoteDisplay | null {
   if (!content) return null;
   const match = LEADING_TECH_HEADING.exec(content);
@@ -76,6 +118,6 @@ export function techNoteDisplay(content: string | null | undefined): TechNoteDis
   return {
     techNumber,
     body: content.slice(match[0].length),
-    color: TECH_NOTE_COLORS[(techNumber - 1) % TECH_NOTE_COLORS.length],
+    chip: TECH_CHIP_COLORS[(techNumber - 1) % TECH_CHIP_COLORS.length],
   };
 }

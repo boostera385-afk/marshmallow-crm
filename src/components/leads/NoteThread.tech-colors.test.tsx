@@ -2,7 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppRole } from "@/types";
 import NoteThread from "./NoteThread";
-import { TECH_NOTE_COLORS, personNoteColor } from "@/lib/tech-note-colors";
+import { TECH_CHIP_COLORS } from "@/lib/tech-note-colors";
 
 const state = vi.hoisted(() => ({ noteType: "processor" as string, role: "processor" as AppRole }));
 
@@ -44,47 +44,42 @@ async function renderThread(noteType: "processor" | "cs") {
   await act(async () => { await Promise.resolve(); });
 }
 
-describe("Processor note tech colours", () => {
-  it("draws each tech entry in its own colour with a Tech N chip, mine or not", async () => {
+describe("Note colours per person", () => {
+  it("colours processor notes by writer and keeps a Tech N chip per tech", async () => {
     await renderThread("processor");
     const tech1 = (await screen.findByText("Michael - (785) 816-5182 - texted")).closest("[data-tech-number]") as HTMLElement;
     const tech2 = screen.getByText("Ronny - (816) 536-4348 - Monday 12-2pm").closest("[data-tech-number]") as HTMLElement;
+    const colleaguePlain = screen.getByText("She also asked for a text before arrival.");
+    const hamza = screen.getByText("Confirmed $50 diagnostic on call.");
 
     expect(tech1).toHaveAttribute("data-tech-number", "1");
     expect(tech2).toHaveAttribute("data-tech-number", "2");
-    expect(tech1.className).toContain(TECH_NOTE_COLORS[0].bubble);
-    expect(tech2.className).toContain(TECH_NOTE_COLORS[1].bubble);
-    // My own tech entry uses the tech colour, not the blue "my message" gradient.
-    expect(tech1.className).not.toContain("bg-[linear-gradient");
-    expect(screen.getByText("Tech 1")).toBeInTheDocument();
-    expect(screen.getByText("Tech 2")).toBeInTheDocument();
+    expect(screen.getByText("Tech 1")).toHaveClass(...TECH_CHIP_COLORS[0].split(" "));
+    expect(screen.getByText("Tech 2")).toHaveClass(...TECH_CHIP_COLORS[1].split(" "));
+    // My tech entry stays my blue bubble.
+    expect(tech1).not.toHaveAttribute("data-note-color");
+    expect(tech1.className).toContain("bg-[linear-gradient");
+    // A colleague's tech entry and ordinary note share one colour; another person's differs.
+    expect(tech2).toHaveAttribute("data-note-color");
+    expect(colleaguePlain.getAttribute("data-note-color")).toBe(tech2.getAttribute("data-note-color"));
+    expect(hamza).toHaveAttribute("data-note-color");
+    expect(hamza.getAttribute("data-note-color")).not.toBe(tech2.getAttribute("data-note-color"));
   });
 
-  it("keeps the normal bubble for notes that are not tech entries", async () => {
-    await renderThread("processor");
-    const plain = await screen.findByText("Ronny confirmed, customer informed.");
-    expect(plain).not.toHaveAttribute("data-tech-number");
-    expect(plain.className).toContain("bg-[linear-gradient");
-  });
-
-  it("colours CS notes Messenger style: mine blue, each other person one colour", async () => {
+  it("colours CS notes the same way, without tech chips", async () => {
     await renderThread("cs");
     const mine = await screen.findByText("Tech 1: Michael - (785) 816-5182 - texted");
     const colleagueA = screen.getByText("Tech 2: Ronny - (816) 536-4348 - Monday 12-2pm");
     const colleagueB = screen.getByText("She also asked for a text before arrival.");
     const hamza = screen.getByText("Confirmed $50 diagnostic on call.");
 
-    // CS notes are not tech entries: full text shown, no chip.
     expect(mine).not.toHaveAttribute("data-tech-number");
     expect(screen.queryByText("Tech 1", { exact: true })).toBeNull();
-    // My notes keep the blue "mine" bubble.
     expect(mine).not.toHaveAttribute("data-note-color");
     expect(mine.className).toContain("bg-[linear-gradient");
-    // The same colleague gets the same colour on every note, matching personNoteColor.
+    expect(colleagueA).toHaveAttribute("data-note-color");
     expect(colleagueA.getAttribute("data-note-color")).toBe(colleagueB.getAttribute("data-note-color"));
-    expect(colleagueA.className).toContain(personNoteColor("colleague").bubble);
-    expect(hamza.className).toContain(personNoteColor("hamza").bubble);
-    expect(colleagueA.className).not.toContain("bg-[linear-gradient");
+    expect(hamza.getAttribute("data-note-color")).not.toBe(colleagueA.getAttribute("data-note-color"));
   });
 
   it("leaves other threads (general) with the normal bubbles", async () => {

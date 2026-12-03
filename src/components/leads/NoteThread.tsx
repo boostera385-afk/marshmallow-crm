@@ -8,7 +8,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Send, Pencil, Check, X, SmilePlus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { buildTechEntry, countTechs, formatTechCount, nextTechNumber } from "@/lib/lead-techs";
-import { personNoteColor, techNoteDisplay, TECH_NOTE_COLORS } from "@/lib/tech-note-colors";
+import { assignPersonNoteColors, noteAuthorKey, PERSON_NOTE_COLORS, techNoteDisplay } from "@/lib/tech-note-colors";
 import { validateUSPhone } from "@/lib/phone";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { realtimeBus, relayTableToBus } from "@/lib/realtime";
@@ -231,6 +231,11 @@ export default function NoteThread({ leadId, noteType, label, profiles = {}, onN
   // Techs live in the processor thread as "Tech N" entries, written through the form that is
   // always open at the bottom of the thread.
   const isTechThread = noteType === "processor";
+  // CS and Processor notes: mine stay blue; each other person keeps one colour in the thread.
+  const personColors = useMemo(
+    () => (noteType === "cs" || noteType === "processor" ? assignPersonNoteColors(notes, user?.id) : null),
+    [notes, noteType, user?.id],
+  );
   const [addingTech, setAddingTech] = useState(false);
   const [techName, setTechName] = useState("");
   const [techPhone, setTechPhone] = useState("");
@@ -435,10 +440,9 @@ export default function NoteThread({ leadId, noteType, label, profiles = {}, onN
           {notes.map((note) => {
             const isMe = note.user_id === user?.id;
             const isEditing = editingId === note.id;
-            // Processor tech entries get their tech's colour, whoever wrote them.
+            // Processor tech entries get a "Tech N" chip; the bubble follows the writer.
             const tech = noteType === "processor" ? techNoteDisplay(note.content) : null;
-            // CS notes, Messenger style: mine stay blue; each other person keeps one colour.
-            const color = tech?.color ?? (noteType === "cs" && !isMe ? personNoteColor(note.user_id || note.user_name) : null);
+            const color = isMe ? null : personColors?.get(noteAuthorKey(note)) ?? null;
             return (
               <motion.div
                 key={note.id}
@@ -448,7 +452,7 @@ export default function NoteThread({ leadId, noteType, label, profiles = {}, onN
                 className={`flex gap-2.5 ${isMe ? "flex-row-reverse" : ""}`}
               >
                 <Avatar className="h-6 w-6 shrink-0">
-                  <AvatarFallback className={`text-[8px] font-bold ${isMe ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`}>
+                  <AvatarFallback className={`text-[8px] font-bold ${isMe ? "bg-primary text-primary-foreground" : color?.avatar ?? "bg-muted text-muted-foreground"}`}>
                     {getInitials(note)}
                   </AvatarFallback>
                 </Avatar>
@@ -490,10 +494,10 @@ export default function NoteThread({ leadId, noteType, label, profiles = {}, onN
                   ) : (
                     <div
                       data-tech-number={tech?.techNumber}
-                      data-note-color={color ? TECH_NOTE_COLORS.indexOf(color) : undefined}
-                      className={`group/note relative rounded-[16px] px-3 py-2 text-[13px] leading-relaxed [overflow-wrap:anywhere] ${
+                      data-note-color={color ? PERSON_NOTE_COLORS.indexOf(color) : undefined}
+                      className={`group/note relative rounded-[16px] px-3 py-2 text-[13px] leading-relaxed [overflow-wrap:anywhere] ${tech ? "text-left" : ""} ${
                         color
-                          ? `border text-left ${color.bubble} ${isMe ? "rounded-tr-sm" : "rounded-tl-sm"}`
+                          ? `border text-left rounded-tl-sm ${color.bubble}`
                           : isMe
                           ? "border border-primary/15 bg-[linear-gradient(180deg,hsl(var(--primary)),hsl(223_85%_60%))] text-primary-foreground rounded-tr-sm shadow-[0_12px_22px_-18px_hsl(var(--primary)/0.55)]"
                           : "crm-lead-card-inner rounded-tl-sm text-foreground shadow-[0_14px_22px_-20px_rgba(59,130,246,0.12)] dark:shadow-none"
@@ -501,7 +505,7 @@ export default function NoteThread({ leadId, noteType, label, profiles = {}, onN
                     >
                       {tech ? (
                         <>
-                          <span className={`mb-1 inline-block rounded-full border px-1.5 text-[10px] font-bold uppercase tracking-wide ${tech.color.chip}`}>
+                          <span className={`mb-1 inline-block rounded-full border px-1.5 text-[10px] font-bold uppercase tracking-wide ${tech.chip}`}>
                             Tech {tech.techNumber}
                           </span>
                           <span className="block whitespace-pre-wrap">{tech.body}</span>
@@ -510,7 +514,7 @@ export default function NoteThread({ leadId, noteType, label, profiles = {}, onN
                         note.content
                       )}
                       {note.edited_at && (
-                        <span className={`mt-1 block text-[10px] italic ${isMe && !color ? "text-primary-foreground/75" : "opacity-75"}`}>
+                        <span className={`mt-1 block text-[10px] italic ${isMe ? "text-primary-foreground/75" : "opacity-75"}`}>
                           Edited by {(note.edited_by ? profiles[note.edited_by] || resolvedProfiles[note.edited_by] : null) || note.edited_by_name || "Unknown"}
                           {" · "}
                           {formatDateTime(note.edited_at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}

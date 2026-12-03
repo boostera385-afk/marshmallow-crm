@@ -1,22 +1,42 @@
 import { describe, expect, it } from "vitest";
 import { buildTechEntry } from "./lead-techs";
-import { TECH_NOTE_COLORS, personNoteColor, techNoteDisplay } from "./tech-note-colors";
+import { PERSON_NOTE_COLORS, TECH_CHIP_COLORS, assignPersonNoteColors, techNoteDisplay } from "./tech-note-colors";
 
-describe("personNoteColor", () => {
-  it("gives the same person the same colour every time", () => {
-    expect(personNoteColor("user-sara")).toBe(personNoteColor("user-sara"));
-    expect(personNoteColor(" user-sara ")).toBe(personNoteColor("user-sara"));
+describe("assignPersonNoteColors", () => {
+  const by = (user_id: string | null, user_name: string | null = null) => ({ user_id, user_name });
+  const people = (count: number) => Array.from({ length: count }, (_, i) => by(`user-${i}`));
+
+  it("gives every person in a full thread a different colour", () => {
+    const colors = assignPersonNoteColors(people(PERSON_NOTE_COLORS.length), "me");
+    expect(new Set(colors.values()).size).toBe(PERSON_NOTE_COLORS.length);
   });
 
-  it("never uses the sky blue reserved to look like my own notes", () => {
-    const ids = Array.from({ length: 50 }, (_, i) => `user-${i}`);
-    for (const id of ids) expect(personNoteColor(id)).not.toBe(TECH_NOTE_COLORS[0]);
-    // ...and spreads people across several colours.
-    expect(new Set(ids.map(personNoteColor)).size).toBeGreaterThan(2);
+  it("separates two people whose hashed colour is the same", () => {
+    // One palette length apart, so both start from the same colour.
+    const twin = String.fromCharCode("a".charCodeAt(0) + PERSON_NOTE_COLORS.length);
+    const alone = assignPersonNoteColors([by(twin)], "me").get(twin);
+    const both = assignPersonNoteColors([by("a"), by(twin)], "me");
+    expect(both.get("a")).toBe(alone);
+    expect(both.get(twin)).not.toBe(both.get("a"));
   });
 
-  it("falls back to one colour for missing authors", () => {
-    expect(personNoteColor(null)).toBe(personNoteColor(""));
+  it("keeps existing colours when someone new writes, and leaves me out", () => {
+    const before = assignPersonNoteColors([by("a"), by("me"), by("b")], "me");
+    const after = assignPersonNoteColors([by("a"), by("me"), by("b"), by("k"), by("a")], "me");
+    expect(after.get("a")).toBe(before.get("a"));
+    expect(after.get("b")).toBe(before.get("b"));
+    expect(after.has("me")).toBe(false);
+  });
+
+  it("still colours everyone when there are more people than colours", () => {
+    const colors = assignPersonNoteColors(people(PERSON_NOTE_COLORS.length + 5), "me");
+    expect(colors.size).toBe(PERSON_NOTE_COLORS.length + 5);
+    expect([...colors.values()].every(Boolean)).toBe(true);
+  });
+
+  it("uses the name for legacy rows and one fallback for unknown authors", () => {
+    const colors = assignPersonNoteColors([by(null, " Sara "), by(null, "Sara"), by(null), by(null, "")], "me");
+    expect([...colors.keys()]).toEqual(["Sara", "unknown"]);
   });
 });
 
@@ -24,16 +44,16 @@ describe("techNoteDisplay", () => {
   it("colours a tech entry by its number and splits off the heading", () => {
     const tech1 = techNoteDisplay(buildTechEntry(1, { name: "Michael", phone: "(785) 816-5182", note: "texted" }));
     const tech2 = techNoteDisplay("Tech 2: Ronny - (816) 536-4348 - Monday 12-2pm");
-    expect(tech1).toEqual({ techNumber: 1, body: "Michael - (785) 816-5182 - texted", color: TECH_NOTE_COLORS[0] });
+    expect(tech1).toEqual({ techNumber: 1, body: "Michael - (785) 816-5182 - texted", chip: TECH_CHIP_COLORS[0] });
     expect(tech2?.techNumber).toBe(2);
     expect(tech2?.body).toBe("Ronny - (816) 536-4348 - Monday 12-2pm");
     // The defect: Tech 1 and Tech 2 looked identical.
-    expect(tech1?.color.bubble).not.toBe(tech2?.color.bubble);
+    expect(tech1?.chip).not.toBe(tech2?.chip);
   });
 
   it("gives the same tech the same colour and cycles after the palette runs out", () => {
-    expect(techNoteDisplay("Tech 3: A")?.color).toBe(techNoteDisplay("tech #3 - B")?.color);
-    expect(techNoteDisplay(`Tech ${TECH_NOTE_COLORS.length + 1}: C`)?.color).toBe(TECH_NOTE_COLORS[0]);
+    expect(techNoteDisplay("Tech 3: A")?.chip).toBe(techNoteDisplay("tech #3 - B")?.chip);
+    expect(techNoteDisplay(`Tech ${TECH_CHIP_COLORS.length + 1}: C`)?.chip).toBe(TECH_CHIP_COLORS[0]);
   });
 
   it("leaves ordinary notes and mid-sentence mentions uncoloured", () => {
