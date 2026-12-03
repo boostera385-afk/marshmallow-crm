@@ -42,6 +42,7 @@ import { useDuplicatePhoneCheck } from "@/hooks/useDuplicatePhoneCheck";
 import PaymentDialog from "@/components/leads/PaymentDialog";
 import ImageLightbox from "@/components/leads/ImageLightbox";
 import LeadPhotoActions from "@/components/leads/LeadPhotoActions";
+import { canSignLeadPhoto, deleteLeadPhotos, PHOTO_DELETE_BLOCKED_MESSAGE } from "@/lib/lead-photos";
 import CopyLeadButton from "@/components/leads/CopyLeadButton";
 import CheckTemplateButton from "@/components/leads/CheckTemplateButton";
 import CompleteLeadCopyButton from "@/components/leads/CompleteLeadCopyButton";
@@ -593,14 +594,19 @@ export default function LeadDetailPage() {
 
   const removeExistingPhoto = async (photoId: string) => {
     const photo = photos.find((item) => item.id === photoId);
+    if (!leadId || !photo) return;
 
-    await supabase.from("lead_photos").delete().eq("id", photoId);
-
-    if (photo?.path) {
-      await supabase.storage.from("lead-photos").remove([photo.path]);
+    try {
+      const { blocked } = await deleteLeadPhotos(leadId, [photo.path]);
+      if (blocked.length > 0) {
+        toast.error(PHOTO_DELETE_BLOCKED_MESSAGE);
+        return;
+      }
+      setPhotos((prev) => prev.filter((p) => p.path !== photo.path));
+    } catch (error) {
+      console.error("Failed to remove photo:", error);
+      toast.error("Couldn't remove the photo. Please try again.");
     }
-
-    setPhotos((prev) => prev.filter((p) => p.id !== photoId));
   };
 
   const handlePaymentConfirm = async (amount: number, screenshotFile: File | null, comment: string | undefined, operationId: string) => {
@@ -1978,11 +1984,13 @@ export default function LeadDetailPage() {
                     loading="lazy"
                     onError={() => {
                       // Bucket transforms unsupported (Free tier) — disable session-wide and refetch.
-                      void import("@/lib/storage").then(({ markTransformsBroken, areTransformsBroken }) => {
-                        if (!areTransformsBroken()) {
-                          markTransformsBroken();
-                          if (leadId) void fetchPhotos(leadId);
-                        }
+                      // A missing file fails too, but says nothing about transforms: an unsigned
+                      // preview (raw path) or an unsignable original must not disable thumbnails.
+                      if (photo.previewUrl === photo.path) return;
+                      void import("@/lib/storage").then(async ({ markTransformsBroken, areTransformsBroken }) => {
+                        if (areTransformsBroken() || !(await canSignLeadPhoto(photo.path)) || areTransformsBroken()) return;
+                        markTransformsBroken();
+                        if (leadId) void fetchPhotos(leadId);
                       });
                     }}
                     className="h-full w-full object-cover cursor-pointer"
