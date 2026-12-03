@@ -5,6 +5,7 @@ import { Lead } from "@/lib/constants";
 import { Wrench, MapPin, FileText, Image as ImageIcon, Briefcase, ChevronDown, MessageSquare, DollarSign, CalendarClock } from "lucide-react";
 import { useIsLastMessageFromCustomer } from "@/hooks/useIsLastMessageFromCustomer";
 import StatusBadge from "./StatusBadge";
+import { statusTone } from "@/lib/status-colors";
 import LeadCoverageBadge from "./LeadCoverageBadge";
 import ImageLightbox from "./ImageLightbox";
 import LeadPhotoActions from "./LeadPhotoActions";
@@ -111,7 +112,11 @@ export default function OprLeadCard({ lead, initialPhotoPaths, initialHasOprNote
           ? "ring-[3px] ring-emerald-500 border-emerald-500 bg-emerald-500/20 animate-pulse hover:animate-none"
           : "border-border/60"
       }`}>
-        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-primary/70 to-transparent" />
+        <div
+          data-testid="lead-status-line"
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r to-transparent ${statusTone(lead.status).line}`}
+        />
 
         <div className="flex items-center justify-between gap-3 p-4 pb-2">
           <div className="flex items-center gap-2">
