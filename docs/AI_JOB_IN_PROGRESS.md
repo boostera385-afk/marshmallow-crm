@@ -1,5 +1,18 @@
 # AI Job in Progress (2026-12-04)
 
+## Current state (production, 2026-12-04)
+- Migrations `20261231001200` and `20261231001300` applied; Edge Function
+  `job-start-monitor` deployed; secret + Vault entry set; cron `job-start-monitor`
+  every 5 minutes is active.
+- Mode: **Trial** — AI checks and suggests, it never moves a job. A person moves a
+  suggested job with **Move to Job in Progress**. Switch to **On** (automatic when both
+  sides confirm) only after the trial results have been reviewed.
+- Incident: the first live run (mode On, original rules) moved **LD-SN7G3J** and
+  **LD-0DH2CC** on quotes that were not contact confirmations (a payment question,
+  a first enquiry, a technician line about another job). Both were restored to
+  Scheduled within minutes with a correction entry in the lead history; their earlier
+  lead tag was not recorded and stays empty. Stricter rules followed (below).
+
 ## Business rule
 After a job is **Scheduled**, CS asks the customer whether the technician contacted
 them, and the Processor asks the technician whether he talked with the customer.
@@ -10,6 +23,9 @@ them, and the Processor asks the technician whether he talked with the customer.
 | Only one side confirms (60% rule: each side 60 points, both 100) | Suggestion in Notifications > **AI Job in Progress**; Admin or Processor clicks **Move to Job in Progress** |
 | A problem from either side (tech cannot reach the customer / declines; customer says no-show, cancels, reschedules, holds) | Nothing changes; shown as a problem |
 | Nothing from either side | Nothing changes; re-checked when a new message or call arrives |
+
+Modes: **Off** / **Trial** (record + suggest only) / **On** (automatic when both
+confirm). Admin changes it in Notifications > AI Job in Progress with a reason.
 
 Only leads in status `scheduled`, appointment start passed within the last 7 days
 (America/New_York), valid technician number different from the customer's, and no
@@ -31,6 +47,13 @@ Independent of the Processor Board (its results are not used).
   or the customer's number) from the claim — texts and speaker-attributed call lines,
   since the day before the lead was created — and asks the AI (gpt-4o-mini, strict
   JSON). The AI cites items by id; the worker copies the exact words.
+- **Stricter evidence (after the incident):** a technician line counts only when that
+  part of the technician chat is about this customer (last customer named: name, job
+  ID or street) and says he reached the customer or the job; a customer line counts
+  only when it says the technician called / came / is working, or is a short "yes"
+  right after our team asked exactly that. Questions, first enquiries, requests about
+  the coming visit ("call me when you're on the way") and bare job acceptance
+  ("Confirm") never count. Both quotes must be from the day before the appointment on.
 - **SQL is the authority:** every quote must be found in that person's own text or
   call line in that person's chat. Our team's words, call summaries and unattributed
   transcripts never count. A problem the AI cannot quote → "needs review", no move.
@@ -55,7 +78,8 @@ Turn it **Off** in Notifications > AI Job in Progress at any time (audited).
 
 ## Verification
 - Isolated SQL: `node scripts/test-job-start-db.mjs <PGlite dir>` runs
-  `supabase/tests/165_ai_job_in_progress.sql` (37 checks, migration applied twice).
+  `supabase/tests/165_ai_job_in_progress.sql` (37 checks) and
+  `166_ai_job_in_progress_trial.sql` (8 checks), migrations applied twice.
 - Unit/component: `src/lib/job-start.test.ts`, `src/lib/job-start-monitor.test.ts`,
   `src/components/notifications/JobStartMonitorPanel.test.tsx`,
   `src/components/leads/AiStatusBadge.test.tsx`, `src/lib/lead-optional-columns.test.ts`.

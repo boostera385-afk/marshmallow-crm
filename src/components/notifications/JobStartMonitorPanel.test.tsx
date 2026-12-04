@@ -108,3 +108,12 @@ it("lets Admin turn it off only with a reason and the revision being viewed", as
   fireEvent.click(screen.getByRole("button", { name: "Save setting" }));
   await waitFor(() => expect(state.configure).toHaveBeenCalledWith({ mode: "off", reason: "Pausing during holiday", expectedChangedAt: status.changed_at }));
 });
+
+it("in Trial, a both-confirmed job is not moved and a person can move it", async () => {
+  const trial = { ...moved, status: "scheduled", status_source: null, result: { ...moved.result, applied: false, mode: "trial" } };
+  state.fetch.mockResolvedValue({ ...status, mode: "trial", rows: [trial], total: 1 });
+  mount(); expand();
+  expect(await screen.findByText("Technician and customer both confirmed. Trial: not moved — check and move it if right.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2));
+});

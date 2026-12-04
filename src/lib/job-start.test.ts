@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import {
-  assessJobStart, buildJobStartTranscript, isContactWording, parseJobStartBatch, resolveQuote,
+  assessJobStart, buildJobStartTranscript, customerConfirms, isContactWording, mentions, parseJobStartBatch, resolveQuote, techConfirms,
   type JobStartCheck, type JobStartMessage,
 } from "../../supabase/functions/_shared/job-start";
 import { createJobStartHandler, type JobStartDb } from "../../supabase/functions/_shared/job-start-handler";
@@ -83,12 +83,61 @@ describe("assessJobStart", () => {
   });
 });
 
+// The first live run (2026-12-04) moved two leads on quotes like these.
+describe("regressions from the first live run", () => {
+  it("never counts a customer's payment question or first enquiry as contact", async () => {
+    const customer = [text("customer", "Good morning I had a question about your payment method. Do you guys do zelle or cash? I just want to know for tomorrow.", "2026-12-03T12:00:00Z"),
+      text("customer", "Hey , i was looking to get some lights installed", "2026-12-03T12:10:00Z")];
+    const result = await assessJobStart(job({ customer_messages: customer }), "key", aiReply(answer({ customer_items: [2, 3] })));
+    expect(result.customer_quote).toBeNull();
+  });
+  it("never counts a technician line about another customer", async () => {
+    const tech = [text("agent", "*Customer # 9* Carol, 5 Oak St", "2026-12-03T10:00:00Z"),
+      text("customer", "So we agreed that I would be there at nine in the morning on Saturday.", "2026-12-03T11:00:00Z")];
+    const result = await assessJobStart(job({ tech_messages: tech }), "key", aiReply(answer({ tech_items: [1] })));
+    expect(result.tech_quote).toBeNull();
+  });
+  it("never counts a technician line when the chat never names this customer", async () => {
+    const tech = [text("customer", "On my way now", "2026-12-03T11:00:00Z")];
+    const items = buildJobStartTranscript(job({ tech_messages: tech }));
+    expect(items[0].about).toBe("unknown");
+    expect(techConfirms(items[0])).toBe(false);
+  });
+  it("counts a technician line after this customer was named", () => {
+    const tech = [text("agent", "Alice at 1 Main St, did you reach her?", "2026-12-03T10:00:00Z"), text("customer", "Yes talked to her, on my way", "2026-12-03T11:00:00Z")];
+    const items = buildJobStartTranscript(job({ tech_messages: tech }));
+    expect(items[1].about).toBe("this_job");
+    expect(techConfirms(items[1])).toBe(true);
+  });
+  it("counts a short yes only right after we asked whether the technician reached the customer", () => {
+    const asked = buildJobStartTranscript(job({ customer_messages: [text("agent", "Did the technician call you?", "2026-12-03T13:00:00Z"), text("customer", "Yes", "2026-12-03T13:05:00Z")] }));
+    expect(customerConfirms(asked.at(-1)!, asked)).toBe(true);
+    const other = buildJobStartTranscript(job({ customer_messages: [text("agent", "Do you want the morning slot?", "2026-12-03T13:00:00Z"), text("customer", "Yes", "2026-12-03T13:05:00Z")] }));
+    expect(customerConfirms(other.at(-1)!, other)).toBe(false);
+  });
+  it("never counts a request about the coming visit, or a technician's bare job acceptance", () => {
+    const customer = buildJobStartTranscript(job({ customer_messages: [text("customer", "Great, see you tomorrow after 11a. Please call me when you're on the way!", "2026-12-03T13:05:00Z")] }));
+    expect(customerConfirms(customer.at(-1)!, customer)).toBe(false);
+    const tech = buildJobStartTranscript(job({ tech_messages: [text("agent", "Alice, 1 Main St, confirm you got the details", "2026-12-03T10:00:00Z"), text("customer", "Confirm", "2026-12-03T10:05:00Z")] }));
+    expect(techConfirms(tech[1])).toBe(false);
+    const parts = buildJobStartTranscript(job({ tech_messages: [text("agent", "Alice, 1 Main St update?", "2026-12-03T10:00:00Z"), text("customer", "Waiting on parts to arrive", "2026-12-03T10:05:00Z")] }));
+    expect(techConfirms(parts[1])).toBe(false);
+  });
+  it("matches names, job IDs and street numbers as whole words", () => {
+    expect(mentions("Talked to alice", { customer_name: "Alice Sample", job_id: null })).toBe(true);
+    expect(mentions("Malice in the system", { customer_name: "Alice Sample", job_id: null })).toBe(false);
+    expect(mentions("going to 1 main st", { customer_name: null, job_id: null, address: "1 Main St, Miami" })).toBe(true);
+    expect(mentions("job ld-abc123 done", { customer_name: null, job_id: "LD-ABC123" })).toBe(true);
+  });
+});
+
 describe("batch parsing", () => {
   it("rejects malformed batches", () => {
     expect(() => parseJobStartBatch({ mode: "automatic", rows: [] })).toThrow();
     expect(() => parseJobStartBatch({ mode: "on", rows: [{ lead_id: "x" }] })).toThrow();
     expect(() => parseJobStartBatch({ mode: "on", rows: [job()] })).toThrow("Missing configuration revision");
     expect(parseJobStartBatch({ mode: "off", rows: [] }).rows).toEqual([]);
+    expect(parseJobStartBatch({ mode: "trial", config_changed_at: "2026-12-04T00:00:00Z", rows: [job()] }).rows).toHaveLength(1);
   });
 });
 

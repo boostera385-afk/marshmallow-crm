@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { backgroundInterval } from "@/lib/overload-guard";
 import { formatDateTime } from "@/lib/date-time-format";
 import {
-  acceptJobStartSuggestion, configureJobStartMonitor, fetchJobStartMonitor, jobStartSummary, retryJobStartCheck,
+  acceptJobStartSuggestion, canAcceptJobStart, configureJobStartMonitor, fetchJobStartMonitor, jobStartSummary, retryJobStartCheck,
   type JobStartMode, type JobStartRow,
 } from "@/lib/job-start-monitor";
 
@@ -17,6 +17,7 @@ const PAGE = 20;
 const selectClass = "h-10 w-full rounded-md border bg-background px-3 text-sm";
 const MODE_LABELS: Record<JobStartMode, string> = {
   off: "Off — no checks, no status changes",
+  trial: "Trial — AI checks and suggests; it never moves a job by itself",
   on: "On — both sides confirmed: AI moves the job; one side: suggestion for a person",
 };
 
@@ -27,7 +28,7 @@ function Quote({ who, text }: { who: string; text: string }) {
 function JobRow({ job, refresh }: { job: JobStartRow; refresh: () => void }) {
   const [busy, setBusy] = useState<"accept" | "retry" | null>(null);
   const r = job.result;
-  const canAccept = r?.decision === "suggested" && !r.accepted_by && job.status === "scheduled" && job.eligible;
+  const canAccept = canAcceptJobStart(job);
   const run = async (action: "accept" | "retry") => {
     if (busy) return;
     setBusy(action);
