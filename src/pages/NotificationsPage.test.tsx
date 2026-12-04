@@ -9,6 +9,9 @@ vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: state.role, u
 vi.mock("@/hooks/useNotificationInbox", () => ({ useNotificationInbox: () => ({ data: { rows: state.rows ?? [row], total: 55, unread_count: 30 }, isError: state.error, error: new Error("Denied"), isPending: false, isFetching: false, refetch: state.refetch }) }));
 vi.mock("@/lib/workflow-inbox", () => ({ markInboxRead: state.mark, openInboxNotification: state.open }));
 vi.mock("sonner", () => ({ toast: { error: state.toastError } }));
+// The AI Job in Progress panel has its own tests; here only where it mounts.
+vi.mock("@/components/notifications/JobStartMonitorPanel", () => ({ default: () => <div data-testid="job-start-panel" /> }));
+vi.mock("@/components/notifications/ScheduleMonitorPanel", () => ({ default: () => null }));
 const mount = () => render(<MemoryRouter><NotificationsPage /></MemoryRouter>);
 afterEach(cleanup);
 beforeEach(() => { state.role = "processor"; state.error = false; state.rows = null; state.mark.mockReset(); state.open.mockReset(); state.refetch.mockReset(); state.toastError.mockReset(); });
@@ -59,4 +62,8 @@ it("colours each notification by severity with an icon and a text label", () => 
   expect(rowOf("Database load back to normal").className).not.toContain("bg-emerald-500/[0.05]");
   expect(rowOf("Lead Assigned")).toHaveAttribute("data-severity", "info");
   expect(rowOf("Lead Assigned")).not.toHaveTextContent("Info");
+});
+it.each([["processor", true], ["admin", true], ["customer_service", false], ["cs_admin", false]])("mounts the AI Job in Progress panel for %s: %s", (role, shown) => {
+  state.role = role as string; mount();
+  expect(Boolean(screen.queryByTestId("job-start-panel"))).toBe(shown);
 });

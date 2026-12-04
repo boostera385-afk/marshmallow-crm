@@ -1,0 +1,110 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import JobStartMonitorPanel from "./JobStartMonitorPanel";
+
+const state = vi.hoisted(() => ({ role: "processor", fetch: vi.fn(), configure: vi.fn(), accept: vi.fn(), retry: vi.fn(), success: vi.fn(), error: vi.fn() }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: state.role, user: { id: "synthetic" } }) }));
+vi.mock("@/lib/job-start-monitor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/job-start-monitor")>()),
+  fetchJobStartMonitor: state.fetch, configureJobStartMonitor: state.configure,
+  acceptJobStartSuggestion: state.accept, retryJobStartCheck: state.retry,
+}));
+vi.mock("sonner", () => ({ toast: { success: state.success, error: state.error } }));
+
+const base = { status_source: null, customer_name: "Jane Sample", service_type: "AC Repair", tech_name: "Sam", scheduled_date: "2026-12-03",
+  scheduled_time_start: "10:00:00", eligible: true, state: "checked", generation: 2, checked_at: "2026-12-03T16:00:00Z" };
+const suggested = { ...base, lead_id: "16500000-0000-4000-8000-0000000000c1", job_id: "SYN-C", status: "scheduled",
+  result: { decision: "suggested", score: 60, applied: false, reason: "Tech says he talked to her.", tech_quote: "Talked to Jane, heading there", customer_quote: null, block_quote: null, block_side: null } };
+const moved = { ...base, lead_id: "16500000-0000-4000-8000-0000000000a1", job_id: "SYN-A", status: "job_in_progress", status_source: "ai",
+  result: { decision: "confirmed", score: 100, applied: true, reason: "Both confirmed.", tech_quote: "On my way", customer_quote: "Yes he called", block_quote: null, block_side: null } };
+const blocked = { ...base, lead_id: "16500000-0000-4000-8000-0000000000d1", job_id: "SYN-D", status: "scheduled",
+  result: { decision: "blocked", score: 0, applied: false, reason: "No-show.", tech_quote: null, customer_quote: null, block_quote: "He never showed up", block_side: "customer" } };
+const status = { mode: "on", changed_at: "2026-12-04T00:00:00Z", cooldown_until: null, daily_checks: 3, daily_limit: 300, ingestion_paused: false,
+  can_configure: false, total: 3, rows: [suggested, moved, blocked] };
+
+function mount() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  const view = render(<QueryClientProvider client={client}><MemoryRouter><JobStartMonitorPanel /></MemoryRouter></QueryClientProvider>);
+  return { ...view, client, invalidate };
+}
+function expand() { const details = screen.getByText("AI Job in Progress").closest("details")!; details.open = true; fireEvent(details, new Event("toggle")); }
+beforeEach(() => {
+  state.role = "processor";
+  state.fetch.mockReset().mockResolvedValue(status);
+  for (const fn of [state.configure, state.accept, state.retry]) fn.mockReset().mockResolvedValue({ saved: true });
+  state.success.mockReset(); state.error.mockReset();
+});
+afterEach(cleanup);
+
+it.each(["customer_service", "cs_admin", "opr"])("is hidden from %s (technician chats are Admin/Processor only)", (role) => {
+  state.role = role;
+  const { container } = mount();
+  expect(container).toBeEmptyDOMElement();
+  expect(state.fetch).not.toHaveBeenCalled();
+});
+
+it("reads nothing until expanded, then shows each outcome with the people's own words", async () => {
+  mount();
+  expect(state.fetch).not.toHaveBeenCalled();
+  expand();
+  expect(await screen.findByText("Only the technician confirmed (60%). Check and move it if right.")).toBeInTheDocument();
+  expect(screen.getByText("Technician and customer both confirmed. AI moved the job to Job in Progress.")).toBeInTheDocument();
+  expect(screen.getByText("Customer reported a problem. Nothing was changed.")).toBeInTheDocument();
+  expect(screen.getByText("“Talked to Jane, heading there”")).toBeInTheDocument();
+  expect(screen.getByText("“He never showed up”")).toBeInTheDocument();
+  expect(screen.getByText(/job in progress · by AI/)).toBeInTheDocument();
+  // Only the suggestion can be accepted; a blocked or already moved job cannot.
+  expect(screen.getAllByRole("button", { name: "Move to Job in Progress" })).toHaveLength(1);
+  // Processor has no mode control.
+  expect(screen.queryByLabelText("Mode")).not.toBeInTheDocument();
+});
+
+it("accepts a suggestion with the revision shown, then refreshes the board and leads", async () => {
+  const { invalidate } = mount(); expand();
+  fireEvent.click(await screen.findByRole("button", { name: "Move to Job in Progress" }));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(suggested.lead_id, 2));
+  expect(state.success).toHaveBeenCalledWith("SYN-C moved to Job in Progress");
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["job-start-monitor"] });
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["leads"] });
+});
+
+it("reports a refused accept (suggestion changed) and refreshes instead of claiming success", async () => {
+  state.accept.mockRejectedValue(new Error("The AI suggestion changed. Refresh and review it."));
+  const { invalidate } = mount(); expand();
+  fireEvent.click(await screen.findByRole("button", { name: "Move to Job in Progress" }));
+  await waitFor(() => expect(state.error).toHaveBeenCalledWith("The AI suggestion changed. Refresh and review it."));
+  expect(state.success).not.toHaveBeenCalled();
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ["job-start-monitor"] });
+});
+
+it("ignores a second click while the first accept is saving", async () => {
+  let release: (value: { saved: true }) => void = () => undefined;
+  state.accept.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+  mount(); expand();
+  const button = await screen.findByRole("button", { name: "Move to Job in Progress" });
+  fireEvent.click(button); fireEvent.click(button);
+  expect(state.accept).toHaveBeenCalledTimes(1);
+  release({ saved: true });
+  await waitFor(() => expect(state.success).toHaveBeenCalled());
+});
+
+it("shows the backend error with a retry when the check is not installed", async () => {
+  state.fetch.mockRejectedValue(new Error("AI Job in Progress is not installed yet. Ask Admin to apply the migration."));
+  mount(); expand();
+  expect(await screen.findByRole("alert")).toHaveTextContent("not installed yet");
+  expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+});
+
+it("lets Admin turn it off only with a reason and the revision being viewed", async () => {
+  state.role = "admin";
+  state.fetch.mockResolvedValue({ ...status, can_configure: true });
+  mount(); expand();
+  fireEvent.change(await screen.findByLabelText("Mode"), { target: { value: "off" } });
+  expect(screen.getByRole("button", { name: "Save setting" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Reason for the change"), { target: { value: "Pausing during holiday" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save setting" }));
+  await waitFor(() => expect(state.configure).toHaveBeenCalledWith({ mode: "off", reason: "Pausing during holiday", expectedChangedAt: status.changed_at }));
+});

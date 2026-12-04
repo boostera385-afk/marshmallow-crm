@@ -136,6 +136,8 @@ export interface Lead {
   cs_tag?: CsTag | null;
   /** 'ai' when the current tag was set by the schedule confirmation AI. */
   cs_tag_source?: 'ai' | null;
+  /** 'ai' when the current status was set by the AI Job in Progress check. */
+  status_source?: 'ai' | null;
   booked_at?: string | null;
   half_address?: string | null;
   /** Server-computed "City, ST ZIP" (selected for Operators only; never street text). */

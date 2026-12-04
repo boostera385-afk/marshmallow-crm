@@ -1,0 +1,59 @@
+import { z } from "zod";
+import { supabase } from "@/integrations/supabase/client";
+
+// AI Job in Progress (migration 20261231001200). The RPC is not in the generated
+// types until they are regenerated from the applied schema.
+const nullableText = z.string().nullable().optional();
+const result = z.object({
+  decision: z.enum(["confirmed", "suggested", "not_yet", "blocked", "needs_review", "unavailable"]),
+  score: z.number(), applied: z.boolean(), reason: z.string().nullable().optional(),
+  tech_quote: nullableText, customer_quote: nullableText, block_quote: nullableText,
+  block_side: z.enum(["technician", "customer"]).nullable().optional(),
+  accepted_by: nullableText, accepted_at: nullableText,
+});
+const row = z.object({
+  lead_id: z.string().uuid(), job_id: z.string(), status: z.string(), status_source: z.string().nullable(),
+  customer_name: z.string().nullable(), service_type: z.string().nullable(), tech_name: z.string().nullable(),
+  scheduled_date: z.string().nullable(), scheduled_time_start: z.string().nullable(),
+  eligible: z.boolean(), state: z.string(), generation: z.number().int(), checked_at: z.string().nullable(), result: result.nullable(),
+});
+const schema = z.object({
+  mode: z.enum(["off", "on"]), changed_at: z.string(), cooldown_until: z.string().nullable(),
+  daily_checks: z.number(), daily_limit: z.number(), ingestion_paused: z.boolean(), can_configure: z.boolean(),
+  total: z.number(), rows: z.array(row),
+});
+export type JobStartRow = z.infer<typeof row>;
+export type JobStartMode = z.infer<typeof schema>["mode"];
+export type JobStartStatus = z.infer<typeof schema>;
+
+async function call(input: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await supabase.rpc("job_start_monitor" as never, { p_input: input } as never);
+  if (error) {
+    // Server messages are written for the office team; keep them.
+    if (error.code === "42883" || error.code === "PGRST202") throw new Error("AI Job in Progress is not installed yet. Ask Admin to apply the migration.");
+    throw new Error(error.message || "AI Job in Progress is unavailable. Retry.");
+  }
+  return data;
+}
+
+const saved = z.object({ saved: z.literal(true) });
+export const fetchJobStartMonitor = async (offset: number) => schema.parse(await call({ action: "status", offset }));
+export const configureJobStartMonitor = async (input: { mode: JobStartMode; reason: string; expectedChangedAt: string }) =>
+  saved.parse(await call({ action: "configure", ...input }));
+export const retryJobStartCheck = async (leadId: string) => saved.parse(await call({ action: "retry", leadId }));
+export const acceptJobStartSuggestion = async (leadId: string, generation: number) => saved.parse(await call({ action: "accept", leadId, generation }));
+
+/** One plain sentence for the office team. */
+export function jobStartSummary(job: Pick<JobStartRow, "result" | "status" | "status_source">): string {
+  const r = job.result;
+  if (!r) return "Not checked yet.";
+  if (r.decision === "confirmed") return r.applied ? "Technician and customer both confirmed. AI moved the job to Job in Progress." : "Technician and customer both confirmed.";
+  if (r.decision === "suggested") {
+    if (r.accepted_by) return `Accepted by ${r.accepted_by}. Job in Progress.`;
+    return r.tech_quote ? "Only the technician confirmed (60%). Check and move it if right." : "Only the customer confirmed (60%). Check and move it if right.";
+  }
+  if (r.decision === "blocked") return r.block_side === "technician" ? "Technician reported a problem. Nothing was changed." : "Customer reported a problem. Nothing was changed.";
+  if (r.decision === "needs_review") return "AI could not back up what it found. Check the chats.";
+  if (r.decision === "unavailable") return "AI check unavailable. It will retry.";
+  return "Neither the technician nor the customer has confirmed yet.";
+}
