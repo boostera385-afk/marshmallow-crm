@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 
-// AI Job in Progress (migration 20261231001200). The RPC is not in the generated
-// types until they are regenerated from the applied schema.
+// AI Job in Progress (migrations 20261231001200 and 20261231001300).
 const nullableText = z.string().nullable().optional();
 const result = z.object({
   decision: z.enum(["confirmed", "suggested", "not_yet", "blocked", "needs_review", "unavailable"]),
   score: z.number(), applied: z.boolean(), reason: z.string().nullable().optional(),
   tech_quote: nullableText, customer_quote: nullableText, block_quote: nullableText,
   block_side: z.enum(["technician", "customer"]).nullable().optional(),
-  accepted_by: nullableText, accepted_at: nullableText,
+  accepted_by: nullableText, accepted_at: nullableText, mode: z.enum(["off", "trial", "on"]).optional(),
 });
 const row = z.object({
   lead_id: z.string().uuid(), job_id: z.string(), status: z.string(), status_source: z.string().nullable(),
@@ -18,7 +18,7 @@ const row = z.object({
   eligible: z.boolean(), state: z.string(), generation: z.number().int(), checked_at: z.string().nullable(), result: result.nullable(),
 });
 const schema = z.object({
-  mode: z.enum(["off", "on"]), changed_at: z.string(), cooldown_until: z.string().nullable(),
+  mode: z.enum(["off", "trial", "on"]), changed_at: z.string(), cooldown_until: z.string().nullable(),
   daily_checks: z.number(), daily_limit: z.number(), ingestion_paused: z.boolean(), can_configure: z.boolean(),
   total: z.number(), rows: z.array(row),
 });
@@ -26,8 +26,8 @@ export type JobStartRow = z.infer<typeof row>;
 export type JobStartMode = z.infer<typeof schema>["mode"];
 export type JobStartStatus = z.infer<typeof schema>;
 
-async function call(input: Record<string, unknown>): Promise<unknown> {
-  const { data, error } = await supabase.rpc("job_start_monitor" as never, { p_input: input } as never);
+async function call(input: { [key: string]: Json | undefined }): Promise<unknown> {
+  const { data, error } = await supabase.rpc("job_start_monitor", { p_input: input });
   if (error) {
     // Server messages are written for the office team; keep them.
     if (error.code === "42883" || error.code === "PGRST202") throw new Error("AI Job in Progress is not installed yet. Ask Admin to apply the migration.");
@@ -44,10 +44,20 @@ export const retryJobStartCheck = async (leadId: string) => saved.parse(await ca
 export const acceptJobStartSuggestion = async (leadId: string, generation: number) => saved.parse(await call({ action: "accept", leadId, generation }));
 
 /** One plain sentence for the office team. */
+/** Accept is offered for a suggestion, or a trial "both confirmed" result, that is not applied yet. */
+export function canAcceptJobStart(job: Pick<JobStartRow, "result" | "status" | "eligible">): boolean {
+  const r = job.result;
+  return Boolean(r && (r.decision === "suggested" || r.decision === "confirmed") && !r.applied && !r.accepted_by && job.status === "scheduled" && job.eligible);
+}
+
 export function jobStartSummary(job: Pick<JobStartRow, "result" | "status" | "status_source">): string {
   const r = job.result;
   if (!r) return "Not checked yet.";
-  if (r.decision === "confirmed") return r.applied ? "Technician and customer both confirmed. AI moved the job to Job in Progress." : "Technician and customer both confirmed.";
+  if (r.decision === "confirmed") {
+    if (r.applied) return "Technician and customer both confirmed. AI moved the job to Job in Progress.";
+    if (r.accepted_by) return `Accepted by ${r.accepted_by}. Job in Progress.`;
+    return "Technician and customer both confirmed. Trial: not moved — check and move it if right.";
+  }
   if (r.decision === "suggested") {
     if (r.accepted_by) return `Accepted by ${r.accepted_by}. Job in Progress.`;
     return r.tech_quote ? "Only the technician confirmed (60%). Check and move it if right." : "Only the customer confirmed (60%). Check and move it if right.";
