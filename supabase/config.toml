@@ -18,6 +18,9 @@ verify_jwt = false
 [functions.schedule-confirmation-monitor]
 verify_jwt = false
 
+[functions.job-start-monitor]
+verify_jwt = false
+
 # Called only by pg_cron (dispatch_jellybean_match). The handler checks the
 # x-cron-secret against Vault via jellybean_match_worker_authorized().
 [functions.jellybean-match-leads]

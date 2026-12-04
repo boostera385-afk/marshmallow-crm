@@ -106,6 +106,7 @@ export const FUNCTION_FACTS: Record<string, FunctionFacts> = {
   "lead-tech-status": { ai: true, data: ["leads", "quo_data", "ai_results"] },
   "suggest-cancellation-reason": { ai: true, data: ["leads", "quo_data"] },
   "schedule-confirmation-monitor": { ai: true, data: [], dataViaDatabaseFunction: ["leads", "quo_data", "notifications"] },
+  "job-start-monitor": { ai: true, data: [], dataViaDatabaseFunction: ["leads", "quo_data"] },
   "technician-chat-assessment": { ai: true, quoApi: true, data: ["leads", "quo_data", "technicians"] },
   "marshmallow-copilot": { ai: true, data: [] },
   "processor-board": { ai: true, quoApi: true, data: ["leads", "quo_data", "technicians", "ai_results"] },

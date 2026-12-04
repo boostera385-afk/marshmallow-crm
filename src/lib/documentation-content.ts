@@ -50,7 +50,7 @@ export const STATUS_MEANINGS: Record<LeadStatus, string> = {
   waiting_customer_response: "Waiting for information from the customer.",
   need_tech: "A technician must be found and assigned. Raises Need Tech alerts.",
   scheduled: "Visit booked.",
-  job_in_progress: "Technician is doing the job. Admins and Processors get a Job in Progress alert.",
+  job_in_progress: "Technician is doing the job. Admins and Processors get a Job in Progress alert. When the technician and the customer both confirm in Quo that they were in contact, AI moves a Scheduled job here and shows an AI badge; when only one side confirms, Admin or Processor can move it from Notifications > AI Job in Progress.",
   needs_reschedule: "The visit fell through and must be rebooked.",
   job_done: "Work complete; the business's share is now due.",
   payment_pending: "Waiting for the technician to send the business's share.",

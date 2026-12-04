@@ -86,6 +86,7 @@ import { getAssignableLeadTags, isQuotationMaster } from "@/lib/lead-tags";
 import { countTechs } from "@/lib/lead-techs";
 import { saveLeadTag } from "@/lib/lead-tag-actions";
 import AiTagBadge from "@/components/leads/AiTagBadge";
+import AiStatusBadge from "@/components/leads/AiStatusBadge";
 import { canSeeTechDetails, isOperatorRole } from "@/lib/access";
 import { operatorQuoteSummary } from "@/lib/operator-quote";
 import { customerQuoteSummary } from "@/lib/quote-breakdown";
@@ -1998,6 +1999,7 @@ function LeadCard({
                   ))}
                 </SelectContent>
               </Select>
+              <AiStatusBadge lead={lead} />
 
               <Button
                 variant="outline"

@@ -62,6 +62,7 @@ export const EDGE_FUNCTIONS: EdgeFunctionInfo[] = [
   { name: "lead-tech-status", group: "AI checks (advisory)", purpose: "Tech Status for a job: whether each tech marked Texted / Called agreed to it, read from their stored Quo chat (Admin and Processor).", callers: ["crm", "schedule"] },
   { name: "suggest-cancellation-reason", group: "AI checks (advisory)", purpose: "Suggests a cancellation reason from a fixed list.", callers: ["crm"] },
   { name: "schedule-confirmation-monitor", group: "AI checks (advisory)", purpose: "Reads replies on leads Waiting for CX for schedule confirmation and sets Ready to schedule or Customer Require New Schedule.", callers: ["schedule"] },
+  { name: "job-start-monitor", group: "AI checks (advisory)", purpose: "Reads the technician's and the customer's Quo chats for Scheduled jobs past their start; both confirm contact moves the job to Job in Progress (AI), one side is a suggestion.", callers: ["schedule"] },
   { name: "technician-chat-assessment", group: "AI checks (advisory)", purpose: "Technician Intelligence: advisory labels from technicians' recent Quo messages (Admin and Processor).", callers: ["crm", "donut"] },
   { name: "marshmallow-copilot", group: "AI checks (advisory)", purpose: "Read-only Copilot assistant. Paused.", callers: ["crm"] },
 
@@ -209,9 +210,9 @@ export const LEAD_JOURNEY: JourneyStep[] = [
   {
     title: "6. Job and Processor Board",
     who: "Processor",
-    description: "The Processor Board follows the job through the technician chat until it is done.",
+    description: "The Processor Board follows the job through the technician chat until it is done. When the technician and the customer both confirm contact, the AI moves a Scheduled job to Job in Progress.",
     statuses: ["job_in_progress", "job_done", "payment_pending"],
-    edgeFunctions: ["processor-board", "processor-board-daily"],
+    edgeFunctions: ["processor-board", "processor-board-daily", "job-start-monitor"],
   },
   {
     title: "7. Payment",
