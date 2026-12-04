@@ -244,7 +244,10 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
       blockSide = blockQuote ? "technician" : null;
       if (!blockQuote) { blockQuote = resolveQuote(transcript, content.block_items, "customer"); blockSide = blockQuote ? "customer" : null; }
     }
-    return { decision: "checked", reason: reason || "Checked.", tech_quote: techQuote, customer_quote: customerQuote,
+    // Say plainly when the AI's claim did not pass the rules, so its note is not read as the result.
+    const dropped = [content.tech_confirms && !techQuote ? "the technician's" : null, content.customer_confirms && !customerQuote ? "the customer's" : null].filter(Boolean);
+    const note = dropped.length ? `Not counted: ${dropped.join(" and ")} words did not clearly show contact about this job. AI note: ${reason}` : reason;
+    return { decision: "checked", reason: (note || "Checked.").slice(0, 480), tech_quote: techQuote, customer_quote: customerQuote,
       blocked: content.blocked, block_quote: blockQuote, block_side: blockSide };
   } catch { return { decision: "unavailable", reason: "AI check failed or timed out. No status change." }; }
   finally { clearTimeout(timer); }
