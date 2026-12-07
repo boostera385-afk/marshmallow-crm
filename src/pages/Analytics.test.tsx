@@ -46,9 +46,9 @@ describe("CS Team Performance access in Analytics", () => {
     expect(screen.queryByText("Overview")).not.toBeInTheDocument();
     await screen.findByText("Dee");
     expect(rows()).toEqual([
-      ["Dee", "CS Admin", "10", "9", "4", "2", "3", "20.0%"],
-      ["Bea", "CS", "3", "2", "2", "1", "1", "33.3%"],
-      ["Unknown CS Agent", "CS", "0", "0", "0", "0", "0", "0.0%"],
+      ["Dee", "CS Admin", "10", "9", "4", "2", "3", "20.0% (Too few leads to judge)"],
+      ["Bea", "CS", "3", "2", "2", "1", "1", "33.3% (Too few leads to judge)"],
+      ["Unknown CS Agent", "CS", "0", "0", "0", "0", "0", "0.0% (Too few leads to judge)"],
     ]);
     // One aggregate call; no lead rows, roles or profiles are read in the browser.
     expect(state.rpc).toHaveBeenCalledTimes(1);
@@ -64,7 +64,7 @@ describe("CS Team Performance access in Analytics", () => {
     await screen.findByText("Dee");
     expect(within(screen.getByRole("table")).getByRole("columnheader", { name: "Cancelled" })).toBeInTheDocument();
     expect(rows().map((row) => row[6])).toEqual(["—", "—", "—"]);
-    expect(rows()[0]).toEqual(["Dee", "CS Admin", "10", "9", "4", "2", "—", "20.0%"]);
+    expect(rows()[0]).toEqual(["Dee", "CS Admin", "10", "9", "4", "2", "—", "20.0% (Too few leads to judge)"]);
   });
 
   it("rejects a malformed cancelled count instead of showing it", async () => {
@@ -72,6 +72,42 @@ describe("CS Team Performance access in Analytics", () => {
     state.rpc.mockResolvedValue({ data: [{ ...teamRows[0], cancelled: -1 }], error: null });
     mount();
     expect(await screen.findByRole("alert")).toHaveTextContent("unexpected data");
+  });
+
+  it("colours conversion by target, keeps zeros neutral and explains cancelled share", async () => {
+    state.grants = ["cs_team_performance"];
+    const member = (id: string, total: number, completed: number, cancelled: number) =>
+      ({ member_id: id, member_name: id, member_role: "customer_service", total_added: total, engaged: total, scheduled: completed, completed, cancelled });
+    state.rpc.mockResolvedValue({
+      data: [member("Good", 100, 12, 5), member("Fair", 90, 6, 9), member("Low", 80, 4, 0), member("Small", 19, 19, 0)],
+      error: null,
+    });
+    mount();
+    await screen.findByText("Good");
+    const row = (name: string) => screen.getByText(name).closest("tr") as HTMLElement;
+    const band = (name: string) => row(name).querySelector("[data-band]") as HTMLElement;
+
+    expect(band("Good")).toHaveAttribute("data-band", "good");
+    expect(band("Good")).toHaveClass("text-emerald-600");
+    expect(band("Good")).toHaveTextContent("12.0% (Good)");
+    expect(band("Fair")).toHaveAttribute("data-band", "fair");
+    expect(band("Fair")).toHaveClass("text-amber-600");
+    expect(band("Low")).toHaveAttribute("data-band", "low");
+    expect(band("Low")).toHaveClass("text-red-600");
+    // 100% from 19 leads is not judged.
+    expect(band("Small")).toHaveAttribute("data-band", "insufficient");
+    expect(band("Small")).toHaveClass("text-muted-foreground");
+
+    // A zero is neutral, never green or red.
+    const cells = (name: string) => within(row(name)).getAllByRole("cell");
+    expect(cells("Low")[6]).toHaveTextContent("0");
+    expect(cells("Low")[6]).not.toHaveClass("text-red-600");
+    expect(cells("Good")[6]).toHaveClass("text-red-600");
+    expect(within(cells("Fair")[6]).getByText("9")).toHaveAttribute("title", "9 of 90 leads cancelled (10.0%)");
+    expect(within(cells("Good")[6]).getByText("5")).toHaveAttribute("title", "5 of 100 leads cancelled (5.0%)");
+
+    expect(screen.getByText(/Good ≥12%/)).toBeInTheDocument();
+    expect(screen.getByText(/fewer than 20 leads/)).toBeInTheDocument();
   });
 
   it("reloads the team counts for a new date range", async () => {
@@ -98,7 +134,7 @@ describe("CS Team Performance access in Analytics", () => {
     fireEvent.click(screen.getByRole("tab", { name: "CS Team Performance" }));
     expect(await screen.findByText("Me")).toBeInTheDocument();
     // Only status cancelled counts; a pending cancellation request does not.
-    expect(rows()).toEqual([["Me", "CS", "3", "3", "1", "1", "1", "33.3%"]]);
+    expect(rows()).toEqual([["Me", "CS", "3", "3", "1", "1", "1", "33.3% (Too few leads to judge)"]]);
     expect(state.rpc).not.toHaveBeenCalled();
   });
 

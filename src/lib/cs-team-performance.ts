@@ -27,3 +27,27 @@ export async function fetchCsTeamPerformance(startMs: number, endMs: number): Pr
     .map((row) => toCsMemberRow({ id: row.member_id, name: row.member_name, role: row.member_role, total: row.total_added, engaged: row.engaged, scheduled: row.scheduled, completed: row.completed, cancelled: row.cancelled ?? null }))
     .sort((a, b) => b.totalAdded - a.totalAdded || a.name.localeCompare(b.name));
 }
+
+/**
+ * Conversion targets for the CS Team Performance report (jobs completed / leads
+ * added). Set from the team's real range (~5–25%) so the colours separate people;
+ * below minLeads leads a rate is too noisy to judge and stays neutral.
+ */
+export const CONVERSION_TARGETS = { good: 12, fair: 6, minLeads: 20 } as const;
+
+export type ConversionBand = "good" | "fair" | "low" | "insufficient";
+
+export function conversionBand(row: Pick<CsMemberRow, "totalAdded" | "completed">): ConversionBand {
+  if (row.totalAdded < CONVERSION_TARGETS.minLeads) return "insufficient";
+  const rate = (row.completed / row.totalAdded) * 100;
+  if (rate >= CONVERSION_TARGETS.good) return "good";
+  if (rate >= CONVERSION_TARGETS.fair) return "fair";
+  return "low";
+}
+
+/** "98 of 354 leads cancelled (27.7%)", or null when the cancelled count is unavailable. */
+export function cancelRateText(row: Pick<CsMemberRow, "totalAdded" | "cancelled">): string | null {
+  if (row.cancelled === null) return null;
+  const pct = row.totalAdded > 0 ? ((row.cancelled / row.totalAdded) * 100).toFixed(1) : "0.0";
+  return `${row.cancelled} of ${row.totalAdded} leads cancelled (${pct}%)`;
+}
