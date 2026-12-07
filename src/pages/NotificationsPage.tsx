@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import NotificationSoundControls from "@/components/notifications/NotificationSoundControls";
 import ScheduleMonitorPanel from "@/components/notifications/ScheduleMonitorPanel";
 import JobStartMonitorPanel from "@/components/notifications/JobStartMonitorPanel";
+import AiTrainingPanel from "@/components/notifications/AiTrainingPanel";
 import { DateInput } from "@/components/ui/date-input";
 
 const initial: InboxFilters = { view: "all", category: "all", search: "" };
@@ -90,5 +91,6 @@ export default function NotificationsPage() {
       </>}
     {role === "admin" && <ScheduleMonitorPanel />}
     {(role === "admin" || role === "processor") && <JobStartMonitorPanel />}
+    {role === "admin" && <AiTrainingPanel />}
   </section>;
 }
