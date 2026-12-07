@@ -13,6 +13,36 @@
   Scheduled within minutes with a correction entry in the lead history; their earlier
   lead tag was not recorded and stays empty. Stricter rules followed (below).
 
+## Trial review and go-live (reminder)
+| Date | Step |
+| --- | --- |
+| 2026-12-04 | Trial started (AI suggests only; nothing moves by itself). |
+| 2026-12-07 | Mid-trial check (day 3): open Notifications > AI Job in Progress, look at every result, note wrong ones. |
+| **2026-12-11** | **Trial review (day 7) — decide whether to switch to On.** |
+| 2026-12-18 | If the review was not passed: second review after the fixes (another 7 days). |
+
+During the trial, Processors move jobs as usual. For each AI result they agree with,
+use **Move to Job in Progress** from the panel. That records the decision and shows
+whether the AI was right.
+
+**Switch to On only when all of these hold at the review:**
+1. At least **30 Scheduled jobs** were checked during the trial.
+2. **Zero wrong "both confirmed" results**: every one would have been a correct move.
+   This is the case that becomes automatic, so one mistake means not ready.
+3. At least **9 of 10 suggestions** (one side confirmed) were right.
+4. No result used a quote from another job or another customer.
+5. The worker ran without repeated failures (panel: no "AI check unavailable" pile-up,
+   AI checks per day well under 300).
+
+**Going live (Admin, 2 minutes):** Notifications > AI Job in Progress > Mode **On**,
+reason e.g. "Trial reviewed on 2026-12-11: N jobs, 0 wrong". For the first 3 days after
+going live, check the panel and the leads with the **AI** badge once a day. If any job
+was moved wrongly, set Mode **Off** at once (it always works), put the lead back by hand,
+and report it with the job ID.
+
+**If the review is not passed:** keep Trial, send the wrong job IDs with what was wrong,
+the rules are tightened, and review again 7 days later.
+
 ## Business rule
 After a job is **Scheduled**, CS asks the customer whether the technician contacted
 them, and the Processor asks the technician whether he talked with the customer.

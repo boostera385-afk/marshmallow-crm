@@ -69,6 +69,7 @@ describe("assessJobStart", () => {
     const result = await assessJobStart(job(), "key", aiReply(answer({ customer_items: [2] })));
     expect(result.tech_quote).toBe("Talked to Alice, heading there now");
     expect(result.customer_quote).toBeNull();
+    expect(result.reason).toBe("Not counted: the customer's words did not clearly show contact about this job. AI note: Both confirmed.");
   });
   it("reports a problem with the person's own words", async () => {
     const result = await assessJobStart(job({ customer_messages: [text("customer", "He never showed up", "2026-12-03T16:00:00Z")] }), "key",

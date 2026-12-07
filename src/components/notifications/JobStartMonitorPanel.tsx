@@ -48,7 +48,7 @@ function JobRow({ job, refresh }: { job: JobStartRow; refresh: () => void }) {
       <span className="text-xs text-muted-foreground">{job.status.replace(/_/g, " ")}{job.status_source === "ai" ? " · by AI" : ""}{job.tech_name ? ` · Tech: ${job.tech_name}` : ""}</span>
     </div>
     <p className="text-sm">{jobStartSummary(job)}</p>
-    {r && r.decision !== "unavailable" && <p className="text-xs text-muted-foreground">Score {r.score}%{r.reason ? ` · ${r.reason}` : ""}</p>}
+    {r && r.decision !== "unavailable" && <p className="text-xs text-muted-foreground">Score {r.score}%{r.reason ? ` · ${/^(Not counted|AI reported)/.test(r.reason) ? r.reason : `AI note: ${r.reason}`}` : ""}</p>}
     {r?.tech_quote && <Quote who="Technician" text={r.tech_quote} />}
     {r?.customer_quote && <Quote who="Customer" text={r.customer_quote} />}
     {r?.block_quote && <Quote who={r.block_side === "technician" ? "Technician (problem)" : "Customer (problem)"} text={r.block_quote} />}

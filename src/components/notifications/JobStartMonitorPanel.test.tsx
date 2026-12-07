@@ -56,6 +56,8 @@ it("reads nothing until expanded, then shows each outcome with the people's own 
   expect(screen.getByText("“Talked to Jane, heading there”")).toBeInTheDocument();
   expect(screen.getByText("“He never showed up”")).toBeInTheDocument();
   expect(screen.getByText(/job in progress · by AI/)).toBeInTheDocument();
+  // The AI's own note is labelled as such, never shown as the result.
+  expect(screen.getByText("Score 60% · AI note: Tech says he talked to her.")).toBeInTheDocument();
   // Only the suggestion can be accepted; a blocked or already moved job cannot.
   expect(screen.getAllByRole("button", { name: "Move to Job in Progress" })).toHaveLength(1);
   // Processor has no mode control.
