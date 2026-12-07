@@ -287,6 +287,46 @@ function normalizeQuoCallPayload(payload: JsonObject, eventType: string) {
   return { message: normalizedMessage, conversation: normalizedConversation };
 }
 
+const asObject = (value: unknown) => (value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : null);
+
+/**
+ * Quo webhooks API version 2026-03-30 (created 2026-12-07) send `data.resource`
+ * plus `data.context` instead of the older `data.object`. Rebuild the older shape
+ * so the existing normalizers read both versions. Payloads that already carry
+ * `data.object` (or no resource) are returned unchanged. The original payload is
+ * still what gets stored and audited.
+ */
+export function adaptQuoWebhookPayload(payload: JsonObject, eventType: string): JsonObject {
+  const data = asObject(payload.data);
+  const resource = asObject(data?.resource);
+  if (!data || !resource || asObject(data.object)) return payload;
+  const context = asObject(data.context) ?? {};
+  const shared = { conversationId: context.conversationId, phoneNumberId: context.phoneNumberId, userId: context.userId };
+  let object: JsonObject;
+  if (eventType.startsWith("message.")) {
+    object = { object: "message", ...shared, id: resource.id, direction: resource.direction, from: context.senderIdentifier,
+      to: context.recipientIdentifiers, text: resource.text, media: resource.media, status: resource.status, createdAt: resource.createdAt };
+  } else if (eventType.startsWith("call.")) {
+    const participants = asObject(context.participants) ?? {};
+    const external = arrayOfStrings(participants.external);
+    const workspace = arrayOfStrings(participants.workspace);
+    // Transcripts and summaries carry no direction; read them like the older payloads (customer = external side).
+    const outgoing = asString(resource.direction)?.toLowerCase() === "outgoing";
+    const recordings = Array.isArray(resource.recordings) ? resource.recordings : [];
+    const summary = Array.isArray(resource.summary) ? arrayOfStrings(resource.summary).join(" ") : resource.summary;
+    object = { object: "call", ...shared, id: resource.id, callId: resource.callId, direction: resource.direction,
+      from: outgoing ? workspace[0] : external[0], to: outgoing ? external : workspace,
+      status: resource.status ?? resource.processingStatus, duration: resource.duration, createdAt: resource.createdAt ?? payload.createdAt,
+      dialogue: resource.dialogue, summary, recordingUrl: asObject(recordings[0])?.url };
+  } else if (eventType.startsWith("contact.")) {
+    const name = [asString(resource.firstName), asString(resource.lastName)].filter(Boolean).join(" ");
+    object = { object: "contact", ...resource, name: name || resource.company || null };
+  } else {
+    return payload;
+  }
+  return { ...payload, data: { ...data, object } };
+}
+
 export function normalizeQuoPayload(payload: JsonObject, eventType = "message.received") {
   if (processableCallEvents.has(eventType)) {
     return normalizeQuoCallPayload(payload, eventType);

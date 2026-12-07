@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { corsHeaders, isProcessableQuoWebhookEvent, jsonResponse, normalizeQuoContactPayload, normalizeQuoPayload, verifySignature, type JsonObject } from "./quo-ai.ts";
+import { adaptQuoWebhookPayload, corsHeaders, isProcessableQuoWebhookEvent, jsonResponse, normalizeQuoContactPayload, normalizeQuoPayload, verifySignature, type JsonObject } from "./quo-ai.ts";
 import { ingestQuoMessage } from "./quo-ingestion.ts";
 
 type Dependencies = {
@@ -49,7 +49,7 @@ export function createQuoWebhookHandler(deps: Dependencies) {
         return jsonResponse({ success: true, ignored: true, paused: true, event_type: eventType, reason: "Quo Monitor ingestion is paused." });
       }
       if (eventType === "contact.updated") {
-        const contact = normalizeQuoContactPayload(payload);
+        const contact = normalizeQuoContactPayload(adaptQuoWebhookPayload(payload, eventType));
         let changed = 0;
         if (contact.name && contact.phoneNumbers.length) {
           const { data, error } = await db.from("quo_conversations").update({ customer_name: contact.name, raw_payload: payload }).in("customer_number", contact.phoneNumbers).select("id");
@@ -64,7 +64,7 @@ export function createQuoWebhookHandler(deps: Dependencies) {
         return jsonResponse({ success: true, ignored: true, event_type: eventType, reason: "This event does not update Quo AI conversations." });
       }
       let normalized: ReturnType<typeof normalizeQuoPayload>;
-      try { normalized = normalizeQuoPayload(payload, eventType); }
+      try { normalized = normalizeQuoPayload(adaptQuoWebhookPayload(payload, eventType), eventType); }
       catch {
         await log("ignored", "Quo event did not include a processable payload.");
         return jsonResponse({ success: true, ignored: true, event_type: eventType, reason: "Quo event did not include a processable payload." });
