@@ -154,6 +154,15 @@ describe("Schedule timeline hover summary", () => {
     expect(tip).not.toHaveTextContent("Hector");
   });
 
+  it("puts the day timeline in a drag-to-move area with earlier/later buttons", async () => {
+    rows.leads = [withTech()];
+    renderPage();
+    const block = await blockFor("Customer h");
+    expect(block.closest(".cursor-grab")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Scroll timeline earlier" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scroll timeline later" })).toBeInTheDocument();
+  });
+
   it("opens the job details from the keyboard as well as by click", async () => {
     rows.leads = [withTech()];
     renderPage();
