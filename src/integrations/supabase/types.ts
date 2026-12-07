@@ -3562,6 +3562,7 @@ export type Database = {
       cs_team_performance: {
         Args: { p_end: string; p_start: string }
         Returns: {
+          cancelled: number
           completed: number
           engaged: number
           member_id: string

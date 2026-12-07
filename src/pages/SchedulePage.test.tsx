@@ -1,9 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { format } from "date-fns";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SchedulePage from "./SchedulePage";
 import { statusTone } from "@/lib/status-colors";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 /**
  * The Schedule timeline colours each job block by its lead status, from the same
@@ -28,7 +29,7 @@ const lead = (id: string, status: string, start: string, end: string) => ({
   number_name: null,
 });
 
-const rows = vi.hoisted(() => ({ leads: [] as Record<string, unknown>[] }));
+const rows = vi.hoisted(() => ({ leads: [] as Record<string, unknown>[], role: "admin" }));
 
 vi.mock("@/integrations/supabase/client", () => {
   const from = (table: string) => {
@@ -48,7 +49,7 @@ vi.mock("@/integrations/supabase/client", () => {
   return { supabase: { from } };
 });
 vi.mock("@/lib/realtime", () => ({ subscribeToLeadChanges: () => () => {} }));
-vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: "admin" }) }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: rows.role }) }));
 vi.mock("@/hooks/useAllowedStatuses", () => {
   const value = { filterLeads: <T,>(r: T[]) => r };
   return { useAllowedStatuses: () => value };
@@ -57,7 +58,17 @@ vi.mock("@/hooks/useAllowedStatuses", () => {
 afterEach(() => {
   cleanup();
   rows.leads = [];
+  rows.role = "admin";
 });
+
+const renderPage = () =>
+  render(
+    <MemoryRouter>
+      <TooltipProvider delayDuration={0}>
+        <SchedulePage />
+      </TooltipProvider>
+    </MemoryRouter>,
+  );
 
 const blockFor = async (name: string) => {
   const label = await screen.findByText(name);
@@ -73,11 +84,7 @@ describe("Schedule timeline status colours", () => {
       lead("d", "cancelled", "13:00", "14:00"),
       lead("e", "waiting_customer_response", "15:00", "16:00"),
     ];
-    render(
-      <MemoryRouter>
-        <SchedulePage />
-      </MemoryRouter>,
-    );
+    renderPage();
 
     const expected: Record<string, string> = {
       "Customer a": "scheduled",
@@ -102,11 +109,58 @@ describe("Schedule timeline status colours", () => {
 
   it("falls back to grey for a status this build does not know", async () => {
     rows.leads = [lead("z", "from_a_newer_build", "08:00", "10:00")];
-    render(
-      <MemoryRouter>
-        <SchedulePage />
-      </MemoryRouter>,
-    );
+    renderPage();
     expect((await blockFor("Customer z")).className).toContain(statusTone("cancelled").block);
+  });
+});
+
+describe("Schedule timeline hover summary", () => {
+  const withTech = () => ({
+    ...lead("h", "job_in_progress", "09:00", "11:30"),
+    tech_name: "Hector",
+    tech_number: "9495550100",
+    service_type: "Garage door repair",
+  });
+
+  it("shows a short brief of the job when a block is hovered or focused", async () => {
+    rows.leads = [withTech()];
+    renderPage();
+    const block = await blockFor("Customer h");
+
+    await act(async () => {
+      fireEvent.focus(block);
+    });
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent("Customer h");
+    expect(tip).toHaveTextContent("Job in Progress");
+    expect(tip).toHaveTextContent("9:00 AM – 11:30 AM");
+    expect(tip).toHaveTextContent("Garage door repair");
+    expect(tip).toHaveTextContent("Hector - 9495550100");
+    expect(tip).toHaveTextContent("Synthetic User");
+  });
+
+  it("hides the tech line from CS Admin, as the block itself does", async () => {
+    rows.role = "cs_admin";
+    rows.leads = [withTech()];
+    renderPage();
+    const block = await blockFor("Customer h");
+    expect(within(block).queryByText(/Hector/)).toBeNull();
+
+    await act(async () => {
+      fireEvent.focus(block);
+    });
+    const tip = await screen.findByRole("tooltip");
+    expect(tip).toHaveTextContent("Customer h");
+    expect(tip).not.toHaveTextContent("Hector");
+  });
+
+  it("opens the job details from the keyboard as well as by click", async () => {
+    rows.leads = [withTech()];
+    renderPage();
+    const block = await blockFor("Customer h");
+    expect(block).toHaveAttribute("tabindex", "0");
+
+    fireEvent.keyDown(block, { key: "Enter" });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
   });
 });
