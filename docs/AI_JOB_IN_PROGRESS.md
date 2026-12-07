@@ -11,7 +11,7 @@
   Technicians sometimes say they are going and then do not go, so a technician's word
   alone is only a suggestion. Migration
   `supabase/migrations/20261231001500_ai_job_in_progress_customer_rule.sql` (SQL only; the
-  Edge Function is unchanged). Results recorded before it was applied use the old rule.
+  Edge Function is unchanged), applied 2026-12-07. Results recorded before then use the old rule.
 - Incident: the first live run (mode On, original rules) moved **LD-SN7G3J** and
   **LD-0DH2CC** on quotes that were not contact confirmations (a payment question,
   a first enquiry, a technician line about another job). Both were restored to
