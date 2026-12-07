@@ -12,6 +12,7 @@ vi.mock("sonner", () => ({ toast: { error: state.toastError } }));
 // The AI Job in Progress panel has its own tests; here only where it mounts.
 vi.mock("@/components/notifications/JobStartMonitorPanel", () => ({ default: () => <div data-testid="job-start-panel" /> }));
 vi.mock("@/components/notifications/ScheduleMonitorPanel", () => ({ default: () => null }));
+vi.mock("@/components/notifications/AiTrainingPanel", () => ({ default: () => <div data-testid="ai-training-panel" /> }));
 const mount = () => render(<MemoryRouter><NotificationsPage /></MemoryRouter>);
 afterEach(cleanup);
 beforeEach(() => { state.role = "processor"; state.error = false; state.rows = null; state.mark.mockReset(); state.open.mockReset(); state.refetch.mockReset(); state.toastError.mockReset(); });
@@ -66,4 +67,9 @@ it("colours each notification by severity with an icon and a text label", () => 
 it.each([["processor", true], ["admin", true], ["customer_service", false], ["cs_admin", false]])("mounts the AI Job in Progress panel for %s: %s", (role, shown) => {
   state.role = role as string; mount();
   expect(Boolean(screen.queryByTestId("job-start-panel"))).toBe(shown);
+});
+
+it.each([["admin", true], ["processor", false], ["customer_service", false], ["cs_admin", false]])("mounts the AI training panel for %s: %s", (role, shown) => {
+  state.role = role as string; mount();
+  expect(Boolean(screen.queryByTestId("ai-training-panel"))).toBe(shown);
 });
