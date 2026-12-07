@@ -33,3 +33,12 @@ it("summarises accepted and pending suggestions differently", () => {
   expect(jobStartSummary({ status: "job_in_progress", status_source: null, result: { ...result, accepted_by: "Sam" } })).toBe("Accepted by Sam. Job in Progress.");
   expect(jobStartSummary({ status: "scheduled", status_source: null, result: null })).toBe("Not checked yet.");
 });
+
+it("customer-only confirmation is described as the customer's, not both sides", () => {
+  const result = { decision: "confirmed" as const, score: 100, applied: true, customer_quote: "Yes he came", tech_quote: null };
+  expect(jobStartSummary({ status: "job_in_progress", status_source: "ai", result })).toBe("Customer confirmed. AI moved the job to Job in Progress.");
+  expect(jobStartSummary({ status: "scheduled", status_source: null, result: { ...result, applied: false } }))
+    .toBe("Customer confirmed. Trial: not moved — check and move it if right.");
+  expect(jobStartSummary({ status: "job_in_progress", status_source: "ai", result: { ...result, tech_quote: "On my way" } }))
+    .toBe("Technician and customer both confirmed. AI moved the job to Job in Progress.");
+});

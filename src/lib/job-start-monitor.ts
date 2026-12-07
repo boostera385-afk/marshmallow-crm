@@ -44,7 +44,7 @@ export const retryJobStartCheck = async (leadId: string) => saved.parse(await ca
 export const acceptJobStartSuggestion = async (leadId: string, generation: number) => saved.parse(await call({ action: "accept", leadId, generation }));
 
 /** One plain sentence for the office team. */
-/** Accept is offered for a suggestion, or a trial "both confirmed" result, that is not applied yet. */
+/** Accept is offered for a suggestion, or a trial "customer confirmed" result, that is not applied yet. */
 export function canAcceptJobStart(job: Pick<JobStartRow, "result" | "status" | "eligible">): boolean {
   const r = job.result;
   return Boolean(r && (r.decision === "suggested" || r.decision === "confirmed") && !r.applied && !r.accepted_by && job.status === "scheduled" && job.eligible);
@@ -54,9 +54,11 @@ export function jobStartSummary(job: Pick<JobStartRow, "result" | "status" | "st
   const r = job.result;
   if (!r) return "Not checked yet.";
   if (r.decision === "confirmed") {
-    if (r.applied) return "Technician and customer both confirmed. AI moved the job to Job in Progress.";
+    // The customer's confirmation decides (2026-12-07); the technician's is extra.
+    const who = r.tech_quote ? "Technician and customer both confirmed." : "Customer confirmed.";
+    if (r.applied) return `${who} AI moved the job to Job in Progress.`;
     if (r.accepted_by) return `Accepted by ${r.accepted_by}. Job in Progress.`;
-    return "Technician and customer both confirmed. Trial: not moved — check and move it if right.";
+    return `${who} Trial: not moved — check and move it if right.`;
   }
   if (r.decision === "suggested") {
     if (r.accepted_by) return `Accepted by ${r.accepted_by}. Job in Progress.`;

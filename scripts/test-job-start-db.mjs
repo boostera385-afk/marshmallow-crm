@@ -20,8 +20,9 @@ try {
   for (const file of ["supabase/migrations/20261020065810_workflow_resolution_notifications.sql", "supabase/migrations/20261020070343_schedule_confirmation_monitor.sql",
     "supabase/migrations/20261130000000_ai_schedule_confirmation.sql", "supabase/migrations/20261201000000_ai_schedule_confirmation_calls.sql",
     "supabase/migrations/20261231001200_ai_job_in_progress.sql", "supabase/migrations/20261231001200_ai_job_in_progress.sql",
-    "supabase/migrations/20261231001300_ai_job_in_progress_trial.sql", "supabase/migrations/20261231001300_ai_job_in_progress_trial.sql"]) await db.exec(await sql(file));
-  for (const file of ["supabase/tests/165_ai_job_in_progress.sql", "supabase/tests/166_ai_job_in_progress_trial.sql"]) {
+    "supabase/migrations/20261231001300_ai_job_in_progress_trial.sql", "supabase/migrations/20261231001300_ai_job_in_progress_trial.sql",
+    "supabase/migrations/20261231001500_ai_job_in_progress_customer_rule.sql", "supabase/migrations/20261231001500_ai_job_in_progress_customer_rule.sql"]) await db.exec(await sql(file));
+  for (const file of ["supabase/tests/165_ai_job_in_progress.sql", "supabase/tests/166_ai_job_in_progress_trial.sql", "supabase/tests/167_ai_job_in_progress_customer_rule.sql"]) {
     const results = await db.exec(await sql(file));
     const checks = results.flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");
     console.table(checks);
