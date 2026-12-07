@@ -1,5 +1,6 @@
 -- WRITE-BASED, disposable fixture only; never run on shared production.
--- Behavioral checks for 20261128000000_cs_team_performance_access.sql.
+-- Behavioral checks for 20261128000000_cs_team_performance_access.sql and
+-- 20261231001400_cs_team_performance_cancelled.sql (apply both first).
 BEGIN;
 CREATE TEMP TABLE cs_checks(name text,result text);
 GRANT ALL ON cs_checks TO authenticated;
@@ -18,20 +19,23 @@ INSERT INTO public.navigation_permissions(user_id,nav_section,allowed) VALUES
 INSERT INTO public.leads(status,created_by,created_at) VALUES
  ('needs_quote','70000000-0000-4000-8000-00000000000b','2026-10-10'),('scheduled','70000000-0000-4000-8000-00000000000b','2026-10-11'),
  ('paid','70000000-0000-4000-8000-00000000000b','2026-10-12'),('job_done','70000000-0000-4000-8000-00000000000c','2026-10-12'),
- ('cancelled','70000000-0000-4000-8000-00000000000c','2026-10-13'),('waiting_complete_details','70000000-0000-4000-8000-00000000000d','2026-10-14'),
+ ('cancelled','70000000-0000-4000-8000-00000000000c','2026-10-13'),('waiting_complete_details','70000000-0000-4000-8000-00000000000d','2026-10-14'),('cancellation_requested','70000000-0000-4000-8000-00000000000d','2026-10-15'),
  ('paid','70000000-0000-4000-8000-00000000000a','2026-10-14'),('paid','70000000-0000-4000-8000-00000000000e','2026-10-14'),
- ('paid','70000000-0000-4000-8000-00000000000b','2026-08-01');
+ ('paid','70000000-0000-4000-8000-00000000000b','2026-08-01'),('cancelled','70000000-0000-4000-8000-00000000000b','2026-08-02');
 CREATE FUNCTION pg_temp.as_user(id text) RETURNS void LANGUAGE sql AS $$ SELECT set_config('request.jwt.claim.sub',id,true) $$;
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.as_user('70000000-0000-4000-8000-00000000000b');
 SELECT pg_temp.check_cs('1 a granted CS user gets every CS member''s counts, not just their own',
-  (SELECT array_agg(member_name||':'||total_added||'/'||engaged||'/'||scheduled||'/'||completed||':'||member_role ORDER BY member_name)
-   FROM public.cs_team_performance('2026-10-01','2026-10-31')) = ARRAY['Bea:3/2/2/1:customer_service','Cal:2/2/1/1:customer_service','Dee:1/0/0/0:cs_admin']);
-SELECT pg_temp.check_cs('2 the same CS user still reads only their own lead rows directly', (SELECT count(*) FROM public.leads) = 4);
+  (SELECT array_agg(member_name||':'||total_added||'/'||engaged||'/'||scheduled||'/'||completed||'/'||cancelled||':'||member_role ORDER BY member_name)
+   FROM public.cs_team_performance('2026-10-01','2026-10-31')) = ARRAY['Bea:3/2/2/1/0:customer_service','Cal:2/2/1/1/1:customer_service','Dee:2/1/0/0/0:cs_admin']);
+SELECT pg_temp.check_cs('2 the same CS user still reads only their own lead rows directly', (SELECT count(*) FROM public.leads) = 5);
 SELECT pg_temp.check_cs('3 leads by admin or other roles and outside the range are not counted',
-  (SELECT sum(total_added) FROM public.cs_team_performance('2026-10-01','2026-10-31')) = 6
-  AND (SELECT sum(total_added) FROM public.cs_team_performance('2026-07-01','2026-10-31')) = 7);
+  (SELECT sum(total_added) FROM public.cs_team_performance('2026-10-01','2026-10-31')) = 7
+  AND (SELECT sum(total_added) FROM public.cs_team_performance('2026-07-01','2026-10-31')) = 9);
 SELECT pg_temp.as_user('70000000-0000-4000-8000-00000000000a');
+SELECT pg_temp.check_cs('3b cancelled counts only status cancelled, not a pending cancellation request, and respects the range',
+  (SELECT sum(cancelled) FROM public.cs_team_performance('2026-10-01','2026-10-31')) = 1
+  AND (SELECT sum(cancelled) FROM public.cs_team_performance('2026-07-01','2026-10-31')) = 2);
 SELECT pg_temp.check_cs('4 admin is allowed without a grant', (SELECT count(*) FROM public.cs_team_performance('2026-10-01','2026-10-31')) = 3);
 SELECT pg_temp.as_user('70000000-0000-4000-8000-00000000000e');
 SELECT pg_temp.check_cs('5 the grant works for another role too', (SELECT count(*) FROM public.cs_team_performance('2026-10-01','2026-10-31')) = 3);

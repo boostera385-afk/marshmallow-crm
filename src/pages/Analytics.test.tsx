@@ -19,9 +19,9 @@ vi.mock("@/components/analytics/LeadDepartmentReport", () => ({ LeadDepartmentRe
 vi.mock("recharts", () => ({ Bar: () => null, BarChart: () => null, CartesianGrid: () => null, Cell: () => null, ResponsiveContainer: () => null, Tooltip: () => null, XAxis: () => null, YAxis: () => null }));
 
 const teamRows = [
-  { member_id: "u-b", member_name: "Bea", member_role: "customer_service", total_added: 3, engaged: 2, scheduled: 2, completed: 1 },
-  { member_id: "u-d", member_name: "Dee", member_role: "cs_admin", total_added: "10", engaged: "9", scheduled: "4", completed: "2" },
-  { member_id: "u-x", member_name: null, member_role: "customer_service", total_added: 0, engaged: 0, scheduled: 0, completed: 0 },
+  { member_id: "u-b", member_name: "Bea", member_role: "customer_service", total_added: 3, engaged: 2, scheduled: 2, completed: 1, cancelled: 1 },
+  { member_id: "u-d", member_name: "Dee", member_role: "cs_admin", total_added: "10", engaged: "9", scheduled: "4", completed: "2", cancelled: "3" },
+  { member_id: "u-x", member_name: null, member_role: "customer_service", total_added: 0, engaged: 0, scheduled: 0, completed: 0, cancelled: 0 },
 ];
 function mount() {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Analytics /></QueryClientProvider>);
@@ -46,15 +46,32 @@ describe("CS Team Performance access in Analytics", () => {
     expect(screen.queryByText("Overview")).not.toBeInTheDocument();
     await screen.findByText("Dee");
     expect(rows()).toEqual([
-      ["Dee", "CS Admin", "10", "9", "4", "2", "20.0%"],
-      ["Bea", "CS", "3", "2", "2", "1", "33.3%"],
-      ["Unknown CS Agent", "CS", "0", "0", "0", "0", "0.0%"],
+      ["Dee", "CS Admin", "10", "9", "4", "2", "3", "20.0%"],
+      ["Bea", "CS", "3", "2", "2", "1", "1", "33.3%"],
+      ["Unknown CS Agent", "CS", "0", "0", "0", "0", "0", "0.0%"],
     ]);
     // One aggregate call; no lead rows, roles or profiles are read in the browser.
     expect(state.rpc).toHaveBeenCalledTimes(1);
     expect(state.rpc.mock.calls[0][0]).toBe("cs_team_performance");
     expect(state.rpc.mock.calls[0][1]).toEqual({ p_start: expect.any(String), p_end: expect.any(String) });
     expect(state.from).not.toHaveBeenCalled();
+  });
+
+  it("shows the Cancelled column as unavailable, not 0, until the database update is applied", async () => {
+    state.grants = ["cs_team_performance"];
+    state.rpc.mockResolvedValue({ data: teamRows.map(({ cancelled: _omit, ...row }) => row), error: null });
+    mount();
+    await screen.findByText("Dee");
+    expect(within(screen.getByRole("table")).getByRole("columnheader", { name: "Cancelled" })).toBeInTheDocument();
+    expect(rows().map((row) => row[6])).toEqual(["—", "—", "—"]);
+    expect(rows()[0]).toEqual(["Dee", "CS Admin", "10", "9", "4", "2", "—", "20.0%"]);
+  });
+
+  it("rejects a malformed cancelled count instead of showing it", async () => {
+    state.grants = ["cs_team_performance"];
+    state.rpc.mockResolvedValue({ data: [{ ...teamRows[0], cancelled: -1 }], error: null });
+    mount();
+    expect(await screen.findByRole("alert")).toHaveTextContent("unexpected data");
   });
 
   it("reloads the team counts for a new date range", async () => {
@@ -69,7 +86,8 @@ describe("CS Team Performance access in Analytics", () => {
 
   it("keeps the full page and the scoped report for Analytics without the CS grant", async () => {
     state.grants = ["analytics"];
-    state.leads = [{ id: "l1", created_at: new Date().toISOString(), status: "paid", service_type: "x", number_name: null, assigned_cs: null, created_by: "cs-user" }];
+    const lead = (id: string, status: string) => ({ id, created_at: new Date().toISOString(), status, service_type: "x", number_name: null, assigned_cs: null, created_by: "cs-user" });
+    state.leads = [lead("l1", "paid"), lead("l2", "cancelled"), lead("l3", "cancellation_requested")];
     state.from.mockImplementation((table: string) => {
       const data = table === "user_roles" ? [{ user_id: "cs-user", role: "customer_service" }] : table === "profiles_public" ? [{ id: "cs-user", full_name: "Me" }] : [];
       const query = { select: () => query, eq: () => query, then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve) };
@@ -79,6 +97,8 @@ describe("CS Team Performance access in Analytics", () => {
     expect(screen.getByRole("tablist", { name: "Analytics views" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "CS Team Performance" }));
     expect(await screen.findByText("Me")).toBeInTheDocument();
+    // Only status cancelled counts; a pending cancellation request does not.
+    expect(rows()).toEqual([["Me", "CS", "3", "3", "1", "1", "1", "33.3%"]]);
     expect(state.rpc).not.toHaveBeenCalled();
   });
 

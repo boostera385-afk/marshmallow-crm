@@ -360,14 +360,14 @@ const Analytics = () => {
 
   // Team Lead Creation Performance (CS & CS Admin)
   const creatorPerformance = useMemo(() => {
-    const counts = new Map<string, { role: string; total: number; engaged: number; scheduled: number; completed: number }>();
+    const counts = new Map<string, { role: string; total: number; engaged: number; scheduled: number; completed: number; cancelled: number }>();
     
     for (const lead of leads) {
       if (lead.created_by) {
         const role = roleMap.get(lead.created_by);
         if (role === "customer_service" || role === "cs_admin") {
           const name = profileMap.get(lead.created_by) || "Unknown CS Agent";
-          const current = counts.get(name) || { role, total: 0, engaged: 0, scheduled: 0, completed: 0 };
+          const current = counts.get(name) || { role, total: 0, engaged: 0, scheduled: 0, completed: 0, cancelled: 0 };
           current.total += 1;
           
           if (!["needs_quote", "waiting_complete_details"].includes(lead.status)) {
@@ -379,6 +379,9 @@ const Analytics = () => {
           if (["job_done", "paid", "partial_paid"].includes(lead.status)) {
             current.completed += 1;
           }
+          if (lead.status === "cancelled") {
+            current.cancelled += 1;
+          }
           
           counts.set(name, current);
         }
@@ -386,7 +389,7 @@ const Analytics = () => {
     }
     
     return Array.from(counts.entries())
-      .map(([name, stats]) => toCsMemberRow({ id: name, name, role: stats.role === "cs_admin" ? "cs_admin" : "customer_service", total: stats.total, engaged: stats.engaged, scheduled: stats.scheduled, completed: stats.completed }))
+      .map(([name, stats]) => toCsMemberRow({ id: name, name, role: stats.role === "cs_admin" ? "cs_admin" : "customer_service", total: stats.total, engaged: stats.engaged, scheduled: stats.scheduled, completed: stats.completed, cancelled: stats.cancelled }))
       .sort((a, b) => b.totalAdded - a.totalAdded);
   }, [leads, profileMap, roleMap]);
 
@@ -1055,6 +1058,7 @@ const Analytics = () => {
                         <TableHead className="text-muted-foreground font-medium text-right">Engaged</TableHead>
                         <TableHead className="text-muted-foreground font-medium text-right">Scheduled</TableHead>
                         <TableHead className="text-muted-foreground font-medium text-right">Jobs Completed</TableHead>
+                        <TableHead className="text-muted-foreground font-medium text-right">Cancelled</TableHead>
                         <TableHead className="text-muted-foreground font-medium text-right">Conversion Rate</TableHead>
                       </TableRow>
                     </TableHeader>
@@ -1086,6 +1090,9 @@ const Analytics = () => {
                           </TableCell>
                           <TableCell className="text-right tabular-nums text-emerald-600 dark:text-emerald-400/80 font-medium">
                             {member.completed}
+                          </TableCell>
+                          <TableCell className={cn("text-right tabular-nums font-medium", member.cancelled ? "text-red-600 dark:text-red-400/80" : "text-muted-foreground")}>
+                            {member.cancelled ?? <span title="Cancelled counts appear once the database update is applied.">—</span>}
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="inline-flex items-center gap-1.5 justify-end">
