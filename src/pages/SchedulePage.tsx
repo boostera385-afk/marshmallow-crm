@@ -33,6 +33,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { DateInput } from "@/components/ui/date-input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { statusTone } from "@/lib/status-colors";
+import { DragScrollArea } from "@/components/common/DragScrollArea";
 
 const EMPLOYEE_COLORS = [
   "bg-gradient-to-br from-blue-500 to-blue-600 text-white",
@@ -621,7 +622,8 @@ export default function SchedulePage() {
               </Card>
             ) : (
               <Card className="overflow-hidden rounded-[28px] border-border/50 shadow-[0_18px_46px_-34px_rgba(0,0,0,0.38)] transition-all duration-300 hover:shadow-[0_22px_56px_-34px_rgba(0,0,0,0.45)]">
-                <CardContent className="overflow-x-auto p-0">
+                <CardContent className="p-0">
+                  <DragScrollArea label="timeline">
                   <div className="min-w-[1380px] xl:min-w-[1800px]">
                     <div className="flex border-b border-border/30 bg-gradient-to-r from-muted/[0.25] via-muted/[0.12] to-transparent">
                       <div className="w-[120px] shrink-0 border-r border-border/20 p-4">
@@ -750,6 +752,7 @@ export default function SchedulePage() {
                       ))
                     )}
                   </div>
+                  </DragScrollArea>
                 </CardContent>
               </Card>
             )}
