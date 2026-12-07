@@ -5,8 +5,13 @@
   `job-start-monitor` deployed; secret + Vault entry set; cron `job-start-monitor`
   every 5 minutes is active.
 - Mode: **Trial** — AI checks and suggests, it never moves a job. A person moves a
-  suggested job with **Move to Job in Progress**. Switch to **On** (automatic when both
-  sides confirm) only after the trial results have been reviewed.
+  suggested job with **Move to Job in Progress**. Switch to **On** (automatic when the
+  customer confirms) only after the trial results have been reviewed.
+- **Rule change (2026-12-07, manager's decision):** the customer's confirmation decides.
+  Technicians sometimes say they are going and then do not go, so a technician's word
+  alone is only a suggestion. Migration
+  `supabase/migrations/20261231001500_ai_job_in_progress_customer_rule.sql` (SQL only; the
+  Edge Function is unchanged). Results recorded before it was applied use the old rule.
 - Incident: the first live run (mode On, original rules) moved **LD-SN7G3J** and
   **LD-0DH2CC** on quotes that were not contact confirmations (a payment question,
   a first enquiry, a technician line about another job). Both were restored to
@@ -27,9 +32,10 @@ whether the AI was right.
 
 **Switch to On only when all of these hold at the review:**
 1. At least **30 Scheduled jobs** were checked during the trial.
-2. **Zero wrong "both confirmed" results**: every one would have been a correct move.
+2. **Zero wrong "customer confirmed" results** (decision `confirmed`; checked after the
+   2026-12-07 rule was applied): every one would have been a correct move.
    This is the case that becomes automatic, so one mistake means not ready.
-3. At least **9 of 10 suggestions** (one side confirmed) were right.
+3. At least **9 of 10 suggestions** (technician only) were right.
 4. No result used a quote from another job or another customer.
 5. The worker ran without repeated failures (panel: no "AI check unavailable" pile-up,
    AI checks per day well under 300).
@@ -49,13 +55,13 @@ them, and the Processor asks the technician whether he talked with the customer.
 
 | What the chats show (after the appointment start) | Result |
 | --- | --- |
-| Technician **and** customer confirm contact (talked, on the way, arrived, working, done) | Lead moves to **Job in Progress** automatically, with an **AI** marker (`leads.status_source = 'ai'`) |
-| Only one side confirms (60% rule: each side 60 points, both 100) | Suggestion in Notifications > **AI Job in Progress**; Admin or Processor clicks **Move to Job in Progress** |
+| The **customer** confirms the technician contacted them (called, came, arrived, working, done), with or without the technician (score 100) | Lead moves to **Job in Progress** automatically, with an **AI** marker (`leads.status_source = 'ai'`) |
+| Only the **technician** confirms (score 60) | Suggestion in Notifications > **AI Job in Progress**; Admin or Processor clicks **Move to Job in Progress** |
 | A problem from either side (tech cannot reach the customer / declines; customer says no-show, cancels, reschedules, holds) | Nothing changes; shown as a problem |
 | Nothing from either side | Nothing changes; re-checked when a new message or call arrives |
 
-Modes: **Off** / **Trial** (record + suggest only) / **On** (automatic when both
-confirm). Admin changes it in Notifications > AI Job in Progress with a reason.
+Modes: **Off** / **Trial** (record + suggest only) / **On** (automatic when the
+customer confirms). Admin changes it in Notifications > AI Job in Progress with a reason.
 
 Only leads in status `scheduled`, appointment start passed within the last 7 days
 (America/New_York), valid technician number different from the customer's, and no
@@ -109,7 +115,8 @@ Turn it **Off** in Notifications > AI Job in Progress at any time (audited).
 ## Verification
 - Isolated SQL: `node scripts/test-job-start-db.mjs <PGlite dir>` runs
   `supabase/tests/165_ai_job_in_progress.sql` (37 checks) and
-  `166_ai_job_in_progress_trial.sql` (8 checks), migrations applied twice.
+  `166_ai_job_in_progress_trial.sql` (8 checks) and
+  `167_ai_job_in_progress_customer_rule.sql` (12 checks), migrations applied twice.
 - Unit/component: `src/lib/job-start.test.ts`, `src/lib/job-start-monitor.test.ts`,
   `src/components/notifications/JobStartMonitorPanel.test.tsx`,
   `src/components/leads/AiStatusBadge.test.tsx`, `src/lib/lead-optional-columns.test.ts`.
@@ -121,8 +128,10 @@ Turn it **Off** in Notifications > AI Job in Progress at any time (audited).
 - Reads only chats stored by the Quo webhook (last 80 events per side). A technician
   using a personal phone gives no technician evidence (customer side can still count).
 - A tech chat covers many jobs; the AI is given the technician's other recent jobs to
-  ignore, but a mix-up is possible. Both sides are needed for an automatic move.
+  ignore, but a mix-up is possible. The technician's side never moves a job alone.
 
 ## Rollback
+Customer rule only: set Mode to Trial or Off, then re-apply the `finish_job_start_check`
+section of `20261231001300_ai_job_in_progress_trial.sql` (see the 001500 footer).
 See the migration footer: turn Off, unschedule the cron, drop the functions/tables,
 trigger and (optionally) the column. Do not bulk-revert statuses.

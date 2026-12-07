@@ -119,3 +119,12 @@ it("in Trial, a both-confirmed job is not moved and a person can move it", async
   fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
   await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2));
 });
+
+it("in Trial, a customer-only confirmation is shown as the customer's and a person can move it", async () => {
+  const trial = { ...moved, status: "scheduled", status_source: null, result: { ...moved.result, tech_quote: null, applied: false, mode: "trial" } };
+  state.fetch.mockResolvedValue({ ...status, mode: "trial", rows: [trial], total: 1 });
+  mount(); expand();
+  expect(await screen.findByText("Customer confirmed. Trial: not moved — check and move it if right.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2));
+});

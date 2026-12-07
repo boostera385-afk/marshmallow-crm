@@ -18,7 +18,7 @@ const selectClass = "h-10 w-full rounded-md border bg-background px-3 text-sm";
 const MODE_LABELS: Record<JobStartMode, string> = {
   off: "Off — no checks, no status changes",
   trial: "Trial — AI checks and suggests; it never moves a job by itself",
-  on: "On — both sides confirmed: AI moves the job; one side: suggestion for a person",
+  on: "On — customer confirmed: AI moves the job; technician only: suggestion for a person",
 };
 
 function Quote({ who, text }: { who: string; text: string }) {
@@ -94,7 +94,7 @@ export default function JobStartMonitorPanel() {
   return <details className="rounded-xl border bg-card p-4" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">AI Job in Progress</summary>
     <div className="mt-4 space-y-4">
-      <p className="text-sm text-muted-foreground">For <strong>Scheduled</strong> jobs once the appointment time has passed. AI reads the technician's chat and the customer's chat in Quo (texts and calls). When <strong>both</strong> say they were in contact (talked, on the way, arrived, working), the job moves to <strong>Job in Progress</strong> with an <strong>AI</strong> marker. When only one side confirms (60%), it is listed here for you to move. A problem from either side (no answer, no-show, cancel, reschedule) changes nothing. The agreed schedule never changes.</p>
+      <p className="text-sm text-muted-foreground">For <strong>Scheduled</strong> jobs once the appointment time has passed. AI reads the technician's chat and the customer's chat in Quo (texts and calls). When the <strong>customer</strong> confirms the technician contacted them (called, came, is working), the job moves to <strong>Job in Progress</strong> with an <strong>AI</strong> marker. When only the technician confirms (60%), it is listed here for you to check and move. A problem from either side (no answer, no-show, cancel, reschedule) changes nothing. The agreed schedule never changes.</p>
       {query.isError ? <p role="alert" className="text-sm text-destructive">{query.error.message} <Button variant="outline" size="sm" onClick={refresh}>Retry</Button></p>
         : !data ? <p role="status">Loading…</p> : <>
           <p className="text-sm">Setting: <strong>{MODE_LABELS[data.mode]}</strong> · {data.daily_checks}/{data.daily_limit} AI checks today</p>

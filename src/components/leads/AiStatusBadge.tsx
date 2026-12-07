@@ -1,6 +1,6 @@
 import { Sparkles } from "lucide-react";
 
-const TITLE = "Set by AI: the technician and the customer both confirmed they were in contact";
+const TITLE = "Set by AI: the customer confirmed the technician contacted them";
 
 /** True when the AI Job in Progress check set the lead's current status. */
 function isAiSetStatus(lead: { status?: string | null; status_source?: string | null }): boolean {
