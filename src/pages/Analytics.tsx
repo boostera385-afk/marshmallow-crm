@@ -11,7 +11,16 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/supabase-paginate";
 import { useAuth } from "@/contexts/AuthContext";
 import { canViewLeadCoverageAnalytics, canViewLeadDepartmentAnalytics } from "@/lib/access";
-import { fetchCsTeamPerformance, toCsMemberRow } from "@/lib/cs-team-performance";
+import { cancelRateText, CONVERSION_TARGETS, conversionBand, fetchCsTeamPerformance, toCsMemberRow, type ConversionBand } from "@/lib/cs-team-performance";
+
+const CONVERSION_BAND_STYLE: Record<ConversionBand, { className: string; label: string }> = {
+  good: { className: "text-emerald-600 dark:text-emerald-400", label: "Good" },
+  fair: { className: "text-amber-600 dark:text-amber-400", label: "Fair" },
+  low: { className: "text-red-600 dark:text-red-400", label: "Low" },
+  insufficient: { className: "text-muted-foreground", label: "Too few leads to judge" },
+};
+/** Zero is not a result: show it neutral so colour only marks something worth seeing. */
+const countTone = (value: number, positive: string) => (value > 0 ? positive : "text-muted-foreground/70");
 import { LeadCoverageSources } from "@/components/analytics/LeadCoverageSources";
 import { LeadDepartmentReport } from "@/components/analytics/LeadDepartmentReport";
 import { Card, CardContent } from "@/components/ui/card";
@@ -1079,35 +1088,48 @@ const Analytics = () => {
                               {member.role}
                             </span>
                           </TableCell>
-                          <TableCell className="text-right tabular-nums font-medium text-foreground/80">
+                          <TableCell className={cn("text-right tabular-nums font-medium", countTone(member.totalAdded, "text-foreground/80"))}>
                             {member.totalAdded}
                           </TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                          <TableCell className={cn("text-right tabular-nums", countTone(member.engaged, "text-muted-foreground"))}>
                             {member.engaged}
                           </TableCell>
-                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                          <TableCell className={cn("text-right tabular-nums", countTone(member.scheduled, "text-muted-foreground"))}>
                             {member.scheduled}
                           </TableCell>
-                          <TableCell className="text-right tabular-nums text-emerald-600 dark:text-emerald-400/80 font-medium">
+                          <TableCell className={cn("text-right tabular-nums font-medium", countTone(member.completed, "text-emerald-600 dark:text-emerald-400/80"))}>
                             {member.completed}
                           </TableCell>
-                          <TableCell className={cn("text-right tabular-nums font-medium", member.cancelled ? "text-red-600 dark:text-red-400/80" : "text-muted-foreground")}>
-                            {member.cancelled ?? <span title="Cancelled counts appear once the database update is applied.">—</span>}
+                          <TableCell className={cn("text-right tabular-nums font-medium", member.cancelled ? "text-red-600 dark:text-red-400/80" : "text-muted-foreground/70")}>
+                            {member.cancelled === null ? (
+                              <span title="Cancelled counts appear once the database update is applied.">—</span>
+                            ) : (
+                              <span title={cancelRateText(member) ?? undefined}>{member.cancelled}</span>
+                            )}
                           </TableCell>
                           <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-1.5 justify-end">
-                              <span className={cn(
-                                "tabular-nums font-semibold",
-                                parseFloat(member.conversionRate) > 50 ? "text-emerald-600 dark:text-emerald-400" : parseFloat(member.conversionRate) > 20 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"
-                              )}>
-                                {member.conversionRate}%
-                              </span>
-                            </div>
+                            {(() => {
+                              const band = CONVERSION_BAND_STYLE[conversionBand(member)];
+                              return (
+                                <span data-band={conversionBand(member)} title={band.label} className={cn("tabular-nums font-semibold", band.className)}>
+                                  {member.conversionRate}%
+                                  <span className="sr-only"> ({band.label})</span>
+                                </span>
+                              );
+                            })()}
                           </TableCell>
                         </TableRow>
                       ))}
                     </TableBody>
                   </Table>
+                  <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border/60 px-4 py-3 text-[11px] text-muted-foreground">
+                    <span className="font-medium">Conversion:</span>
+                    <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />Good ≥{CONVERSION_TARGETS.good}%</span>
+                    <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />Fair {CONVERSION_TARGETS.fair}–{CONVERSION_TARGETS.good}%</span>
+                    <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-500" />Low &lt;{CONVERSION_TARGETS.fair}%</span>
+                    <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-muted-foreground/50" />Grey: fewer than {CONVERSION_TARGETS.minLeads} leads</span>
+                    <span>Hover a Cancelled count for its share of leads.</span>
+                  </p>
                 </div>
               )}
             </CardContent>
