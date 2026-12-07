@@ -31,6 +31,7 @@ import StatusBadge from "@/components/leads/StatusBadge";
 import QuoPhoneTrigger from "@/components/leads/QuoPhoneTrigger";
 import { useAuth } from "@/contexts/AuthContext";
 import { DateInput } from "@/components/ui/date-input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { statusTone } from "@/lib/status-colors";
 
 const EMPLOYEE_COLORS = [
@@ -679,22 +680,34 @@ export default function SchedulePage() {
                               const colorClass = EMPLOYEE_COLORS[Math.abs(empColorIdx) % EMPLOYEE_COLORS.length];
                               const leadBlockColor = statusTone(lead.status).block;
 
+                              const techLine = [lead.tech_name, lead.tech_number].filter(Boolean).join(" - ");
+
                               return (
+                                <Tooltip key={lead.id}>
+                                <TooltipTrigger asChild>
                                 <div
-                                  key={lead.id}
                                   data-status={lead.status}
-                                  className={`absolute bottom-2 top-2 flex cursor-pointer items-center gap-2 rounded-2xl border px-3 py-2 shadow-[0_14px_30px_-18px_rgba(0,0,0,0.45)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-18px_rgba(0,0,0,0.48)] ${leadBlockColor}`}
+                                  role="button"
+                                  tabIndex={0}
+                                  aria-label={`${lead.customer_name || "Job"}, open details`}
+                                  className={`absolute bottom-2 top-2 flex cursor-pointer items-center gap-2 rounded-2xl border px-3 py-2 shadow-[0_14px_30px_-18px_rgba(0,0,0,0.45)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-18px_rgba(0,0,0,0.48)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${leadBlockColor}`}
                                   style={{ left: pos.left, width: pos.width }}
                                   onClick={() => setSelectedLead(lead)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      e.preventDefault();
+                                      setSelectedLead(lead);
+                                    }
+                                  }}
                                 >
                                   <Wrench className="h-3.5 w-3.5 shrink-0 opacity-85" />
                                   <div className="min-w-0">
                                     <span className="block truncate text-[11px] font-semibold tracking-[-0.01em]">
                                       {lead.customer_name}
                                     </span>
-                                    {!isCsAdmin && (lead.tech_name || lead.tech_number) && (
+                                    {!isCsAdmin && techLine && (
                                       <span className="block truncate text-[9px] opacity-90">
-                                        {[lead.tech_name, lead.tech_number].filter(Boolean).join(" - ")}
+                                        {techLine}
                                       </span>
                                     )}
                                   </div>
@@ -704,6 +717,32 @@ export default function SchedulePage() {
                                     </AvatarFallback>
                                   </Avatar>
                                 </div>
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="max-w-[260px] space-y-1.5 rounded-xl p-3 text-xs">
+                                  <div className="flex items-center justify-between gap-3">
+                                    <span className="truncate font-semibold">{lead.customer_name}</span>
+                                    <StatusBadge status={lead.status} size="sm" />
+                                  </div>
+                                  <div className="flex items-center gap-1.5 text-muted-foreground">
+                                    <Clock className="h-3 w-3 shrink-0" />
+                                    {formatTime(lead.scheduled_time_start)}
+                                    {lead.scheduled_time_end && ` – ${formatTime(lead.scheduled_time_end)}`}
+                                  </div>
+                                  {lead.service_type && (
+                                    <div className="truncate text-muted-foreground">{lead.service_type}</div>
+                                  )}
+                                  {!isCsAdmin && techLine && (
+                                    <div className="flex items-center gap-1.5 text-muted-foreground">
+                                      <Wrench className="h-3 w-3 shrink-0" />
+                                      <span className="truncate">{techLine}</span>
+                                    </div>
+                                  )}
+                                  <div className="flex items-center gap-1.5 text-muted-foreground">
+                                    <User className="h-3 w-3 shrink-0" />
+                                    <span className="truncate">{empName}</span>
+                                  </div>
+                                </TooltipContent>
+                                </Tooltip>
                               );
                             })}
                           </div>
