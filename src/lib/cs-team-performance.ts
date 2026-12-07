@@ -19,8 +19,7 @@ export function toCsMemberRow(member: { id: string; name: string | null; role: "
  * database allows Admin and users granted "CS Team Performance" in Feature Access.
  */
 export async function fetchCsTeamPerformance(startMs: number, endMs: number): Promise<CsMemberRow[]> {
-  // Not in the generated types until they are regenerated after the migration.
-  const { data, error } = await supabase.rpc("cs_team_performance" as never, { p_start: new Date(startMs).toISOString(), p_end: new Date(endMs).toISOString() } as never);
+  const { data, error } = await supabase.rpc("cs_team_performance", { p_start: new Date(startMs).toISOString(), p_end: new Date(endMs).toISOString() });
   if (error) throw new Error(error.code === "42501" ? "CS Team Performance is not enabled for your account. Ask an Admin." : "CS Team Performance could not be loaded. Retry in a moment.");
   const parsed = z.array(rowSchema).safeParse(data ?? []);
   if (!parsed.success) throw new Error("CS Team Performance returned unexpected data. Retry in a moment.");
