@@ -31,6 +31,7 @@ import StatusBadge from "@/components/leads/StatusBadge";
 import QuoPhoneTrigger from "@/components/leads/QuoPhoneTrigger";
 import { useAuth } from "@/contexts/AuthContext";
 import { DateInput } from "@/components/ui/date-input";
+import { statusTone } from "@/lib/status-colors";
 
 const EMPLOYEE_COLORS = [
   "bg-gradient-to-br from-blue-500 to-blue-600 text-white",
@@ -42,16 +43,6 @@ const EMPLOYEE_COLORS = [
   "bg-gradient-to-br from-orange-500 to-orange-600 text-white",
   "bg-gradient-to-br from-pink-500 to-pink-600 text-white",
 ];
-
-const STATUS_BLOCK_COLORS: Record<string, string> = {
-  urgent_job: "bg-gradient-to-r from-red-500 to-red-600 border-red-700/20",
-  cancelled: "bg-gradient-to-r from-yellow-500 to-yellow-600 border-yellow-700/20",
-  job_done: "bg-gradient-to-r from-emerald-400 to-emerald-500 border-emerald-600/20",
-  paid: "bg-gradient-to-r from-green-500 to-green-600 border-green-700/20",
-};
-
-const DEFAULT_BLOCK_COLOR = "bg-gradient-to-r from-blue-500 to-blue-600 border-blue-700/20";
-const getBlockColor = (status: string) => STATUS_BLOCK_COLORS[status] || DEFAULT_BLOCK_COLOR;
 
 export default function SchedulePage() {
   const { role } = useAuth();
@@ -686,12 +677,13 @@ export default function SchedulePage() {
                               const empName = getLeadOwnerName(lead);
                               const empColorIdx = getLeadOwnerColorIndex(lead);
                               const colorClass = EMPLOYEE_COLORS[Math.abs(empColorIdx) % EMPLOYEE_COLORS.length];
-                              const leadBlockColor = getBlockColor(lead.status);
+                              const leadBlockColor = statusTone(lead.status).block;
 
                               return (
                                 <div
                                   key={lead.id}
-                                  className={`absolute bottom-2 top-2 flex cursor-pointer items-center gap-2 rounded-2xl border px-3 py-2 text-white shadow-[0_14px_30px_-18px_rgba(0,0,0,0.45)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-18px_rgba(0,0,0,0.48)] ${leadBlockColor}`}
+                                  data-status={lead.status}
+                                  className={`absolute bottom-2 top-2 flex cursor-pointer items-center gap-2 rounded-2xl border px-3 py-2 shadow-[0_14px_30px_-18px_rgba(0,0,0,0.45)] transition-[transform,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-18px_rgba(0,0,0,0.48)] ${leadBlockColor}`}
                                   style={{ left: pos.left, width: pos.width }}
                                   onClick={() => setSelectedLead(lead)}
                                 >
@@ -701,7 +693,7 @@ export default function SchedulePage() {
                                       {lead.customer_name}
                                     </span>
                                     {!isCsAdmin && (lead.tech_name || lead.tech_number) && (
-                                      <span className="block truncate text-[9px] text-white/85">
+                                      <span className="block truncate text-[9px] opacity-90">
                                         {[lead.tech_name, lead.tech_number].filter(Boolean).join(" - ")}
                                       </span>
                                     )}

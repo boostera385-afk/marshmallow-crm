@@ -11,6 +11,9 @@ describe("status colours", () => {
       expect(hue, status).toBeTruthy();
       expect(tone.line, status).toContain(`from-${hue}`);
       expect(tone.badge, status).toContain(`bg-${hue}`);
+      expect(tone.block, status).toMatch(/^bg-gradient-to-r /);
+      expect(tone.block, status).toMatch(/ text-\S+$/);
+      expect(tone.block, status).toContain(`from-${hue}`);
       expect(STATUS_DOT_COLORS[status], status).toBe(tone.dot);
       expect(STATUS_COLORS[status], status).toBe(tone.badge);
     }
