@@ -5,8 +5,8 @@ team decides. About one month of recording plus past history, then rules are
 proposed for Trial one by one.
 
 ## What is built (this step)
-- Migration `supabase/migrations/20261231001600_ai_decision_training.sql`
-  (**not applied yet**; apply only with approval).
+- Migration `supabase/migrations/20261231001600_ai_decision_training.sql`,
+  **applied to production 2026-12-07**; recording is On from then. Types regenerated.
 - Every status or tag change on a lead is saved as a decision example
   (`marshmallow_private.ai_decision_examples`): from → to, human / ai / system,
   who (user and role), when, and a small snapshot (status, tag, service, schedule,
@@ -44,7 +44,7 @@ proposed for Trial one by one.
 ## Timeline
 | Weeks | Step |
 | --- | --- |
-| 1 | Apply migration, Add past status history, recording starts (tags too) |
+| 1 | Migration applied 2026-12-07 (recording on, tags too); Admin clicks Add past status history |
 | 2–6 | Training month: shadow predictions, weekly review of disagreements |
 | 6–8 | Rules that pass go to Trial, one at a time |
 

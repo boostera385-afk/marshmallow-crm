@@ -3342,6 +3342,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      ai_training_monitor: { Args: { p_input: Json }; Returns: Json }
       apply_urgent_form_fixes: {
         Args: { p_fixes: Json; p_lead_id: string }
         Returns: Json
@@ -4065,6 +4066,7 @@ export type Database = {
         }[]
       }
       recalculate_lead_coverage: { Args: { _lead_id: string }; Returns: string }
+      record_ai_shadow_prediction: { Args: { p: Json }; Returns: number }
       record_processor_check_attempt: {
         Args: { p_code: string; p_lead_id: string; p_ok: boolean }
         Returns: undefined

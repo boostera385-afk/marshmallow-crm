@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import type { Json } from "@/integrations/supabase/types";
 
 // AI decision training (migration 20261231001600): Admin-only monitor.
 const count = z.number().int();
@@ -15,10 +16,8 @@ const schema = z.object({
 export type AiTrainingStatus = z.infer<typeof schema>;
 export type AiShadowRule = z.infer<typeof shadow>;
 
-async function call(input: Record<string, string | number | boolean>): Promise<unknown> {
-  // Not in the generated types until the migration is applied and types are regenerated;
-  // the response is validated below instead.
-  const { data, error } = await supabase.rpc("ai_training_monitor" as never, { p_input: input } as never);
+async function call(input: { [key: string]: Json | undefined }): Promise<unknown> {
+  const { data, error } = await supabase.rpc("ai_training_monitor", { p_input: input });
   if (error) {
     if (error.code === "42883" || error.code === "PGRST202") throw new Error("AI training is not installed yet. Ask Admin to apply the migration.");
     throw new Error(error.message || "AI training is unavailable. Retry.");
