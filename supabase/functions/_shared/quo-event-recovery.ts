@@ -17,7 +17,7 @@
 //     "processing".
 //   - Dry run reads only and reports what would happen.
 // =============================================================================
-import { getQuoMessagePreview, normalizeQuoPayload } from "./quo-ai.ts";
+import { adaptQuoWebhookPayload, getQuoMessagePreview, normalizeQuoPayload } from "./quo-ai.ts";
 
 export interface StuckEvent {
   id: string;
@@ -79,7 +79,7 @@ export async function recoverStuckEvent(store: RecoveryStore, event: StuckEvent,
   const eventType = event.event_type ?? "message.received";
   let normalized: ReturnType<typeof normalizeQuoPayload>;
   try {
-    normalized = normalizeQuoPayload(event.raw_payload, eventType);
+    normalized = normalizeQuoPayload(adaptQuoWebhookPayload(event.raw_payload, eventType), eventType);
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Payload could not be read.";
     if (!dryRun) await store.markEvent(event.id, "ignored", `Recovery: ${reason}`);
