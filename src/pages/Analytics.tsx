@@ -322,10 +322,10 @@ const Analytics = () => {
     const completed = leads.filter(l => ["job_done", "paid", "partial_paid"].includes(l.status)).length;
 
     return [
-      { step: "Captured", count: total, pct: 100, color: "bg-blue-500" },
-      { step: "Details Acquired", count: engaged, pct: total > 0 ? Math.round((engaged / total) * 100) : 0, color: "bg-purple-500" },
-      { step: "Visits Scheduled", count: scheduled, pct: total > 0 ? Math.round((scheduled / total) * 100) : 0, color: "bg-indigo-500" },
-      { step: "Jobs Completed", count: completed, pct: total > 0 ? Math.round((completed / total) * 100) : 0, color: "bg-emerald-500" },
+      { step: "Captured", count: total, pct: 100, color: "bg-gradient-to-r from-blue-400 to-blue-600" },
+      { step: "Details Acquired", count: engaged, pct: total > 0 ? Math.round((engaged / total) * 100) : 0, color: "bg-gradient-to-r from-purple-400 to-purple-600" },
+      { step: "Visits Scheduled", count: scheduled, pct: total > 0 ? Math.round((scheduled / total) * 100) : 0, color: "bg-gradient-to-r from-indigo-400 to-indigo-600" },
+      { step: "Jobs Completed", count: completed, pct: total > 0 ? Math.round((completed / total) * 100) : 0, color: "bg-gradient-to-r from-emerald-400 to-emerald-600" },
     ];
   }, [leads]);
 
@@ -495,28 +495,28 @@ const Analytics = () => {
       value: currentStats.totalLeads,
       sub: `${formatDelta(getGrowth(currentStats.totalLeads, prevStats.totalLeads))} vs last period`,
       icon: Users,
-      tone: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
+      tone: "bg-gradient-to-br from-blue-500/15 to-blue-500/5 text-blue-600 dark:text-blue-400 border-blue-500/20",
     },
     {
       label: "Scheduled Visits",
       value: currentStats.scheduled,
       sub: `${formatDelta(getGrowth(currentStats.scheduled, prevStats.scheduled))} vs last period`,
       icon: Calendar,
-      tone: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20",
+      tone: "bg-gradient-to-br from-purple-500/15 to-purple-500/5 text-purple-600 dark:text-purple-400 border-purple-500/20",
     },
     {
       label: "Completed Jobs",
       value: currentStats.completed,
       sub: `${formatDelta(getGrowth(currentStats.completed, prevStats.completed))} vs last period`,
       icon: CheckCircle2,
-      tone: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+      tone: "bg-gradient-to-br from-emerald-500/15 to-emerald-500/5 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
     },
     {
       label: "Conversion Rate",
       value: `${currentStats.conversionRate.toFixed(1)}%`,
       sub: `${formatDelta(getGrowth(currentStats.conversionRate, prevStats.conversionRate))} vs last period`,
       icon: Percent,
-      tone: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+      tone: "bg-gradient-to-br from-amber-500/15 to-amber-500/5 text-amber-600 dark:text-amber-400 border-amber-500/20",
     },
   ];
 
@@ -525,25 +525,25 @@ const Analytics = () => {
       label: "Urgent Attention",
       value: summary.urgent,
       icon: AlertTriangle,
-      tone: "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20",
+      tone: "bg-gradient-to-br from-red-500/15 to-red-500/5 text-red-600 dark:text-red-400 border-red-500/20",
     },
     {
       label: "Scheduled Visits",
       value: summary.scheduled,
       icon: Calendar,
-      tone: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20",
+      tone: "bg-gradient-to-br from-blue-500/15 to-blue-500/5 text-blue-600 dark:text-blue-400 border-blue-500/20",
     },
     {
       label: "Completed Jobs",
       value: summary.done,
       icon: CheckCircle2,
-      tone: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+      tone: "bg-gradient-to-br from-emerald-500/15 to-emerald-500/5 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
     },
     {
       label: "Waiting Response",
       value: summary.waiting,
       icon: Clock3,
-      tone: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+      tone: "bg-gradient-to-br from-amber-500/15 to-amber-500/5 text-amber-600 dark:text-amber-400 border-amber-500/20",
     },
   ];
 
