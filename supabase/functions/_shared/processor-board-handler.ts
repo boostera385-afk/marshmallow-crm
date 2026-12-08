@@ -16,6 +16,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PEER_LOOKBACK_MS = 30 * 24 * 60 * 60_000;
 // The daily worker stops starting new jobs after this, well inside the Edge limit.
 const DAILY_BUDGET_MS = 100_000;
+// Processor Board AI is paused to save OpenAI credits. It stays off until the Edge
+// secret PROCESSOR_BOARD_AI_ENABLED is "true". While paused, saved results still show
+// and "Check again" still applies the exact chat rules; only the OpenAI call is skipped.
+const aiEnabled = (deps: Deps) => deps.env("PROCESSOR_BOARD_AI_ENABLED") === "true";
+const AI_PAUSED = { error: "Processor Board AI is paused to save AI credits. The saved result is kept; ask Admin to turn it back on.", code: "ai_paused", retryable: false };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 async function hash(value: unknown) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value)));
@@ -150,6 +155,7 @@ async function assessLead(deps: Deps, reader: SupabaseClient, service: SupabaseC
     } else if (skipAi) {
       facts = timelineFacts(timeline);
     } else {
+      if (!aiEnabled(deps)) return { status: 503, body: AI_PAUSED };
       if (!deps.env("OPENAI_API_KEY")) return { status: 503, body: { error: "AI is not configured. Ask Admin to check OPENAI_API_KEY in Edge Function secrets.", code: "ai_setup", retryable: false } };
       const knownFacts = { job_tag: timeline.job_tag ? `*Customer # ${timeline.job_tag}*` : null, details_sent_at: timeline.details?.at ?? null, took_job: timeline.took_job, visit_confirmed: timeline.visit_confirmed,
         update_requested: timeline.update_requested, completed: timeline.completed, share_state: timeline.share_state };
@@ -215,7 +221,7 @@ export function createProcessorBoardHandler(deps: Deps) {
       if (error || !data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.rows) || !data.rows.every(isQueueJob)) return json({ error: "Processor Board database setup is unavailable. Ask Admin to apply the reviewed Processor Board migration." }, 503);
       const rows = data.rows;
       const phones = rows.flatMap((row) => { const phone = phoneKey(row.tech_number); return phone ? [phone] : []; });
-      const monitoring = { ai_configured: Boolean(deps.env("OPENAI_API_KEY")), current_history_configured: Boolean(deps.env("QUO_API_KEY")), evidence_policy: PROCESSOR_POLICY };
+      const monitoring = { ai_configured: Boolean(deps.env("OPENAI_API_KEY")), ai_paused: !aiEnabled(deps), current_history_configured: Boolean(deps.env("QUO_API_KEY")), evidence_policy: PROCESSOR_POLICY };
       try {
         const chats = await readProcessorChats(caller, phones, monitoring.current_history_configured);
         return json({ ...data, monitoring, rows: rows.map((row) => ({ ...row, chat_setup: chats.get(phoneKey(row.tech_number) ?? "")?.setup ?? null })) });
@@ -271,6 +277,8 @@ export function createProcessorDailyHandler(deps: Deps) {
     const expected = deps.env("PROCESSOR_DAILY_CRON_SECRET");
     if (!expected) return json({ error: "Daily check is not configured." }, 503);
     if (!sameSecret(req.headers.get("x-cron-secret") ?? "", expected)) return json({ error: "Invalid cron secret." }, 401);
+    // Paused: read nothing and claim nothing, so due jobs wait for the switch to return.
+    if (!aiEnabled(deps)) return json({ paused: true, checked: 0, failed: 0, results: [] });
     const service = serviceClient(deps);
     if (!service) return json({ error: "Processor Board server setup is unavailable." }, 503);
     const body = await req.json().catch(() => ({}));

@@ -275,6 +275,7 @@ export const DOC_SECTIONS: DocSection[] = [
     id: "processor-board",
     title: "13. Processor Board",
     blocks: [
+      { type: "p", text: "AI is paused on this board to save AI credits. The board still opens and shows the last saved results; Check again applies only the exact chat rules, and the background check is stopped. Admin can turn it back on (Edge secret PROCESSOR_BOARD_AI_ENABLED)." },
       { type: "p", text: "Admin and Processor only. Every lead with a technician that is not Paid, Partial Paid, Cancelled or Scammed, newest lead first. Rules read the team's standard technician-chat steps (customer details sent, took the job, done, share requested / sent / received); AI reads call transcripts and free-form replies. Payment here means the technician sending the business's share." },
       {
         type: "table",

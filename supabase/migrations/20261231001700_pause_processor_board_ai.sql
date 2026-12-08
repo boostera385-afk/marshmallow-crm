@@ -1,0 +1,36 @@
+-- =============================================================================
+-- Migration : 20261231001700_pause_processor_board_ai.sql
+-- Purpose   : Pause Processor Board AI to save OpenAI credits.
+--
+-- WHY
+--   The Processor Board is not in use, but its background check
+--   (`processor-board-daily-check`, every 5 minutes) kept sending technician and
+--   customer chats to gpt-4o-mini. Stopping it changes nothing else: its results
+--   live only in processor_job_assessments, which only the Processor Board reads.
+--   Lead statuses were never written by it and no messages were sent by it.
+--
+-- WHAT
+--   Unschedules the cron entry. Nothing is dropped: the dispatcher, queue and
+--   saved results stay, so turning it back on is one statement (below).
+--   The Edge Functions are paused separately in code: they skip OpenAI unless the
+--   Edge secret PROCESSOR_BOARD_AI_ENABLED is "true" (see processor-board-handler.ts).
+--
+-- NOTE
+--   Re-running 20261210010000_load_governor.sql reschedules this job. Re-run this
+--   file afterwards if the board should stay paused.
+--
+-- APPLY
+--   Paste into the Supabase SQL Editor and run as postgres. Idempotent.
+--   Check: SELECT jobname FROM cron.job WHERE jobname = 'processor-board-daily-check';
+--   returns no row.
+-- =============================================================================
+
+SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname = 'processor-board-daily-check';
+
+-- =============================================================================
+-- RESUME - run manually, and set the Edge secret PROCESSOR_BOARD_AI_ENABLED=true
+-- on processor-board and processor-board-daily.
+--
+-- SELECT cron.schedule('processor-board-daily-check', '*/5 * * * *',
+--   'SELECT marshmallow_private.cron_guarded_processor_board_daily()');
+-- =============================================================================

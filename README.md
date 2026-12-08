@@ -263,8 +263,8 @@ against live data before and after the change.
 | `technician-chat-assessment` | Admin/Processor-only report over selected technicians' latest Quo messages; returns advisory labels and job counts |
 | `geocode-lead-address` | Authenticated Census-only address lookup for CRM and Donut map coordinates |
 | `cx-update-requests` | Caller-JWT proxy for CX / Tech update requests; authorization lives in the database RPC |
-| `processor-board` | Server-side Processor Board checks over the technician chat (advisory facts) |
-| `processor-board-daily` | Daily Processor Board re-check for completed, unpaid jobs |
+| `processor-board` | Server-side Processor Board checks over the technician chat (advisory facts). **AI paused** unless Edge secret `PROCESSOR_BOARD_AI_ENABLED=true` — see [`PROCESSOR_BOARD_ROLLOUT.md`](docs/PROCESSOR_BOARD_ROLLOUT.md) |
+| `processor-board-daily` | Daily Processor Board re-check for completed, unpaid jobs. **Paused** (cron unscheduled by `20261231001700`) |
 | `refresh-urgent-statuses` | Short AI status label per urgent lead from its Quo customer chat |
 | `suggest-cancellation-reason` | Suggests a cancellation reason from a fixed list; advisory |
 | `workflow-inbox` | Request resolution / notification center API (rollout held; see `docs/WORKFLOW_INBOX_ROLLOUT.md`) |
