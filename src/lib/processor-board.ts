@@ -77,7 +77,7 @@ export type ProcessorJob = z.infer<typeof processorJobSchema>;
 export const processorQueueSchema = z.object({
   rows: z.array(processorJobSchema), total: z.number().int().nonnegative(), all_total: z.number().int().nonnegative(),
   counts: z.record(z.number().int().nonnegative()), observed_at: z.string(), timezone: z.string(),
-  monitoring: z.object({ ai_configured: z.boolean(), current_history_configured: z.boolean(), evidence_policy: z.number().int().nonnegative().optional() }).optional(),
+  monitoring: z.object({ ai_configured: z.boolean(), ai_paused: z.boolean().optional(), current_history_configured: z.boolean(), evidence_policy: z.number().int().nonnegative().optional() }).optional(),
 });
 export type ProcessorQueue = z.infer<typeof processorQueueSchema>;
 export type ProcessorFilters = { search: string; timezone: string; aiStatus: ProcessorStatus | null };

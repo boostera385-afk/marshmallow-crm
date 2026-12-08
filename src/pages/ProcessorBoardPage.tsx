@@ -163,7 +163,7 @@ function ProcessorBoard() {
           <select aria-label="Schedule timezone" className="h-8 rounded-lg border bg-background px-2 text-xs text-foreground" value={filters.timezone} onChange={(e) => setFilters((f) => ({ ...f, timezone: e.target.value }))}>
             {PROCESSOR_TIMEZONES.map((zone) => <option key={zone} value={zone}>{zone.replace(/_/g, " ").replace("America/", "")}</option>)}
           </select></label>
-        <span>{query.data?.monitoring && !query.data.monitoring.ai_configured ? "AI is not configured on the server; ask Admin." : "Opening the board never runs AI. The server checks a job when a new message comes or the lead changes, and completed unpaid jobs once a day."}</span>
+        <span>{query.data?.monitoring?.ai_paused ? "Processor Board AI is paused to save AI credits. Saved results still show; new checks use the exact chat rules only." : query.data?.monitoring && !query.data.monitoring.ai_configured ? "AI is not configured on the server; ask Admin." : "Opening the board never runs AI. The server checks a job when a new message comes or the lead changes, and completed unpaid jobs once a day."}</span>
       </div>
 
       {query.data?.monitoring && !query.data.monitoring.current_history_configured && <p className="border-b border-border/40 px-4 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">Current Quo history is unavailable; checks read the CRM chat mirror. Confirm silence in Quo before sending a dose.</p>}

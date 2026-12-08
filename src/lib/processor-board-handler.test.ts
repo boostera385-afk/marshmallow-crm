@@ -20,7 +20,7 @@ const COMPLETED: Model = { enough_context: true, tech_took_job: true, job_update
 const mockStatus = (result: { job_update?: string; enough_context?: boolean }) => result.job_update === "completed" ? "payment_pending" : result.job_update === "in_progress" ? "job_in_progress" : result.enough_context ? "take_job_update" : "not_enough_details";
 
 type PaymentModel = { state?: string; promised_date?: string | null; summary?: string; evidence?: unknown[] };
-function setup(options: { role?: string; signedIn?: boolean; visible?: boolean; hidden?: boolean; failSave?: boolean; failCalls?: boolean; lookupFail?: boolean; busy?: boolean; aiFail?: boolean; noDirect?: boolean; directFail?: boolean; failRelease?: boolean; model?: Model; paymentModel?: PaymentModel; customerFail?: boolean; candidates?: string[]; noDailySecret?: boolean } = {}) {
+function setup(options: { role?: string; signedIn?: boolean; visible?: boolean; hidden?: boolean; failSave?: boolean; failCalls?: boolean; lookupFail?: boolean; busy?: boolean; aiFail?: boolean; noDirect?: boolean; directFail?: boolean; failRelease?: boolean; model?: Model; paymentModel?: PaymentModel; customerFail?: boolean; candidates?: string[]; noDailySecret?: boolean; aiPaused?: boolean } = {}) {
   const tables: Record<string, Row[]> = {
     user_roles: [{ role: options.role ?? "processor" }], leads: options.hidden ? [] : [job, peer],
     technicians: [{ id: "tech", phone_number: "4155550199", chat_link: "https://my.quo.com/inbox/PN12345678/c/CN12345678" }],
@@ -71,7 +71,7 @@ function setup(options: { role?: string; signedIn?: boolean; visible?: boolean; 
   });
   const deps = {
     createClient: (() => ({ from, rpc, auth: { getUser: async () => ({ data: { user: options.signedIn === false ? null : { id: "actor" } }, error: null }) } })) as unknown as Parameters<typeof createProcessorBoardHandler>[0]["createClient"],
-    env: (name: string) => (name === "QUO_API_KEY" && options.noDirect) || (name === "PROCESSOR_DAILY_CRON_SECRET" && options.noDailySecret) ? undefined : "synthetic-server-key", fetcher, now: () => new Date("2026-10-15T18:00:00Z"),
+    env: (name: string) => name === "PROCESSOR_BOARD_AI_ENABLED" ? (options.aiPaused ? undefined : "true") : ((name === "QUO_API_KEY" && options.noDirect) || (name === "PROCESSOR_DAILY_CRON_SECRET" && options.noDailySecret) ? undefined : "synthetic-server-key"), fetcher, now: () => new Date("2026-10-15T18:00:00Z"),
   };
   const handler = createProcessorBoardHandler(deps);
   const daily = createProcessorDailyHandler(deps);
@@ -368,6 +368,38 @@ describe("Processor Board server boundary", () => {
       expect(payload.results[0]).toMatchObject({ ok: false, code: "missing" });
       // Only the failure is recorded, so the database backs that job off.
       expect(s.rpc.mock.calls.filter(([name]) => name === "record_processor_check_attempt").map(([, args]) => args)).toEqual([{ p_lead_id: "00000000-0000-4000-8000-0000000000aa", p_ok: false, p_code: "missing" }]);
+    });
+  });
+
+  describe("AI paused (PROCESSOR_BOARD_AI_ENABLED not \"true\")", () => {
+    it("does not call AI on Check again, keeps the saved result and says why", async () => {
+      const s = setup({ aiPaused: true });
+      const response = await s.request();
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ code: "ai_paused", retryable: false });
+      expect(s.aiCalls()).toHaveLength(0);
+      expect(s.rpc.mock.calls.map(([name]) => name)).not.toContain("save_processor_job_assessment");
+    });
+    it("still settles a job from the exact chat rules without AI", async () => {
+      const s = setup({ aiPaused: true }); s.tables.quo_messages = [...flow];
+      s.tables.quo_conversations[0].last_message_time = "2026-10-15T15:10:00Z";
+      const response = await s.request();
+      expect(response.status).toBe(200);
+      expect((await response.json()).result).toMatchObject({ rules_only: true, ai_used: false });
+      expect(s.aiCalls()).toHaveLength(0);
+    });
+    it("makes the daily worker a no-op that reads and claims nothing", async () => {
+      const s = setup({ aiPaused: true, candidates: [ID] });
+      const response = await s.dailyRequest();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ paused: true, checked: 0, failed: 0, results: [] });
+      expect(s.reads).toEqual([]); expect(s.rpc).not.toHaveBeenCalled(); expect(s.fetcher).not.toHaveBeenCalled();
+    });
+    it("tells the board the AI is paused", async () => {
+      const s = setup({ aiPaused: true });
+      const payload = await (await s.request({ action: "list" })).json();
+      expect(payload.monitoring).toMatchObject({ ai_paused: true });
+      expect(s.aiCalls()).toHaveLength(0);
     });
   });
 });

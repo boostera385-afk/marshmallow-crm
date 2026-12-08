@@ -1,5 +1,25 @@
 # Processor Board
 
+## AI paused to save credits (2026-12-08; migration 20261231001700 + both Edge functions awaiting deploy)
+
+The board is not in use, so its OpenAI calls (`gpt-4o-mini`) are switched off. Nothing
+else depends on them: results are saved only in `processor_job_assessments`, which
+only this board reads, and the board never wrote leads or sent messages.
+
+| Part | While paused |
+| --- | --- |
+| Background check | Migration `20261231001700_pause_processor_board_ai.sql` unschedules `processor-board-daily-check`. `processor-board-daily` also returns `{ paused: true }` at once, reading and claiming nothing, if it is called anyway. |
+| Check again | No AI call. A job the exact chat rules settle is still saved (`rules_only`); otherwise it answers `ai_paused` and keeps the saved result. |
+| Board page | Opens and lists as before, shows the last saved results, and says AI is paused (`monitoring.ai_paused`). |
+
+**Apply:** run the migration in the SQL Editor, then deploy `processor-board` and
+`processor-board-daily`, then publish the CRM. Each step alone already stops or
+reduces the spend; the order does not matter.
+
+**Resume:** set Edge secret `PROCESSOR_BOARD_AI_ENABLED=true` (no redeploy needed),
+then run the `RESUME` statement in the migration footer. Jobs changed while paused
+are picked up by the queue on its next runs.
+
 ## Payment screenshots (2026-10-26; both Edge functions awaiting redeploy)
 
 Technicians mostly send our share as a **screenshot with no words**. The CRM stores
