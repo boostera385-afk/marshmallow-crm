@@ -1,5 +1,16 @@
 # AI Job in Progress (2026-12-04)
 
+## On hold (2026-12-08)
+- **Mode Off** to save AI credits. Migration
+  `supabase/migrations/20261231001800_hold_ai_job_in_progress.sql` set it (it was **On**,
+  automatic) and wrote the usual `job_start_monitor_configure` audit line.
+- While Off: the dispatcher returns before calling `job-start-monitor` and the worker
+  claims nothing, so no OpenAI call is made and no lead is moved by AI. Processors move
+  jobs to Job in Progress by hand. Leads already moved keep their **AI** marker.
+- The trial review dates below are paused with it.
+- **Resume:** Admin, Notifications > AI Job in Progress > Mode **Trial** (or **On**),
+  with a reason. No code or deploy is needed.
+
 ## Current state (production, 2026-12-04)
 - Migrations `20261231001200` and `20261231001300` applied; Edge Function
   `job-start-monitor` deployed; secret + Vault entry set; cron `job-start-monitor`
