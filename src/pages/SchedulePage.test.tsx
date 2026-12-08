@@ -100,8 +100,8 @@ describe("Schedule timeline status colours", () => {
     }
 
     // Cancelled now matches the grey used everywhere else (it used to be yellow here).
-    expect((await blockFor("Customer d")).className).toContain("from-gray-500");
-    expect((await blockFor("Customer a")).className).not.toContain("from-blue-500");
+    expect((await blockFor("Customer d")).className).toContain("from-gray-700");
+    expect((await blockFor("Customer a")).className).not.toContain("from-blue-");
     // Light tones keep dark text so the job stays readable.
     expect((await blockFor("Customer e")).className).toContain("text-yellow-950");
     expect((await blockFor("Customer e")).className).not.toContain("text-white");

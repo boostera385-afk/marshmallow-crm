@@ -14,39 +14,39 @@ export interface PersonNoteColor {
   avatar: string;
 }
 
-// Literal class strings so Tailwind keeps them. No blues: nobody may look like "my" bubble.
+// Soft same-hue gradients (AA on both stops). Literal class strings so Tailwind keeps them. No blues: nobody may look like "my" bubble.
 // No teal or pink either: too close to emerald and rose / fuchsia, above all in dark mode.
 export const PERSON_NOTE_COLORS: readonly PersonNoteColor[] = [
   {
-    bubble: "border-emerald-300 bg-emerald-100 text-emerald-950 dark:border-emerald-500/50 dark:bg-emerald-500/20 dark:text-emerald-50",
+    bubble: "border-emerald-300 bg-gradient-to-br from-emerald-50 to-emerald-100 text-emerald-950 dark:border-emerald-500/50 dark:from-emerald-500/25 dark:to-emerald-500/10 dark:text-emerald-50",
     avatar: "bg-emerald-200 text-emerald-900 dark:bg-emerald-500/30 dark:text-emerald-100",
   },
   {
-    bubble: "border-amber-300 bg-amber-100 text-amber-950 dark:border-amber-500/50 dark:bg-amber-500/20 dark:text-amber-50",
+    bubble: "border-amber-300 bg-gradient-to-br from-amber-50 to-amber-100 text-amber-950 dark:border-amber-500/50 dark:from-amber-500/25 dark:to-amber-500/10 dark:text-amber-50",
     avatar: "bg-amber-200 text-amber-900 dark:bg-amber-500/30 dark:text-amber-100",
   },
   {
-    bubble: "border-violet-300 bg-violet-100 text-violet-950 dark:border-violet-500/50 dark:bg-violet-500/20 dark:text-violet-50",
+    bubble: "border-violet-300 bg-gradient-to-br from-violet-50 to-violet-100 text-violet-950 dark:border-violet-500/50 dark:from-violet-500/25 dark:to-violet-500/10 dark:text-violet-50",
     avatar: "bg-violet-200 text-violet-900 dark:bg-violet-500/30 dark:text-violet-100",
   },
   {
-    bubble: "border-rose-300 bg-rose-100 text-rose-950 dark:border-rose-500/50 dark:bg-rose-500/20 dark:text-rose-50",
+    bubble: "border-rose-300 bg-gradient-to-br from-rose-50 to-rose-100 text-rose-950 dark:border-rose-500/50 dark:from-rose-500/25 dark:to-rose-500/10 dark:text-rose-50",
     avatar: "bg-rose-200 text-rose-900 dark:bg-rose-500/30 dark:text-rose-100",
   },
   {
-    bubble: "border-orange-300 bg-orange-100 text-orange-950 dark:border-orange-500/50 dark:bg-orange-500/20 dark:text-orange-50",
+    bubble: "border-orange-300 bg-gradient-to-br from-orange-50 to-orange-100 text-orange-950 dark:border-orange-500/50 dark:from-orange-500/25 dark:to-orange-500/10 dark:text-orange-50",
     avatar: "bg-orange-200 text-orange-900 dark:bg-orange-500/30 dark:text-orange-100",
   },
   {
-    bubble: "border-lime-300 bg-lime-100 text-lime-950 dark:border-lime-500/50 dark:bg-lime-500/20 dark:text-lime-50",
+    bubble: "border-lime-300 bg-gradient-to-br from-lime-50 to-lime-100 text-lime-950 dark:border-lime-500/50 dark:from-lime-500/25 dark:to-lime-500/10 dark:text-lime-50",
     avatar: "bg-lime-200 text-lime-900 dark:bg-lime-500/30 dark:text-lime-100",
   },
   {
-    bubble: "border-fuchsia-300 bg-fuchsia-100 text-fuchsia-950 dark:border-fuchsia-500/50 dark:bg-fuchsia-500/20 dark:text-fuchsia-50",
+    bubble: "border-fuchsia-300 bg-gradient-to-br from-fuchsia-50 to-fuchsia-100 text-fuchsia-950 dark:border-fuchsia-500/50 dark:from-fuchsia-500/25 dark:to-fuchsia-500/10 dark:text-fuchsia-50",
     avatar: "bg-fuchsia-200 text-fuchsia-900 dark:bg-fuchsia-500/30 dark:text-fuchsia-100",
   },
   {
-    bubble: "border-stone-300 bg-stone-100 text-stone-950 dark:border-stone-500/50 dark:bg-stone-500/20 dark:text-stone-50",
+    bubble: "border-stone-300 bg-gradient-to-br from-stone-50 to-stone-100 text-stone-950 dark:border-stone-500/50 dark:from-stone-500/25 dark:to-stone-500/10 dark:text-stone-50",
     avatar: "bg-stone-200 text-stone-900 dark:bg-stone-500/30 dark:text-stone-100",
   },
 ];

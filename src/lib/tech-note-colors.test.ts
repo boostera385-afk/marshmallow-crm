@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildTechEntry } from "./lead-techs";
 import { PERSON_NOTE_COLORS, TECH_CHIP_COLORS, assignPersonNoteColors, techNoteDisplay } from "./tech-note-colors";
+import { gradientHues, minTextContrast } from "@/test/tailwind-contrast";
 
 describe("assignPersonNoteColors", () => {
   const by = (user_id: string | null, user_name: string | null = null) => ({ user_id, user_name });
@@ -62,5 +63,18 @@ describe("techNoteDisplay", () => {
     expect(techNoteDisplay("Tech 0: invalid")).toBeNull();
     expect(techNoteDisplay("")).toBeNull();
     expect(techNoteDisplay(null)).toBeNull();
+  });
+});
+
+describe("person note colours", () => {
+  it("are soft one-hue gradients with readable text (WCAG AA) in light and dark mode", () => {
+    for (const { bubble } of PERSON_NOTE_COLORS) {
+      expect(bubble).toMatch(/(^| )bg-gradient-to-br /);
+      for (const mode of ["light", "dark"] as const) {
+        expect(minTextContrast(bubble, mode), `${bubble} (${mode})`).toBeGreaterThanOrEqual(4.5);
+        const [from, to] = gradientHues(bubble, mode);
+        expect(to, `${bubble} (${mode})`).toBe(from);
+      }
+    }
   });
 });
