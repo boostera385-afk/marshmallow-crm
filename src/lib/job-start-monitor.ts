@@ -47,8 +47,9 @@ export const retryJobStartCheck = async (leadId: string) => saved.parse(await ca
  * showed; the pop-up does not know it, and the server still requires a current,
  * unapplied suggestion on a Scheduled lead.
  */
-export const acceptJobStartSuggestion = async (leadId: string, generation?: number) =>
-  saved.parse(await call(generation === undefined ? { action: "accept", leadId } : { action: "accept", leadId, generation }));
+export const acceptJobStartSuggestion = async (leadId: string, generation?: number, to?: JobStartTarget) =>
+  saved.parse(await call({ action: "accept", leadId, ...(generation === undefined ? {} : { generation }), ...(to ? { to } : {}) }));
+export type JobStartTarget = "job_in_progress" | "payment_pending";
 
 // Why the AI set a lead's current status, for the AI tag's hover card
 // (20261231002100; Admin and Processor only, same scope as the panel).
@@ -62,11 +63,20 @@ const explanation = z.object({
 export type AiStatusExplanation = z.infer<typeof explanation>;
 export const fetchAiStatusExplanation = async (leadId: string) => explanation.parse(await call({ action: "explain", leadId }));
 
-/** Accept is offered for a suggestion, or a trial "customer confirmed" result, that is not applied yet. */
-export function canAcceptJobStart(job: Pick<JobStartRow, "result" | "status" | "eligible">): boolean {
+/**
+ * Where a person can move this job from the AI result, or null: a suggestion or a
+ * Trial "customer confirmed" on a Scheduled job -> Job in Progress; a Trial
+ * "technician said completed" on a Scheduled or Job in Progress job -> Payment
+ * Pending (20261231002300). Only results that are not applied or accepted yet.
+ */
+export function jobStartAcceptTarget(job: Pick<JobStartRow, "result" | "status" | "eligible">): JobStartTarget | null {
   const r = job.result;
-  return Boolean(r && (r.decision === "suggested" || r.decision === "confirmed") && !r.applied && !r.accepted_by && job.status === "scheduled" && job.eligible);
+  if (!r || r.applied || r.accepted_by || !job.eligible) return null;
+  if ((r.decision === "suggested" || r.decision === "confirmed") && job.status === "scheduled") return "job_in_progress";
+  if (r.decision === "completed" && (job.status === "scheduled" || job.status === "job_in_progress")) return "payment_pending";
+  return null;
 }
+export const canAcceptJobStart = (job: Pick<JobStartRow, "result" | "status" | "eligible">) => jobStartAcceptTarget(job) !== null;
 
 /** One plain sentence for the office team. */
 export function jobStartSummary(job: Pick<JobStartRow, "result" | "status" | "status_source">): string {
@@ -74,6 +84,7 @@ export function jobStartSummary(job: Pick<JobStartRow, "result" | "status" | "st
   if (!r) return "Not checked yet.";
   if (r.decision === "completed") {
     if (r.applied) return "Technician said the job is completed. AI moved it to Payment Pending.";
+    if (r.accepted_by) return `Accepted by ${r.accepted_by}. Payment Pending.`;
     return "Technician said the job is completed. Trial: not moved — check it and move it to Payment Pending if right.";
   }
   if (r.decision === "confirmed") {

@@ -5,7 +5,7 @@ import { readActiveAlerts, type ActiveAlert } from "@/lib/active-alerts";
 import { subscribeToNotifications } from "@/lib/realtime";
 import { useSharedRefresh } from "@/hooks/useCrossTab";
 import { useRealtimeAwareInterval, useRealtimeReconnect } from "@/lib/realtime-health";
-import { buildAiJobAlertItems, isAiJobAlertKind, type AiJobAlertItem, type AiJobAlertLead } from "@/lib/ai-job-alerts";
+import { AI_JOB_ALERT_KINDS, buildAiJobAlertItems, isAiJobAlertKind, type AiJobAlertItem, type AiJobAlertLead } from "@/lib/ai-job-alerts";
 
 // Same cadence as the other pop-ups so their reads share one batched query.
 const POLL_MS = 20000;
@@ -28,11 +28,9 @@ export function useAiJobAlerts() {
   const sharedKey = user && eligible ? `notifications:ai-job-status:${user.id}` : null;
   const read = useCallback(async (): Promise<AiJobAlertRead> => {
     if (!user) return { alerts: [], leads: [] };
-    const [suggestions, payments] = await Promise.all([
-      readActiveAlerts(user.id, user.created_at, "ai_job_suggestion"),
-      readActiveAlerts(user.id, user.created_at, "ai_payment_pending"),
-    ]);
-    const alerts = [...suggestions, ...payments];
+    // One batched read for all three kinds (active-alerts coalesces them).
+    const reads = await Promise.all(AI_JOB_ALERT_KINDS.map((kind) => readActiveAlerts(user.id, user.created_at, kind)));
+    const alerts = reads.flat();
     const leadIds = [...new Set(alerts.map((alert) => alert.lead_id).filter((id): id is string => Boolean(id)))];
     if (!leadIds.length) return { alerts, leads: [] };
     const { data, error } = await supabase.from("leads").select("id, job_id, customer_name, status, tech_name, service_type").in("id", leadIds);

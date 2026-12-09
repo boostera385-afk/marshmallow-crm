@@ -16,6 +16,12 @@ Format per entry:
 
 ## Unreleased
 <!-- Staged on main / preview but not yet Published to users. Move to a dated entry on Publish. -->
+- AI Job in Progress accuracy fix (2026-12-09): review found 4 of 9 AI moves correct (bare "Ok"
+  replies counted as the customer confirming). Mode set to **Trial** (`20261231002200`). Customer
+  rule fixed (acknowledgements, deliveries and replies to our own announcements never count; words
+  from the appointment day on) and every Trial result is a person's approval: "Move to Job in
+  Progress" or, when the technician says completed, "Move to Payment Pending"
+  (`20261231002300` + Edge Function `job-start-monitor`). The office fixes the wrong leads by hand.
 - AI tag hover card (2026-12-09): the AI tag now also sits next to the status pill at the top
   of the lead card. Hover, focus or tap opens "AI decision": from -> to, why, the customer's /
   technician's words the AI relied on, when, and the last AI check (Admin/Processor; other roles

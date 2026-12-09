@@ -67,7 +67,7 @@ it("reads nothing until expanded, then shows each outcome with the people's own 
 it("accepts a suggestion with the revision shown, then refreshes the board and leads", async () => {
   const { invalidate } = mount(); expand();
   fireEvent.click(await screen.findByRole("button", { name: "Move to Job in Progress" }));
-  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(suggested.lead_id, 2));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(suggested.lead_id, 2, "job_in_progress"));
   expect(state.success).toHaveBeenCalledWith("SYN-C moved to Job in Progress");
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["job-start-monitor"] });
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["leads"] });
@@ -117,7 +117,7 @@ it("in Trial, a both-confirmed job is not moved and a person can move it", async
   mount(); expand();
   expect(await screen.findByText("Technician and customer both confirmed. Trial: not moved — check and move it if right.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
-  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2, "job_in_progress"));
 });
 
 it("in Trial, a customer-only confirmation is shown as the customer's and a person can move it", async () => {
@@ -126,7 +126,7 @@ it("in Trial, a customer-only confirmation is shown as the customer's and a pers
   mount(); expand();
   expect(await screen.findByText("Customer confirmed. Trial: not moved — check and move it if right.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
-  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2, "job_in_progress"));
 });
 
 it("shows a job the AI moved to Payment Pending with the technician's words, and nothing to accept", async () => {
@@ -146,4 +146,22 @@ it("shows a job the AI moved to Payment Pending with the technician's words, and
   expect(screen.getAllByRole("button", { name: "Check again" })).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Check again" }));
   await waitFor(() => expect(state.retry).toHaveBeenCalledWith(inProgress.lead_id));
+});
+
+it("Trial: a technician-says-completed result is approved to Payment Pending from the panel", async () => {
+  const completed = { ...base, lead_id: "16500000-0000-4000-8000-0000000000e2", job_id: "SYN-G", status: "job_in_progress",
+    result: { decision: "completed", score: 100, applied: false, reason: "Tech says done.", tech_quote: null, customer_quote: null,
+      completed_quote: "Jane job done", block_quote: null, block_side: null, mode: "trial" } };
+  const accepted = { ...completed, lead_id: "16500000-0000-4000-8000-0000000000e3", job_id: "SYN-H",
+    result: { ...completed.result, accepted_by: "Synthetic Processor" } };
+  state.fetch.mockResolvedValue({ ...status, mode: "trial", rows: [completed, accepted], total: 2 });
+  mount(); expand();
+  expect(await screen.findByText("Technician said the job is completed. Trial: not moved — check it and move it to Payment Pending if right.")).toBeInTheDocument();
+  expect(screen.getByText("Accepted by Synthetic Processor. Payment Pending.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
+  // Only the result not yet accepted can be approved.
+  expect(screen.getAllByRole("button", { name: "Move to Payment Pending" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Move to Payment Pending" }));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(completed.lead_id, 2, "payment_pending"));
+  expect(state.success).toHaveBeenCalledWith("SYN-G moved to Payment Pending");
 });

@@ -50,7 +50,7 @@ describe("AI job status pop-up", () => {
   it("moves the job through the server and closes the card only after it saved", async () => {
     const { invalidate } = mount();
     fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
-    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-1"));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-1", undefined, "job_in_progress"));
     expect(state.success).toHaveBeenCalledWith("MM-1 moved to Job in Progress");
     expect(state.markRead).toHaveBeenCalledWith(["n1", "n2"]);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["leads"] });
@@ -78,7 +78,7 @@ describe("AI job status pop-up", () => {
     state.items = [{ ...suggestion, leadStatus: "job_in_progress" }];
     mount();
     expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("no longer Scheduled");
+    expect(screen.getByRole("status")).toHaveTextContent("status has changed");
   });
   it("shows an AI move to Payment Pending with nothing to accept; Open lead marks it read", () => {
     state.items = [payment, suggestion];
@@ -95,6 +95,24 @@ describe("AI job status pop-up", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss all (2)" }));
     expect(state.markRead).toHaveBeenCalledWith(["n3", "n1", "n2"]);
+  });
+  it("Trial: a Payment Pending approval moves the job to Payment Pending through the server", async () => {
+    state.items = [{ ...payment, key: "ai_payment_suggestion:lead-2", kind: "ai_payment_suggestion", leadStatus: "job_in_progress",
+      message: "\"Rob\" (MM-2): the technician says the job is completed. Trial: check and move it to Payment Pending. Technician said: \"Job done\"" }];
+    mount();
+    const dialog = screen.getByRole("dialog", { name: "AI approval · Payment Pending: Rob" });
+    expect(dialog).toHaveTextContent("Technician said: \"Job done\"");
+    expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Move to Payment Pending" }));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-2", undefined, "payment_pending"));
+    expect(state.success).toHaveBeenCalledWith("MM-2 moved to Payment Pending");
+    expect(state.markRead).toHaveBeenCalledWith(["n3"]);
+  });
+  it("Trial: no Payment Pending approval once the lead is already Payment Pending or Paid", () => {
+    state.items = [{ ...payment, key: "ai_payment_suggestion:lead-2", kind: "ai_payment_suggestion", leadStatus: "paid" }];
+    mount();
+    expect(screen.queryByRole("button", { name: /Move to/ })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("status has changed");
   });
   it("renders nothing for roles that do not get AI alerts", () => {
     state.eligible = false;

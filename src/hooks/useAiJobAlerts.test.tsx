@@ -61,7 +61,7 @@ describe("useAiJobAlerts", () => {
     await flush();
     const notificationReads = state.reads.filter((read) => read.table === "notifications");
     expect(notificationReads).toHaveLength(1);
-    expect([...(notificationReads[0].filters.kind as string[])].sort()).toEqual(["ai_job_suggestion", "ai_payment_pending"]);
+    expect([...(notificationReads[0].filters.kind as string[])].sort()).toEqual(["ai_job_suggestion", "ai_payment_pending", "ai_payment_suggestion"]);
     expect(notificationReads[0].filters).toMatchObject({ user_id: "synthetic-user", read: false });
     expect(state.reads.find((read) => read.table === "leads")).toMatchObject({ columns: "id, job_id, customer_name, status, tech_name, service_type", filters: { id: ["lead-1", "lead-2"] } });
     expect(result.current.items.map((item) => item.kind).sort()).toEqual(["ai_job_suggestion", "ai_payment_pending"]);
