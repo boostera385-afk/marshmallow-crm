@@ -42,3 +42,22 @@ it("customer-only confirmation is described as the customer's, not both sides", 
   expect(jobStartSummary({ status: "job_in_progress", status_source: "ai", result: { ...result, tech_quote: "On my way" } }))
     .toBe("Technician and customer both confirmed. AI moved the job to Job in Progress.");
 });
+
+it("accepts from the pop-up without a revision (the server checks the current suggestion)", async () => {
+  state.rpc.mockResolvedValue({ data: { saved: true }, error: null });
+  await acceptJobStartSuggestion("16500000-0000-4000-8000-0000000000c1");
+  expect(state.rpc).toHaveBeenCalledWith("job_start_monitor", { p_input: { action: "accept", leadId: "16500000-0000-4000-8000-0000000000c1" } });
+});
+
+it("reads a completed result and describes the AI move to Payment Pending", async () => {
+  const row = { lead_id: "16500000-0000-4000-8000-0000000000e1", job_id: "SYN-E", status: "payment_pending", status_source: "ai", customer_name: "Jane",
+    service_type: null, tech_name: null, scheduled_date: "2026-12-03", scheduled_time_start: null, eligible: false, state: "checked", generation: 1,
+    checked_at: "2026-12-03T16:00:00Z", result: { decision: "completed", score: 100, applied: true, moved_to: "payment_pending", completed_quote: "Job done" } };
+  state.rpc.mockResolvedValue({ data: { mode: "on", changed_at: "2026-12-09T00:00:00Z", cooldown_until: null, daily_checks: 1, daily_limit: 300,
+    ingestion_paused: false, can_configure: false, total: 1, rows: [row] }, error: null });
+  const parsed = await fetchJobStartMonitor(0);
+  expect(parsed.rows[0].result).toMatchObject({ decision: "completed", completed_quote: "Job done", moved_to: "payment_pending" });
+  expect(jobStartSummary(parsed.rows[0])).toBe("Technician said the job is completed. AI moved it to Payment Pending.");
+  expect(jobStartSummary({ ...parsed.rows[0], status: "job_in_progress", status_source: null, result: { ...parsed.rows[0].result!, applied: false } }))
+    .toBe("Technician said the job is completed. Trial: not moved — check it and move it to Payment Pending if right.");
+});

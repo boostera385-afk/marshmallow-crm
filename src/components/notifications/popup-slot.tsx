@@ -15,6 +15,8 @@ export const POPUP_PRIORITY = {
   crmUpdate: 1,
   holdJob: 5,
   urgent: 10,
+  // A suggestion waits for a person; it shows before the Job in Progress reminder.
+  aiJobStatus: 15,
   jobInProgress: 20,
   incompleteDetails: 25,
   quoteUpdated: 30,

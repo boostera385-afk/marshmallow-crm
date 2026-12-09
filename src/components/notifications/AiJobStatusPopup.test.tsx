@@ -1,0 +1,105 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AiJobAlertItem } from "@/lib/ai-job-alerts";
+import AiJobStatusPopup from "./AiJobStatusPopup";
+import { NotificationPopupProvider, useNotificationPopupSlot } from "./popup-slot";
+
+const state = vi.hoisted(() => ({
+  eligible: true, items: [] as AiJobAlertItem[], markRead: vi.fn(), refresh: vi.fn(), accept: vi.fn(), success: vi.fn(), error: vi.fn(), navigate: vi.fn(),
+}));
+vi.mock("@/hooks/useAiJobAlerts", () => ({ useAiJobAlerts: () => ({ eligible: state.eligible, items: state.items, markRead: state.markRead, refresh: state.refresh }) }));
+vi.mock("@/lib/job-start-monitor", () => ({ acceptJobStartSuggestion: state.accept }));
+vi.mock("sonner", () => ({ toast: { success: state.success, error: state.error } }));
+vi.mock("react-router-dom", async (importOriginal) => ({ ...(await importOriginal<typeof import("react-router-dom")>()), useNavigate: () => state.navigate }));
+
+const suggestion: AiJobAlertItem = {
+  key: "ai_job_suggestion:lead-1", kind: "ai_job_suggestion", notificationIds: ["n1", "n2"], leadId: "lead-1",
+  message: "\"Jane\" (MM-1): the technician says he reached the customer. Technician said: \"Talked to Jane\"", createdAt: "2026-12-09T10:00:00Z",
+  jobId: "MM-1", customerName: "Jane", techName: "Sam", serviceType: "AC Repair", leadStatus: "scheduled",
+};
+const payment: AiJobAlertItem = {
+  ...suggestion, key: "ai_payment_pending:lead-2", kind: "ai_payment_pending", notificationIds: ["n3"], leadId: "lead-2", jobId: "MM-2", customerName: "Rob",
+  message: "AI moved \"Rob\" (MM-2) to Payment Pending. Technician said: \"Job done\"", leadStatus: "payment_pending",
+};
+
+function Other() { return useNotificationPopupSlot("jobInProgress", true) ? <p>Job in Progress reminder</p> : null; }
+function mount() {
+  const client = new QueryClient();
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  render(<QueryClientProvider client={client}><MemoryRouter><NotificationPopupProvider><AiJobStatusPopup /><Other /></NotificationPopupProvider></MemoryRouter></QueryClientProvider>);
+  return { invalidate };
+}
+beforeEach(() => {
+  state.eligible = true; state.items = [suggestion];
+  for (const fn of [state.markRead, state.refresh, state.success, state.error, state.navigate]) fn.mockReset();
+  state.markRead.mockResolvedValue(undefined);
+  state.accept.mockReset().mockResolvedValue({ saved: true });
+});
+afterEach(cleanup);
+
+describe("AI job status pop-up", () => {
+  it("shows a technician-only suggestion with the AI tag and the technician's words, ahead of the Job in Progress reminder", () => {
+    mount();
+    const dialog = screen.getByRole("dialog", { name: "AI suggestion · Job in Progress: Jane" });
+    expect(dialog).toHaveTextContent("AI");
+    expect(dialog).toHaveTextContent("Technician said: \"Talked to Jane\"");
+    expect(screen.queryByText("Job in Progress reminder")).toBeNull();
+  });
+  it("moves the job through the server and closes the card only after it saved", async () => {
+    const { invalidate } = mount();
+    fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-1"));
+    expect(state.success).toHaveBeenCalledWith("MM-1 moved to Job in Progress");
+    expect(state.markRead).toHaveBeenCalledWith(["n1", "n2"]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["leads"] });
+  });
+  it("keeps the card and shows the server's reason when the move is refused", async () => {
+    state.accept.mockRejectedValue(new Error("The AI suggestion changed. Refresh and review it."));
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
+    await waitFor(() => expect(state.error).toHaveBeenCalledWith("The AI suggestion changed. Refresh and review it."));
+    expect(state.markRead).not.toHaveBeenCalled();
+    expect(state.refresh).toHaveBeenCalled();
+    expect(state.success).not.toHaveBeenCalled();
+  });
+  it("ignores a second click while the move is saving", async () => {
+    let release: (value: { saved: true }) => void = () => undefined;
+    state.accept.mockReturnValue(new Promise((resolve) => { release = resolve; }));
+    mount();
+    const button = screen.getByRole("button", { name: "Move to Job in Progress" });
+    fireEvent.click(button); fireEvent.click(button);
+    expect(state.accept).toHaveBeenCalledTimes(1);
+    release({ saved: true });
+    await waitFor(() => expect(state.success).toHaveBeenCalled());
+  });
+  it("does not offer a move once the lead left Scheduled", () => {
+    state.items = [{ ...suggestion, leadStatus: "job_in_progress" }];
+    mount();
+    expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("no longer Scheduled");
+  });
+  it("shows an AI move to Payment Pending with nothing to accept; Open lead marks it read", () => {
+    state.items = [payment, suggestion];
+    mount();
+    expect(screen.getByRole("dialog", { name: "AI moved to Payment Pending: Rob" })).toHaveTextContent("Technician says the job is completed");
+    expect(screen.getByText("1 of 2")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Open lead/ }));
+    expect(state.markRead).toHaveBeenCalledWith(["n3"]);
+    expect(state.navigate).toHaveBeenCalledWith("/leads/lead-2");
+  });
+  it("dismisses one card or all of them", () => {
+    state.items = [payment, suggestion];
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss all (2)" }));
+    expect(state.markRead).toHaveBeenCalledWith(["n3", "n1", "n2"]);
+  });
+  it("renders nothing for roles that do not get AI alerts", () => {
+    state.eligible = false;
+    mount();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Job in Progress reminder")).toBeInTheDocument();
+  });
+});

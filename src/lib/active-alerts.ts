@@ -2,13 +2,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { activeNotificationSince } from "@/lib/notification-window";
 
 /**
- * Pop-up alerts (urgent, job in progress, quote updated, incomplete details)
+ * Pop-up alerts (urgent, job in progress, quote updated, incomplete details, AI job status)
  * read through one batched query: requests made within BATCH_MS by the pop-ups
  * of one tab become a single read of the user's unread alerts of those types in
  * the 3-day window, selected by the server-set `kind` (notification redesign
  * phase 4). Each pop-up still gets at most PER_KIND_LIMIT rows of its own type.
  */
-export type PopupAlertKind = "urgent_job" | "job_in_progress" | "quote_updated" | "incomplete_details" | "system_health";
+export type PopupAlertKind = "urgent_job" | "job_in_progress" | "quote_updated" | "incomplete_details" | "system_health"
+  | "ai_job_suggestion" | "ai_payment_pending";
 
 export interface ActiveAlert {
   id: string;
@@ -83,6 +84,9 @@ const TITLE_FALLBACK: Record<PopupAlertKind, string> = {
   quote_updated: "quote updated",
   incomplete_details: "incomplete details",
   system_health: "database load",
+  // Always sent with a kind (20261231001900); the titles only match those alerts.
+  ai_job_suggestion: "[ai] suggestion",
+  ai_payment_pending: "[ai] payment pending",
 };
 
 /** Realtime rows carry `kind`; very old rows only have a title. */
