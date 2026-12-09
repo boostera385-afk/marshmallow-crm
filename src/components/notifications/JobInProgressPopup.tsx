@@ -230,7 +230,7 @@ export default function JobInProgressPopup() {
 
                       {single ? (
                         <>
-                          <AiStatusBadge lead={{ status: single.status, status_source: single.statusSource }} />
+                          <AiStatusBadge lead={{ id: single.leadId, status: single.status, status_source: single.statusSource }} />
                           {isOverdue && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
                               <AlertCircle className="h-3 w-3" />
@@ -308,7 +308,7 @@ export default function JobInProgressPopup() {
                             >
                               <span className="flex min-w-0 items-center gap-1.5">
                                 <span className="truncate font-medium text-foreground">{item.customerName}</span>
-                                <AiStatusBadge lead={{ status: item.status, status_source: item.statusSource }} />
+                                <AiStatusBadge lead={{ id: item.leadId, status: item.status, status_source: item.statusSource }} />
                               </span>
                               <span className="shrink-0 tabular-nums">
                                 {item.expectedCompletionDate || "No date"}

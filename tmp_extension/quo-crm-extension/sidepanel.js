@@ -737,38 +737,19 @@ function renderHistoryList(history) {
     li.className = "history-item";
 
     const dateStr = formatCapturedAt(lead.createdAt);
-    const status = lead.status || "default";
-
-    // Compute status badge class
-    let badgeClass = "status-badge--default";
-    let statusLabel = status.replace(/_/g, " ");
-    if (status === "urgent_job" || status === "need_tech") {
-      badgeClass = "status-badge--urgent";
-      statusLabel = status === "urgent_job" ? "Urgent" : "Need Tech";
-    } else if (status === "pending_to_send") {
-      badgeClass = "status-badge--quote";
-      statusLabel = "Quote Pending";
-    } else if (status === "quote_sent_waiting") {
-      badgeClass = "status-badge--waiting";
-      statusLabel = "Quote Sent";
-    } else if (status === "scheduled") {
-      badgeClass = "status-badge--scheduled";
-      statusLabel = "Scheduled";
-    } else if (status === "job_done" || status === "paid") {
-      badgeClass = "status-badge--done";
-      statusLabel = status === "job_done" ? "Job Done" : "Paid";
-    } else if (status === "cancelled") {
-      badgeClass = "status-badge--cancelled";
-      statusLabel = "Cancelled";
-    } else {
-      statusLabel = "Default";
-    }
+    // Same labels and AI tag as the CRM (lead-status.js mirrors src/lib/constants.ts).
+    const badgeClass = DonutLeadStatus.badgeClass(lead.status);
+    const statusLabel = DonutLeadStatus.label(lead.status);
+    const aiTitle = DonutLeadStatus.aiTitle(lead);
+    const aiTag = aiTitle
+      ? `<span class="ai-status-tag" title="${escapeHtml(aiTitle)}" aria-label="${escapeHtml(aiTitle)}" tabindex="0">AI</span>`
+      : "";
 
     li.innerHTML = `
       <div class="history-item__main">
         <div class="history-item__top">
           <span class="history-item__title">${escapeHtml(lead.customerName || "No Name")}</span>
-          <span class="status-badge ${escapeHtml(badgeClass)}">${escapeHtml(statusLabel)}</span>
+          <span class="history-item__status">${aiTag}<span class="status-badge ${escapeHtml(badgeClass)}">${escapeHtml(statusLabel)}</span></span>
         </div>
         <div class="history-item__meta">
           <span class="history-item__phone">${escapeHtml(lead.customerPhone || "No Number")}</span>

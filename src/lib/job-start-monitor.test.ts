@@ -1,8 +1,8 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: state.rpc } }));
-import { acceptJobStartSuggestion, fetchJobStartMonitor, jobStartSummary } from "@/lib/job-start-monitor";
+import { acceptJobStartSuggestion, fetchAiStatusExplanation, fetchJobStartMonitor, jobStartSummary } from "@/lib/job-start-monitor";
 
 beforeEach(() => state.rpc.mockReset());
 
@@ -60,4 +60,24 @@ it("reads a completed result and describes the AI move to Payment Pending", asyn
   expect(jobStartSummary(parsed.rows[0])).toBe("Technician said the job is completed. AI moved it to Payment Pending.");
   expect(jobStartSummary({ ...parsed.rows[0], status: "job_in_progress", status_source: null, result: { ...parsed.rows[0].result!, applied: false } }))
     .toBe("Technician said the job is completed. Trial: not moved — check it and move it to Payment Pending if right.");
+});
+
+describe("fetchAiStatusExplanation", () => {
+  const lead = "17000000-0000-4000-8000-0000000000a1";
+  it("asks the server to explain this lead and returns the AI move", async () => {
+    state.rpc.mockResolvedValue({ data: { lead_id: lead, job_id: "EX-A", status: "payment_pending", status_source: "ai",
+      move: { at: "2026-12-09T12:00:00Z", by: "AI Payment Pending", status_from: "job_in_progress", status_to: "payment_pending", message: "m" },
+      last_check: null }, error: null });
+    const result = await fetchAiStatusExplanation(lead);
+    expect(state.rpc).toHaveBeenCalledWith("job_start_monitor", { p_input: { action: "explain", leadId: lead } });
+    expect(result.move?.status_to).toBe("payment_pending");
+  });
+  it("keeps the server's scope refusal", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "Job is not available in your scope" } });
+    await expect(fetchAiStatusExplanation(lead)).rejects.toThrow("Job is not available in your scope");
+  });
+  it("rejects a payload of the wrong shape", async () => {
+    state.rpc.mockResolvedValue({ data: { lead_id: lead, move: "yes" }, error: null });
+    await expect(fetchAiStatusExplanation(lead)).rejects.toThrow();
+  });
 });

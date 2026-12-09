@@ -46,7 +46,7 @@ function JobRow({ job, refresh }: { job: JobStartRow; refresh: () => void }) {
   return <article className="space-y-2 rounded-lg border p-4">
     <div className="flex flex-wrap justify-between gap-2">
       <h3 className="text-sm font-semibold"><Link className="text-primary hover:underline" to={`/leads/${job.lead_id}`}>{job.job_id}</Link>{job.customer_name ? ` · ${job.customer_name}` : ""}</h3>
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">{job.status.replace(/_/g, " ")}<AiStatusBadge lead={job} />{job.tech_name ? ` · Tech: ${job.tech_name}` : ""}</span>
+      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">{job.status.replace(/_/g, " ")}<AiStatusBadge lead={{ id: job.lead_id, status: job.status, status_source: job.status_source }} />{job.tech_name ? ` · Tech: ${job.tech_name}` : ""}</span>
     </div>
     <p className="text-sm">{jobStartSummary(job)}</p>
     {r && r.decision !== "unavailable" && <p className="text-xs text-muted-foreground">Score {r.score}%{r.reason ? ` · ${/^(Not counted|AI reported)/.test(r.reason) ? r.reason : `AI note: ${r.reason}`}` : ""}</p>}

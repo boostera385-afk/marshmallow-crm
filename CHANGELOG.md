@@ -16,12 +16,19 @@ Format per entry:
 
 ## Unreleased
 <!-- Staged on main / preview but not yet Published to users. Move to a dated entry on Publish. -->
+- AI tag hover card (2026-12-09): the AI tag now also sits next to the status pill at the top
+  of the lead card. Hover, focus or tap opens "AI decision": from -> to, why, the customer's /
+  technician's words the AI relied on, when, and the last AI check (Admin/Processor; other roles
+  see the short reason only). Read on first open via the new read-only `job_start_monitor`
+  action `explain` (migration `20261231002100`, awaiting apply). Donut 1.7.9: report list shows
+  every status by its CRM name (no more "Default" for Job in Progress / Payment Pending) with
+  the same AI tag.
 - AI Job in Progress resumes (2026-12-09 decision): customer confirms -> Job in Progress (AI);
   technician only -> AI suggestion pop-up for Admin/Processor with "Move to Job in Progress";
   technician says the job is completed -> Payment Pending (AI tag, log, pop-up). Alerts close
-  themselves when the lead moves on. Awaiting: migration `20261231001900`, Edge Function
-  `job-start-monitor` deploy, then migration `20261231002000` (mode On; OpenAI checks resume),
-  then CRM Publish. No Donut change. See `docs/AI_JOB_IN_PROGRESS.md`.
+  themselves when the lead moves on. 2026-12-09: migrations `20261231001900` and `20261231002000`
+  applied (mode On; OpenAI checks resumed) and Edge Function `job-start-monitor` deployed.
+  CRM Publish still needed for the pop-up and AI tags. No Donut change. See `docs/AI_JOB_IN_PROGRESS.md`.
 - Overload alert: swap alone no longer raises "Database load warning" (it sits ~30% of RAM even
   when idle). Swap now counts only when memory is also low (≤ 20% free) or the disks are waiting.
   Database-only change: migration `20261231000700`; no CRM publish or Donut update needed.

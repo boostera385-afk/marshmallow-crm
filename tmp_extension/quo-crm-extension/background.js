@@ -1149,7 +1149,7 @@ async function getExtensionReport(dateFrom, dateTo) {
   //  identifies extension leads without relying on the free-text reference_name field).
   const { data, error } = await supabaseClient
     .from("leads")
-    .select("id, job_id, customer_name, customer_phone, created_at, status, service_type, address, source_url")
+    .select("id, job_id, customer_name, customer_phone, created_at, status, status_source, service_type, address, source_url")
     .eq("created_by", user.id)
     .not("source_url", "is", null)
     .gte("created_at", fromDate.toISOString())
@@ -1208,6 +1208,8 @@ async function getExtensionReport(dateFrom, dateTo) {
     address: lead.address,
     createdAt: lead.created_at,
     status: lead.status,
+    // "ai" when the AI Job in Progress check set the current status (CRM AI tag).
+    statusSource: lead.status_source ?? null,
     sourceUrl: lead.source_url
   }));
 

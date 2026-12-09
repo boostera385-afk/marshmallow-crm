@@ -1,6 +1,11 @@
 # AI Job in Progress (2026-12-04)
 
-## Resume with suggestion alerts and Payment Pending (2026-12-09, awaiting apply/deploy)
+## Resume with suggestion alerts and Payment Pending (2026-12-09, live)
+**Applied 2026-12-09 (~11:56 UTC):** migration `20261231001900` applied and verified, Edge
+Function `job-start-monitor` deployed (v8, `verify_jwt=false`, unauthenticated call → 401),
+migration `20261231002000` applied (mode **On**, audited); both recorded with
+`supabase migration repair --status applied`. Still needed: Lovable **Publish** for the
+pop-up and AI tags in the CRM (until then alerts appear only in the notification bell/page).
 Manager's decision: turn the check back on with these rules.
 
 | What the chats show | Result |
@@ -152,6 +157,24 @@ Independent of the Processor Board (its results are not used).
   provider 429). Unchanged chats cost nothing.
 - Who sees it: Admin and Processor (technician chats are hidden from CS Admin / CS).
   The **AI** badge on lead cards is visible to everyone who sees the lead.
+
+## AI tag and hover card (2026-12-09)
+The AI tag (`AiStatusBadge`) shows next to the status pill at the top of the lead card and next
+to the status dropdown, in the Job in Progress pop-up and in the panel. Hover (150 ms), keyboard
+focus + Enter/Space, or a tap opens **AI decision**:
+- every role: the status, and why ("the customer confirmed the technician contacted them" /
+  "the technician said the job is completed");
+- Admin and Processor: the move (from -> to), the customer's / technician's words from the AI's
+  own log line, when, the last AI check, and a link to Notifications > AI Job in Progress.
+The details come from `job_start_monitor` action `explain` (migration
+`20261231002100_ai_status_explain.sql`): read-only, same caller (Admin/Processor) and scope
+(`workflow_job_visible_to`) checks as the panel, only the AI's own line for the *current* status
+(`details.set_by = 'ai'`); corrections and person-made moves are never shown as AI decisions.
+The CRM reads it only when a card is opened (TanStack Query key
+`["ai-status-explain", user, lead, status]`, 5 min fresh), so lead lists make no extra requests.
+Before the migration is applied the card shows "Details are unavailable right now" plus the
+short reason. Harness: `supabase/tests/170_ai_status_explain.sql`.
+Donut 1.7.9 (`lead-status.js`) shows the same tag with the short reason in its report list.
 
 ## Apply / deploy (separate approvals, in order)
 1. Apply the migration (manual; `supabase migration list` first).
