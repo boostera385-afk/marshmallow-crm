@@ -11,8 +11,8 @@ const require = createRequire(import.meta.url);
 const { PGlite } = await import(pathToFileURL(require.resolve("@electric-sql/pglite", { paths: [path.resolve(installation)] })).href);
 const sql = (file) => readFile(path.join(root, file), "utf8");
 const db = new PGlite();
-const runHarness = async () => {
-  const results = await db.exec(await sql("supabase/tests/203_lead_photos_processor_delete.sql"));
+const runHarness = async (file = "supabase/tests/203_lead_photos_processor_delete.sql") => {
+  const results = await db.exec(await sql(file));
   return results.flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");
 };
 try {
@@ -31,6 +31,17 @@ try {
   console.table(checks);
   if (!checks.length || checks.some((row) => row.result !== "PASS")) throw new Error("SQL behavioral harness failed");
   console.log(`${checks.length} SQL behavior checks passed; migration applied twice to disposable Postgres. Shared project untouched.`);
+  // 20261231002400: CS Admin may remove photos too (manager request 2026-12-09).
+  const csAdminBefore = (await runHarness("supabase/tests/204_lead_photos_cs_admin_delete.sql")).filter((row) => row.result !== "PASS").map((row) => row.name);
+  console.log("Failing before 002400 (CS Admin refused):", csAdminBefore);
+  if (!csAdminBefore.length || csAdminBefore.some((name) => !name.startsWith("CS Admin:"))) throw new Error("CS Admin refusal was not reproduced as expected");
+  const csAdmin = await sql("supabase/migrations/20261231002400_lead_photos_cs_admin_delete.sql");
+  await db.exec(csAdmin);
+  await db.exec(csAdmin); // Idempotent.
+  const csAdminChecks = await runHarness("supabase/tests/204_lead_photos_cs_admin_delete.sql");
+  console.table(csAdminChecks);
+  if (!csAdminChecks.length || csAdminChecks.some((row) => row.result !== "PASS")) throw new Error("CS Admin SQL behavioral harness failed");
+  console.log(`${csAdminChecks.length} CS Admin checks passed after 002400.`);
 } catch (error) {
   console.error("Isolated SQL validation failed:", error.code ?? "", error.message, error.where ?? "");
   process.exitCode = 1;

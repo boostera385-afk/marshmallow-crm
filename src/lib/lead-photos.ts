@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 const BUCKET = "lead-photos";
 
 export const PHOTO_DELETE_BLOCKED_MESSAGE =
-  "You can't remove this photo. Only an Admin, a Processor or the person who uploaded it can.";
+  "You can't remove this photo. Only an Admin, a CS Admin, a Processor or the person who uploaded it can.";
 
 /**
  * Deletes saved lead photos: the `lead_photos` row first, then the stored file.
