@@ -1,6 +1,11 @@
 # AI Job in Progress (2026-12-04)
 
-## Resume with suggestion alerts and Payment Pending (2026-12-09, awaiting apply/deploy)
+## Resume with suggestion alerts and Payment Pending (2026-12-09, live)
+**Applied 2026-12-09 (~11:56 UTC):** migration `20261231001900` applied and verified, Edge
+Function `job-start-monitor` deployed (v8, `verify_jwt=false`, unauthenticated call → 401),
+migration `20261231002000` applied (mode **On**, audited); both recorded with
+`supabase migration repair --status applied`. Still needed: Lovable **Publish** for the
+pop-up and AI tags in the CRM (until then alerts appear only in the notification bell/page).
 Manager's decision: turn the check back on with these rules.
 
 | What the chats show | Result |
