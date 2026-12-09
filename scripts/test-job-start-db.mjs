@@ -29,10 +29,16 @@ try {
     "supabase/migrations/20261231001800_hold_ai_job_in_progress.sql",
     "supabase/migrations/20261231001900_ai_job_status_resume.sql", "supabase/migrations/20261231001900_ai_job_status_resume.sql",
     "supabase/migrations/20261231002000_resume_ai_job_in_progress.sql", "supabase/migrations/20261231002000_resume_ai_job_in_progress.sql",
-    "supabase/migrations/20261231002100_ai_status_explain.sql", "supabase/migrations/20261231002100_ai_status_explain.sql"]) await db.exec(await sql(file));
+    "supabase/migrations/20261231002100_ai_status_explain.sql", "supabase/migrations/20261231002100_ai_status_explain.sql",
+    // Customer rule fix + Trial approvals (twice). The Trial switch (002200) runs
+    // after the harnesses written for mode On, before 171.
+    "supabase/migrations/20261231002300_ai_job_customer_rule_and_trial_approvals.sql",
+    "supabase/migrations/20261231002300_ai_job_customer_rule_and_trial_approvals.sql"]) await db.exec(await sql(file));
   for (const file of ["supabase/tests/165_ai_job_in_progress.sql", "supabase/tests/166_ai_job_in_progress_trial.sql", "supabase/tests/167_ai_job_in_progress_customer_rule.sql",
     "supabase/tests/168_ai_decision_training.sql", "supabase/tests/169_ai_job_status_resume.sql",
-    "supabase/tests/170_ai_status_explain.sql"]) {
+    "supabase/tests/170_ai_status_explain.sql", "supabase/migrations/20261231002200_ai_job_trial_after_review.sql",
+    "supabase/migrations/20261231002200_ai_job_trial_after_review.sql", "supabase/tests/171_ai_job_customer_rule_trial_approvals.sql"]) {
+    if (file.includes("/migrations/")) { await db.exec(await sql(file)); continue; }
     const results = await db.exec(await sql(file));
     const checks = results.flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");
     console.table(checks);
