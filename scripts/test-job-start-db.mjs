@@ -22,9 +22,15 @@ try {
     "supabase/migrations/20261231001200_ai_job_in_progress.sql", "supabase/migrations/20261231001200_ai_job_in_progress.sql",
     "supabase/migrations/20261231001300_ai_job_in_progress_trial.sql", "supabase/migrations/20261231001300_ai_job_in_progress_trial.sql",
     "supabase/migrations/20261231001500_ai_job_in_progress_customer_rule.sql", "supabase/migrations/20261231001500_ai_job_in_progress_customer_rule.sql",
-    "supabase/migrations/20261231001600_ai_decision_training.sql", "supabase/migrations/20261231001600_ai_decision_training.sql"]) await db.exec(await sql(file));
+    "supabase/migrations/20261231001600_ai_decision_training.sql", "supabase/migrations/20261231001600_ai_decision_training.sql",
+    // Real alert sender and lifecycle trigger, then the hold, the new rules (twice) and the resume.
+    "supabase/tests/fixtures/job_start_notifications.sql",
+    "supabase/migrations/20261207000000_notification_server_sender.sql", "supabase/migrations/20261208000000_notification_lifecycle_retention.sql",
+    "supabase/migrations/20261231001800_hold_ai_job_in_progress.sql",
+    "supabase/migrations/20261231001900_ai_job_status_resume.sql", "supabase/migrations/20261231001900_ai_job_status_resume.sql",
+    "supabase/migrations/20261231002000_resume_ai_job_in_progress.sql", "supabase/migrations/20261231002000_resume_ai_job_in_progress.sql"]) await db.exec(await sql(file));
   for (const file of ["supabase/tests/165_ai_job_in_progress.sql", "supabase/tests/166_ai_job_in_progress_trial.sql", "supabase/tests/167_ai_job_in_progress_customer_rule.sql",
-    "supabase/tests/168_ai_decision_training.sql"]) {
+    "supabase/tests/168_ai_decision_training.sql", "supabase/tests/169_ai_job_status_resume.sql"]) {
     const results = await db.exec(await sql(file));
     const checks = results.flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");
     console.table(checks);

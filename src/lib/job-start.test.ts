@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import {
-  assessJobStart, buildJobStartTranscript, customerConfirms, isContactWording, mentions, parseJobStartBatch, resolveQuote, techConfirms,
+  assessJobStart, buildJobStartTranscript, customerConfirms, isCompletedWording, isContactWording, mentions, parseJobStartBatch, resolveQuote, techCompleted, techConfirms,
   type JobStartCheck, type JobStartMessage,
 } from "../../supabase/functions/_shared/job-start";
 import { createJobStartHandler, type JobStartDb } from "../../supabase/functions/_shared/job-start-handler";
@@ -18,7 +18,7 @@ const job = (overrides: Partial<JobStartCheck> = {}): JobStartCheck => ({
   ...overrides,
 });
 const aiReply = (content: object) => vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }), { status: 200 }));
-const answer = (overrides: object = {}) => ({ analysis: "x", tech_confirms: true, tech_items: [1], customer_confirms: true, customer_items: [3], blocked: false, block_items: [], reason: "Both confirmed.", ...overrides });
+const answer = (overrides: object = {}) => ({ analysis: "x", tech_confirms: true, tech_items: [1], customer_confirms: true, customer_items: [3], tech_completed: false, tech_completed_items: [], blocked: false, block_items: [], reason: "Both confirmed.", ...overrides });
 
 describe("transcript", () => {
   it("labels each person in their own chat and keeps our team separate", () => {
@@ -61,7 +61,7 @@ describe("assessJobStart", () => {
   it("returns both verbatim quotes when both confirm", async () => {
     const fetcher = aiReply(answer());
     const result = await assessJobStart(job(), "key", fetcher);
-    expect(result).toEqual({ decision: "checked", reason: "Both confirmed.", tech_quote: "Talked to Alice, heading there now", customer_quote: "Yes he called me this morning", blocked: false, block_quote: null, block_side: null });
+    expect(result).toEqual({ decision: "checked", reason: "Both confirmed.", tech_quote: "Talked to Alice, heading there now", customer_quote: "Yes he called me this morning", completed_quote: null, blocked: false, block_quote: null, block_side: null });
     const body = JSON.parse(fetcher.mock.calls[0][1].body);
     expect(JSON.parse(body.messages[1].content).otherJobs).toEqual([{ job_id: "SYN-C", customer_name: "Carol" }]);
   });
@@ -81,6 +81,42 @@ describe("assessJobStart", () => {
     expect(await assessJobStart(job(), "key", vi.fn().mockResolvedValue(new Response("{}", { status: 429 })))).toMatchObject({ decision: "unavailable", provider_status: 429 });
     expect(await assessJobStart(job(), "key", aiReply({ tech_confirms: "yes" }))).toMatchObject({ decision: "unavailable" });
     expect(await assessJobStart(job(), "key", vi.fn().mockRejectedValue(new Error("network")))).toMatchObject({ decision: "unavailable" });
+  });
+});
+
+// Manager's rule (2026-12-09): the technician saying the job is completed moves it to Payment Pending.
+describe("technician says the job is completed", () => {
+  const done = (words: string) => job({ tech_messages: [text("agent", "Any update on Alice?", "2026-12-03T13:00:00Z"), text("customer", words, "2026-12-03T18:00:00Z")] });
+  it.each(["Job done at Alice", "Alice finished, all good", "Completed the job for Alice", "All set at Alice"])("returns the technician's completion words: %s", async (words) => {
+    const result = await assessJobStart(done(words), "key", aiReply(answer({ tech_confirms: false, tech_items: [], customer_confirms: false, customer_items: [], tech_completed: true, tech_completed_items: [1] })));
+    expect(result).toMatchObject({ decision: "checked", completed_quote: words });
+  });
+  it.each(["Almost done at Alice", "Done for today at Alice, coming back tomorrow", "Alice will be done tomorrow", "Alice not done yet", "Is Alice done?", "Alice waiting for parts, done when they come"])("never counts unfinished work: %s", async (words) => {
+    const result = await assessJobStart(done(words), "key", aiReply(answer({ tech_confirms: false, tech_items: [], customer_confirms: false, customer_items: [], tech_completed: true, tech_completed_items: [1] })));
+    expect(result.completed_quote).toBeNull();
+    expect(result.reason).toContain("Not counted: the technician's words did not clearly say this job is completed.");
+  });
+  it("never counts our team's question, the customer's words or another job's completion", async () => {
+    const tech = [text("customer", "Carol job done", "2026-12-03T17:00:00Z"), text("agent", "Is Alice done", "2026-12-03T18:00:00Z")];
+    const customer = [text("customer", "He is done", "2026-12-03T18:10:00Z")];
+    const items = buildJobStartTranscript(job({ tech_messages: tech, customer_messages: customer }));
+    expect(items.filter(techCompleted)).toEqual([]);
+    const result = await assessJobStart(job({ tech_messages: tech, customer_messages: customer }), "key",
+      aiReply(answer({ tech_confirms: false, tech_items: [], customer_confirms: false, customer_items: [], tech_completed: true, tech_completed_items: [0, 1, 2] })));
+    expect(result.completed_quote).toBeNull();
+  });
+  it("is unavailable when the answer has no completion field (never a move)", async () => {
+    const { tech_completed: _omit, ...old } = answer();
+    expect(await assessJobStart(job(), "key", aiReply(old))).toMatchObject({ decision: "unavailable" });
+  });
+  it("asks the AI for the completion with a strict schema", async () => {
+    const fetcher = aiReply(answer());
+    await assessJobStart(job(), "key", fetcher);
+    const schema = JSON.parse(fetcher.mock.calls[0][1].body).response_format.json_schema.schema;
+    expect(schema.required).toEqual(expect.arrayContaining(["tech_completed", "tech_completed_items"]));
+  });
+  it.each([["Job done", true], ["finished", true], ["almost done", false], ["done?", false], ["will be done", false], ["coming back to finish", false]])("completion wording %s -> %s", (words, expected) => {
+    expect(isCompletedWording(words as string)).toBe(expected);
   });
 });
 
