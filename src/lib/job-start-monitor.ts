@@ -2,12 +2,13 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
-// AI Job in Progress (migrations 20261231001200 and 20261231001300).
+// AI Job in Progress (migrations 20261231001200, 20261231001300 and 20261231001900).
 const nullableText = z.string().nullable().optional();
 const result = z.object({
-  decision: z.enum(["confirmed", "suggested", "not_yet", "blocked", "needs_review", "unavailable"]),
+  decision: z.enum(["confirmed", "suggested", "completed", "not_yet", "blocked", "needs_review", "unavailable"]),
   score: z.number(), applied: z.boolean(), reason: z.string().nullable().optional(),
-  tech_quote: nullableText, customer_quote: nullableText, block_quote: nullableText,
+  tech_quote: nullableText, customer_quote: nullableText, completed_quote: nullableText, block_quote: nullableText,
+  moved_to: z.enum(["job_in_progress", "payment_pending"]).nullable().optional(),
   block_side: z.enum(["technician", "customer"]).nullable().optional(),
   accepted_by: nullableText, accepted_at: nullableText, mode: z.enum(["off", "trial", "on"]).optional(),
 });
@@ -41,18 +42,28 @@ export const fetchJobStartMonitor = async (offset: number) => schema.parse(await
 export const configureJobStartMonitor = async (input: { mode: JobStartMode; reason: string; expectedChangedAt: string }) =>
   saved.parse(await call({ action: "configure", ...input }));
 export const retryJobStartCheck = async (leadId: string) => saved.parse(await call({ action: "retry", leadId }));
-export const acceptJobStartSuggestion = async (leadId: string, generation: number) => saved.parse(await call({ action: "accept", leadId, generation }));
+/**
+ * A person moves a suggested job to Job in Progress. The panel sends the revision it
+ * showed; the pop-up does not know it, and the server still requires a current,
+ * unapplied suggestion on a Scheduled lead.
+ */
+export const acceptJobStartSuggestion = async (leadId: string, generation?: number) =>
+  saved.parse(await call(generation === undefined ? { action: "accept", leadId } : { action: "accept", leadId, generation }));
 
-/** One plain sentence for the office team. */
 /** Accept is offered for a suggestion, or a trial "customer confirmed" result, that is not applied yet. */
 export function canAcceptJobStart(job: Pick<JobStartRow, "result" | "status" | "eligible">): boolean {
   const r = job.result;
   return Boolean(r && (r.decision === "suggested" || r.decision === "confirmed") && !r.applied && !r.accepted_by && job.status === "scheduled" && job.eligible);
 }
 
+/** One plain sentence for the office team. */
 export function jobStartSummary(job: Pick<JobStartRow, "result" | "status" | "status_source">): string {
   const r = job.result;
   if (!r) return "Not checked yet.";
+  if (r.decision === "completed") {
+    if (r.applied) return "Technician said the job is completed. AI moved it to Payment Pending.";
+    return "Technician said the job is completed. Trial: not moved — check it and move it to Payment Pending if right.";
+  }
   if (r.decision === "confirmed") {
     // The customer's confirmation decides (2026-12-07); the technician's is extra.
     const who = r.tech_quote ? "Technician and customer both confirmed." : "Customer confirmed.";
@@ -67,5 +78,6 @@ export function jobStartSummary(job: Pick<JobStartRow, "result" | "status" | "st
   if (r.decision === "blocked") return r.block_side === "technician" ? "Technician reported a problem. Nothing was changed." : "Customer reported a problem. Nothing was changed.";
   if (r.decision === "needs_review") return "AI could not back up what it found. Check the chats.";
   if (r.decision === "unavailable") return "AI check unavailable. It will retry.";
+  if (job.status === "job_in_progress") return "In progress. The technician has not said the job is completed yet.";
   return "Neither the technician nor the customer has confirmed yet.";
 }

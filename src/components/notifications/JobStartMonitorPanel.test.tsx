@@ -55,7 +55,7 @@ it("reads nothing until expanded, then shows each outcome with the people's own 
   expect(screen.getByText("Customer reported a problem. Nothing was changed.")).toBeInTheDocument();
   expect(screen.getByText("“Talked to Jane, heading there”")).toBeInTheDocument();
   expect(screen.getByText("“He never showed up”")).toBeInTheDocument();
-  expect(screen.getByText(/job in progress · by AI/)).toBeInTheDocument();
+  expect(screen.getByLabelText(/Set by AI: the customer confirmed/)).toHaveTextContent("AI");
   // The AI's own note is labelled as such, never shown as the result.
   expect(screen.getByText("Score 60% · AI note: Tech says he talked to her.")).toBeInTheDocument();
   // Only the suggestion can be accepted; a blocked or already moved job cannot.
@@ -127,4 +127,23 @@ it("in Trial, a customer-only confirmation is shown as the customer's and a pers
   expect(await screen.findByText("Customer confirmed. Trial: not moved — check and move it if right.")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
   await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2));
+});
+
+it("shows a job the AI moved to Payment Pending with the technician's words, and nothing to accept", async () => {
+  const paid = { ...base, lead_id: "16500000-0000-4000-8000-0000000000e1", job_id: "SYN-E", status: "payment_pending", status_source: "ai",
+    result: { decision: "completed", score: 100, applied: true, moved_to: "payment_pending", reason: "Tech says done.", tech_quote: null, customer_quote: null,
+      completed_quote: "Jane job done", block_quote: null, block_side: null } };
+  const inProgress = { ...base, lead_id: "16500000-0000-4000-8000-0000000000f1", job_id: "SYN-F", status: "job_in_progress",
+    result: { decision: "not_yet", score: 0, applied: false, reason: "Still working.", tech_quote: null, customer_quote: null, block_quote: null, block_side: null } };
+  state.fetch.mockResolvedValue({ ...status, rows: [paid, inProgress], total: 2 });
+  mount(); expand();
+  expect(await screen.findByText("Technician said the job is completed. AI moved it to Payment Pending.")).toBeInTheDocument();
+  expect(screen.getByText("“Jane job done”")).toBeInTheDocument();
+  expect(screen.getByLabelText("Set by AI: the technician said the job is completed")).toBeInTheDocument();
+  expect(screen.getByText("In progress. The technician has not said the job is completed yet.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
+  // A Job in Progress job can be checked again for completion; a Payment Pending one cannot.
+  expect(screen.getAllByRole("button", { name: "Check again" })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await waitFor(() => expect(state.retry).toHaveBeenCalledWith(inProgress.lead_id));
 });

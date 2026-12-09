@@ -1,0 +1,142 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { motion, AnimatePresence } from "framer-motion";
+import { ArrowUpRight, CheckCircle2, Sparkles, Wrench, X } from "lucide-react";
+import { toast } from "sonner";
+import { useAiJobAlerts } from "@/hooks/useAiJobAlerts";
+import { acceptJobStartSuggestion } from "@/lib/job-start-monitor";
+import { canMoveSuggestion, type AiJobAlertItem } from "@/lib/ai-job-alerts";
+import { useNotificationPopupSlot } from "./popup-slot";
+
+const COPY: Record<AiJobAlertItem["kind"], { label: string; heading: string }> = {
+  ai_job_suggestion: { label: "AI suggestion · Job in Progress", heading: "Technician says he reached the customer" },
+  ai_payment_pending: { label: "AI moved to Payment Pending", heading: "Technician says the job is completed" },
+};
+
+/** The AI marker, the same look as the lead-card badge. */
+function AiTag() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-violet-500/40 bg-violet-500/10 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">
+      <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+      AI
+    </span>
+  );
+}
+
+/**
+ * AI Job in Progress pop-up (Admin and Processor): a technician-only suggestion to
+ * check and move, or a job the AI moved to Payment Pending. One card at a time,
+ * newest first. Moving is still a person's decision, checked again by the server.
+ */
+export default function AiJobStatusPopup() {
+  const { eligible, items, markRead, refresh } = useAiJobAlerts();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [moving, setMoving] = useState(false);
+  const visible = useNotificationPopupSlot("aiJobStatus", eligible && items.length > 0);
+  if (!visible) return null;
+
+  const item = items[0];
+  const copy = COPY[item.kind];
+  const canMove = canMoveSuggestion(item);
+  const dismiss = () => { void markRead(item.notificationIds); };
+  const dismissAll = () => { void markRead(items.flatMap((each) => each.notificationIds)); };
+  const openLead = () => {
+    void markRead(item.notificationIds);
+    if (item.leadId) navigate(`/leads/${item.leadId}`);
+  };
+  const move = async () => {
+    if (moving || !item.leadId) return;
+    setMoving(true);
+    try {
+      await acceptJobStartSuggestion(item.leadId);
+      toast.success(`${item.jobId ?? item.customerName} moved to Job in Progress`);
+      void client.invalidateQueries({ queryKey: ["leads"] });
+      void client.invalidateQueries({ queryKey: ["lead"] });
+      void client.invalidateQueries({ queryKey: ["job-start-monitor"] });
+      // The server closes the alert when the lead leaves Scheduled; hide it now.
+      void markRead(item.notificationIds);
+    } catch (error) {
+      // Not moved: keep the card so the user can open the lead or dismiss it.
+      toast.error(error instanceof Error ? error.message : "Could not move the job. Retry.");
+      void refresh();
+    } finally {
+      setMoving(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="pointer-events-none fixed inset-0 z-[95] bg-background/60 backdrop-blur-sm" />
+      <div className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <AnimatePresence initial={false}>
+          <motion.section
+            key={item.key}
+            role="dialog"
+            aria-modal="false"
+            aria-label={`${copy.label}: ${item.customerName}`}
+            initial={{ opacity: 0, scale: 0.92, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.95, y: -10, transition: { duration: 0.16 } }}
+            transition={{ type: "spring", stiffness: 280, damping: 26 }}
+            className="pointer-events-auto w-full max-w-[540px] overflow-hidden rounded-3xl border-2 border-violet-400/60 bg-card shadow-[0_30px_70px_-15px_rgba(139,92,246,0.35)]"
+          >
+            <div className="h-1.5 w-full bg-gradient-to-r from-violet-400 via-fuchsia-500 to-indigo-400" />
+            <div className="flex items-start gap-4 p-6">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-600 ring-2 ring-violet-400/30 dark:text-violet-300">
+                {item.kind === "ai_payment_pending" ? <CheckCircle2 className="h-6 w-6" aria-hidden="true" /> : <Sparkles className="h-6 w-6" aria-hidden="true" />}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <AiTag />
+                  <span className="text-[13px] font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">{copy.label}</span>
+                  {items.length > 1 && <span className="text-xs text-muted-foreground">1 of {items.length}</span>}
+                </div>
+                <h3 className="mt-1 truncate text-[17px] font-bold text-foreground">{item.customerName}{item.jobId ? ` · ${item.jobId}` : ""}</h3>
+                <p className="mt-1 text-sm font-medium text-foreground">{copy.heading}</p>
+                <p className="mt-2 rounded-2xl border border-border/60 bg-muted/30 p-3 text-[13px] text-muted-foreground">{item.message}</p>
+                {(item.techName || item.serviceType) && (
+                  <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                    <Wrench className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
+                    {[item.techName ? `Technician: ${item.techName}` : null, item.serviceType].filter(Boolean).join(" · ")}
+                  </p>
+                )}
+                {item.kind === "ai_job_suggestion" && !canMove && item.leadStatus && (
+                  <p role="status" className="mt-2 text-xs text-muted-foreground">This job is no longer Scheduled. Nothing to move.</p>
+                )}
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                  {canMove && (
+                    <button type="button" disabled={moving} onClick={() => { void move(); }}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-all hover:bg-violet-700 disabled:opacity-60">
+                      {moving ? "Moving…" : "Move to Job in Progress"}
+                    </button>
+                  )}
+                  {item.leadId && (
+                    <button type="button" onClick={openLead}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted">
+                      Open lead <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                  <button type="button" onClick={dismiss}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted">
+                    Dismiss
+                  </button>
+                  {items.length > 1 && (
+                    <button type="button" onClick={dismissAll} className="text-[13px] font-semibold text-muted-foreground underline-offset-2 hover:underline">
+                      Dismiss all ({items.length})
+                    </button>
+                  )}
+                </div>
+              </div>
+              <button type="button" onClick={dismiss} aria-label="Dismiss AI alert"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </motion.section>
+        </AnimatePresence>
+      </div>
+    </>
+  );
+}

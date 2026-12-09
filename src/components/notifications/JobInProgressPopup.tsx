@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Clock, X, ArrowUpRight, Wrench, MapPin, AlertCircle, Calendar } from "lucide-react";
+import AiStatusBadge from "@/components/leads/AiStatusBadge";
 import { useNotificationPopupSlot } from "./popup-slot";
 import { subscribeToNotifications } from "@/lib/realtime";
 import { useSharedRefresh } from "@/hooks/useCrossTab";
@@ -20,6 +21,8 @@ interface JobInProgressRead {
     service_type: string | null;
     city: string | null;
     state: string | null;
+    status: string | null;
+    status_source: string | null;
   }[];
 }
 
@@ -35,6 +38,9 @@ interface JobInProgressItem {
   serviceType?: string | null;
   city?: string | null;
   state?: string | null;
+  /** Lead's current status and who set it: the AI marker shows when the AI moved it. */
+  status?: string | null;
+  statusSource?: string | null;
 }
 
 // Same cadence as the other pop-ups so their reads share one query.
@@ -71,7 +77,7 @@ export default function JobInProgressPopup() {
     if (leadIds.length === 0) return { notifications, leads: [] };
     const { data: leads } = await supabase
       .from("leads")
-      .select("id, customer_name, expected_completion_date, tech_name, service_type, city, state")
+      .select("id, customer_name, expected_completion_date, tech_name, service_type, city, state, status, status_source")
       .in("id", [...new Set(leadIds)]);
     return { notifications, leads: leads ?? [] };
   }, [user]);
@@ -109,6 +115,8 @@ export default function JobInProgressPopup() {
         serviceType: details?.service_type || null,
         city: details?.city || null,
         state: details?.state || null,
+        status: details?.status ?? null,
+        statusSource: details?.status_source ?? null,
       });
     }
 
@@ -222,6 +230,7 @@ export default function JobInProgressPopup() {
 
                       {single ? (
                         <>
+                          <AiStatusBadge lead={{ status: single.status, status_source: single.statusSource }} />
                           {isOverdue && (
                             <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
                               <AlertCircle className="h-3 w-3" />
@@ -297,7 +306,10 @@ export default function JobInProgressPopup() {
                               key={item.notificationIds[0]}
                               className="flex items-center justify-between gap-3 text-muted-foreground"
                             >
-                              <span className="truncate font-medium text-foreground">{item.customerName}</span>
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span className="truncate font-medium text-foreground">{item.customerName}</span>
+                                <AiStatusBadge lead={{ status: item.status, status_source: item.statusSource }} />
+                              </span>
                               <span className="shrink-0 tabular-nums">
                                 {item.expectedCompletionDate || "No date"}
                               </span>

@@ -10,6 +10,7 @@ import UrgentLeadPopup from "@/components/notifications/UrgentLeadPopup";
 import IncompleteDetailsPopup from "@/components/notifications/IncompleteDetailsPopup";
 import { NotificationPopupProvider } from "@/components/notifications/popup-slot";
 import JobInProgressPopup from "@/components/notifications/JobInProgressPopup";
+import AiJobStatusPopup from "@/components/notifications/AiJobStatusPopup";
 import QuoteUpdatedPopup from "@/components/notifications/QuoteUpdatedPopup";
 import CrmUpdatePopup from "@/components/notifications/CrmUpdatePopup";
 import SystemHealthPopup from "@/components/notifications/SystemHealthPopup";
@@ -156,6 +157,7 @@ export default function AppLayout() {
             <ScheduleRequirementPrompt />
             <HoldJobPopup />
             {!isQuoMonitor && <UrgentLeadPopup />}
+            {!isQuoMonitor && <AiJobStatusPopup />}
             {!isQuoMonitor && <JobInProgressPopup />}
             {!isQuoMonitor && <QuoteUpdatedPopup />}
             {!isQuoMonitor && <IncompleteDetailsPopup />}
