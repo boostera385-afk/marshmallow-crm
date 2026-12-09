@@ -1,5 +1,48 @@
 # AI Job in Progress (2026-12-04)
 
+## Resume with suggestion alerts and Payment Pending (2026-12-09, awaiting apply/deploy)
+Manager's decision: turn the check back on with these rules.
+
+| What the chats show | Result |
+| --- | --- |
+| The **customer** confirms the technician contacted them | Lead → **Job in Progress** automatically, **AI** marker, Job in Progress alert says "AI moved …" |
+| Only the **technician** confirms contact | No move. Admin and Processor get an **AI suggestion** pop-up (AI tag, technician's words, **Move to Job in Progress**, Open lead, Dismiss) |
+| The **technician** says the job is **completed** ("job done", "finished", "all set") | Lead → **Payment Pending** automatically (from Scheduled or Job in Progress), **AI** marker, activity log "AI Payment Pending" quoting him, AI pop-up for Admin and Processor |
+| "Almost done", "done for today, coming back", "will finish", a question, our team's or the customer's words | Never a completion |
+| A verified problem from either side | Nothing moves |
+
+- Job in Progress leads are checked for a completion for **14 days** after the appointment
+  (Scheduled leads: 7 days, unchanged). Pending cancellation / payment / quote approval still
+  blocks everything. The agreed schedule is never written. AI never sets Paid, Partial Paid or
+  Cancelled.
+- Alerts close themselves: the suggestion when the lead leaves Scheduled (or a later check no
+  longer suggests it); the Payment Pending alert when the lead leaves Payment Pending. The same
+  suggestion is not re-sent after someone dismisses it.
+- The completion wording is checked three times: the AI's answer, the worker
+  (`isCompletedWording` / `techCompleted` in `_shared/job-start.ts`) and SQL
+  (`marshmallow_private.job_start_completed_wording`), and the quote must be the technician's own
+  text or call line in his chat from the day before the appointment on.
+- Files: migration `supabase/migrations/20261231001900_ai_job_status_resume.sql` (rules,
+  alerts, panel), `supabase/migrations/20261231002000_resume_ai_job_in_progress.sql` (mode On,
+  audited), Edge Function `job-start-monitor` (asks for `tech_completed`), CRM pop-up
+  `src/components/notifications/AiJobStatusPopup.tsx`, AI tag on the Job in Progress pop-up and
+  for AI Payment Pending on lead cards.
+- **Apply order** (each step separately approved):
+  1. `npx supabase db query --file supabase/migrations/20261231001900_ai_job_status_resume.sql --linked`
+  2. `npx supabase functions deploy job-start-monitor --project-ref kxiqholnmhkwhdkhtopp --use-api`
+  3. `npx supabase db query --file supabase/migrations/20261231002000_resume_ai_job_in_progress.sql --linked`
+     (OpenAI checks start again: gpt-4o-mini, at most 300 a day.)
+  4. Lovable **Publish** (pop-up and AI tags).
+- Verify: `SELECT mode FROM marshmallow_private.job_start_config;` → `on`; watch
+  Notifications > AI Job in Progress and leads with the **AI** marker for the first days.
+  Stop at any time: Mode **Off** (audited) or re-apply `20261231001800`.
+- Tests: `node scripts/test-job-start-db.mjs <PGlite dir>` now also loads the notification
+  migrations and runs `supabase/tests/169_ai_job_status_resume.sql` (42 checks);
+  `src/lib/job-start.test.ts`, `src/lib/ai-job-alerts.test.ts`, `src/hooks/useAiJobAlerts.test.tsx`,
+  `src/components/notifications/AiJobStatusPopup.test.tsx`, `JobStartMonitorPanel.test.tsx`,
+  `AiStatusBadge.test.tsx`, `src/lib/job-start-monitor.test.ts`.
+- Rollback: see the footer of `20261231001900`. Do not bulk-revert statuses.
+
 ## On hold (2026-12-08)
 - **Mode Off** to save AI credits. Migration
   `supabase/migrations/20261231001800_hold_ai_job_in_progress.sql` set it (it was **On**,
