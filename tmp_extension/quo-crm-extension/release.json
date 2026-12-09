@@ -1,7 +1,7 @@
 {
   "name": "Donut",
-  "version": "1.7.8",
-  "releasedAt": "2026-11-21T07:40:59.078Z",
-  "summary": "Customer Phone: more than 10 digits can't be typed or pasted (clear message under the field); incomplete numbers show an error when you leave the field; spaces and +1 are fixed automatically.",
-  "sourceSha256": "d7485980c8802432ac1ab1b8bdb937cc0c5f156cec36a0a3708f5484b69d084b"
+  "version": "1.7.9",
+  "releasedAt": "2026-12-09T12:32:05.266Z",
+  "summary": "Reports: Job in Progress, Payment Pending and every other status show their CRM name (no more Default); AI tag on statuses the AI set, with the reason on hover.",
+  "sourceSha256": "6cfcb7b81ee7b9b4cf6e964aeee4057e6c7ee6bcf1d7058d5af8309a19b2c69b"
 }

@@ -2353,6 +2353,61 @@ body.photo-lightbox-open {
   color: var(--text-secondary);
 }
 
+.status-badge--progress {
+  background: rgba(14, 165, 233, 0.12);
+  color: #0284c7;
+}
+
+.status-badge--payment {
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+}
+
+.history-item__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* AI tag: same look as the CRM's (a status the AI Job in Progress check set). */
+.ai-status-tag {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid rgba(139, 92, 246, 0.4);
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.1);
+  color: #6d28d9;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: help;
+}
+
+.ai-status-tag::before {
+  content: "\2726";
+  margin-right: 2px;
+  font-size: 9px;
+}
+
+[data-theme="dark"] .ai-status-tag {
+  color: #c4b5fd;
+}
+
+[data-theme="dark"] .status-badge--progress {
+  color: #38bdf8;
+}
+
+[data-theme="dark"] .status-badge--payment {
+  color: #fbbf24;
+}
+
+.ai-status-tag:focus-visible {
+  outline: 2px solid rgba(139, 92, 246, 0.6);
+  outline-offset: 1px;
+}
+
 /* ── Old metric cards hidden (replaced by status strip) ──────────────────── */
 .metrics-grid { display: none; }
 .history-card { display: none; }
