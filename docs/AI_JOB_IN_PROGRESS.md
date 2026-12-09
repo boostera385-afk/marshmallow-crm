@@ -167,7 +167,7 @@ focus + Enter/Space, or a tap opens **AI decision**:
 - Admin and Processor: the move (from -> to), the customer's / technician's words from the AI's
   own log line, when, the last AI check, and a link to Notifications > AI Job in Progress.
 The details come from `job_start_monitor` action `explain` (migration
-`20261231002100_ai_status_explain.sql`): read-only, same caller (Admin/Processor) and scope
+`20261231002100_ai_status_explain.sql`, applied 2026-12-09 and smoke-tested on production: Admin explained, CS refused): read-only, same caller (Admin/Processor) and scope
 (`workflow_job_visible_to`) checks as the panel, only the AI's own line for the *current* status
 (`details.set_by = 'ai'`); corrections and person-made moves are never shown as AI decisions.
 The CRM reads it only when a card is opened (TanStack Query key
