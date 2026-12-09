@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: state.rpc } }));
-import { acceptJobStartSuggestion, fetchAiStatusExplanation, fetchJobStartMonitor, jobStartSummary } from "@/lib/job-start-monitor";
+import { acceptJobStartSuggestion, fetchAiStatusExplanation, fetchJobStartMonitor, jobStartAcceptTarget, jobStartSummary } from "@/lib/job-start-monitor";
 
 beforeEach(() => state.rpc.mockReset());
 
@@ -79,5 +79,28 @@ describe("fetchAiStatusExplanation", () => {
   it("rejects a payload of the wrong shape", async () => {
     state.rpc.mockResolvedValue({ data: { lead_id: lead, move: "yes" }, error: null });
     await expect(fetchAiStatusExplanation(lead)).rejects.toThrow();
+  });
+});
+
+describe("Trial approvals (20261231002300)", () => {
+  const job = (decision: string, status: string, extra: object = {}) => ({ status, eligible: true,
+    result: { decision, score: 100, applied: false, ...extra } as never });
+  it.each([
+    ["suggested", "scheduled", "job_in_progress"], ["confirmed", "scheduled", "job_in_progress"],
+    ["completed", "scheduled", "payment_pending"], ["completed", "job_in_progress", "payment_pending"],
+    ["confirmed", "job_in_progress", null], ["completed", "payment_pending", null], ["completed", "paid", null],
+    ["not_yet", "scheduled", null], ["blocked", "job_in_progress", null],
+  ])("%s on a %s job -> %s", (decision, status, target) => {
+    expect(jobStartAcceptTarget(job(decision, status))).toBe(target);
+  });
+  it("nothing to approve once applied, accepted or no longer eligible", () => {
+    expect(jobStartAcceptTarget(job("completed", "job_in_progress", { applied: true }))).toBeNull();
+    expect(jobStartAcceptTarget(job("completed", "job_in_progress", { accepted_by: "Sam" }))).toBeNull();
+    expect(jobStartAcceptTarget({ ...job("completed", "job_in_progress"), eligible: false })).toBeNull();
+  });
+  it("sends the target the person approved so the server can refuse a stale one", async () => {
+    state.rpc.mockResolvedValue({ data: { saved: true, status: "payment_pending" }, error: null });
+    await acceptJobStartSuggestion("16500000-0000-4000-8000-0000000000c1", undefined, "payment_pending");
+    expect(state.rpc).toHaveBeenCalledWith("job_start_monitor", { p_input: { action: "accept", leadId: "16500000-0000-4000-8000-0000000000c1", to: "payment_pending" } });
   });
 });

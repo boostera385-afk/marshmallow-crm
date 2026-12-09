@@ -6,9 +6,11 @@ import type { ActiveAlert } from "@/lib/active-alerts";
  *                        moves the job to Job in Progress;
  *   ai_payment_pending - the technician said the job is completed; AI moved it to
  *                        Payment Pending.
+ *   ai_payment_suggestion - Trial (20261231002300): the technician said the job is
+ *                        completed; a person checks and moves it to Payment Pending.
  * The server closes them itself when the lead moves on.
  */
-export const AI_JOB_ALERT_KINDS = ["ai_job_suggestion", "ai_payment_pending"] as const;
+export const AI_JOB_ALERT_KINDS = ["ai_job_suggestion", "ai_payment_suggestion", "ai_payment_pending"] as const;
 export type AiJobAlertKind = typeof AI_JOB_ALERT_KINDS[number];
 
 export interface AiJobAlertLead {
@@ -58,6 +60,17 @@ export function buildAiJobAlertItems(alerts: ActiveAlert[], leads: AiJobAlertLea
   return [...items.values()];
 }
 
-/** Move is offered only for a suggestion whose lead is still Scheduled. */
-export const canMoveSuggestion = (item: Pick<AiJobAlertItem, "kind" | "leadId" | "leadStatus">) =>
-  item.kind === "ai_job_suggestion" && Boolean(item.leadId) && item.leadStatus === "scheduled";
+export type AiMoveTarget = "job_in_progress" | "payment_pending";
+
+/**
+ * Where a person can move the lead from this alert, or null: a Job in Progress
+ * suggestion while the lead is Scheduled; a Payment Pending approval while it is
+ * Scheduled or Job in Progress. The server checks it again.
+ */
+export function suggestionTarget(item: Pick<AiJobAlertItem, "kind" | "leadId" | "leadStatus">): AiMoveTarget | null {
+  if (!item.leadId) return null;
+  if (item.kind === "ai_job_suggestion" && item.leadStatus === "scheduled") return "job_in_progress";
+  if (item.kind === "ai_payment_suggestion" && (item.leadStatus === "scheduled" || item.leadStatus === "job_in_progress")) return "payment_pending";
+  return null;
+}
+export const canMoveSuggestion = (item: Pick<AiJobAlertItem, "kind" | "leadId" | "leadStatus">) => suggestionTarget(item) !== null;

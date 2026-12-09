@@ -10,7 +10,7 @@ import { backgroundInterval } from "@/lib/overload-guard";
 import { formatDateTime } from "@/lib/date-time-format";
 import AiStatusBadge from "@/components/leads/AiStatusBadge";
 import {
-  acceptJobStartSuggestion, canAcceptJobStart, configureJobStartMonitor, fetchJobStartMonitor, jobStartSummary, retryJobStartCheck,
+  acceptJobStartSuggestion, configureJobStartMonitor, jobStartAcceptTarget, fetchJobStartMonitor, jobStartSummary, retryJobStartCheck,
   type JobStartMode, type JobStartRow,
 } from "@/lib/job-start-monitor";
 
@@ -29,12 +29,14 @@ function Quote({ who, text }: { who: string; text: string }) {
 function JobRow({ job, refresh }: { job: JobStartRow; refresh: () => void }) {
   const [busy, setBusy] = useState<"accept" | "retry" | null>(null);
   const r = job.result;
-  const canAccept = canAcceptJobStart(job);
+  const target = jobStartAcceptTarget(job);
+  const canAccept = target !== null;
+  const targetLabel = target === "payment_pending" ? "Payment Pending" : "Job in Progress";
   const run = async (action: "accept" | "retry") => {
     if (busy) return;
     setBusy(action);
     try {
-      if (action === "accept") { await acceptJobStartSuggestion(job.lead_id, job.generation); toast.success(`${job.job_id} moved to Job in Progress`); }
+      if (action === "accept" && target) { await acceptJobStartSuggestion(job.lead_id, job.generation, target); toast.success(`${job.job_id} moved to ${targetLabel}`); }
       else { await retryJobStartCheck(job.lead_id); toast.success("Check queued"); }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save. Retry.");
@@ -56,7 +58,7 @@ function JobRow({ job, refresh }: { job: JobStartRow; refresh: () => void }) {
     {r?.block_quote && <Quote who={r.block_side === "technician" ? "Technician (problem)" : "Customer (problem)"} text={r.block_quote} />}
     <p className="text-xs text-muted-foreground">Schedule: {job.scheduled_date ?? "not set"}{job.scheduled_time_start ? ` ${job.scheduled_time_start.slice(0, 5)}` : ""}{job.checked_at ? ` · Last AI check ${formatDateTime(job.checked_at)}` : ""}</p>
     <div className="flex flex-wrap gap-2">
-      {canAccept && <Button size="sm" disabled={busy !== null} onClick={() => { void run("accept"); }}>{busy === "accept" ? "Moving…" : "Move to Job in Progress"}</Button>}
+      {canAccept && <Button size="sm" disabled={busy !== null} onClick={() => { void run("accept"); }}>{busy === "accept" ? "Moving…" : `Move to ${targetLabel}`}</Button>}
       {(job.status === "scheduled" || job.status === "job_in_progress") && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => { void run("retry"); }}>{busy === "retry" ? "Queuing…" : "Check again"}</Button>}
     </div>
   </article>;

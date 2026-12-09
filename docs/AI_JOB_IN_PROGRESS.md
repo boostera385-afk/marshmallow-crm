@@ -158,6 +158,33 @@ Independent of the Processor Board (its results are not used).
 - Who sees it: Admin and Processor (technician chats are hidden from CS Admin / CS).
   The **AI** badge on lead cards is visible to everyone who sees the lead.
 
+## Accuracy review, Trial and approvals (2026-12-09)
+Read-only review of every lead the AI had moved: **4 of 9 correct** (LD-QAQF5I, LD-GZ73MF,
+LD-YWA642 to Job in Progress; LD-LNMGGV to Payment Pending). The customer rule had accepted bare
+acknowledgements of our own messages ("Ok", "Ok thx", "Okay, great!", "Ok.") and "Amazon arrived
+late" as "the customer confirmed the technician contacted them": LD-AYNEXA and LD-GNB96B were
+moved although the technician had not come (LD-2ULFEK, LD-6ALMAY, LD-LP6GJV on weak evidence).
+The office fixes those leads by hand.
+- `20261231002200_ai_job_trial_after_review.sql` (applied 2026-12-09 13:05 UTC): mode **Trial**,
+  audited. Nothing moves automatically.
+- `20261231002300_ai_job_customer_rule_and_trial_approvals.sql` + Edge Function `job-start-monitor`:
+  - a customer quote never counts when it only acknowledges (`job_start_acknowledgement_only`, same
+    list as `isAcknowledgementOnly` in `_shared/job-start.ts`, kept equal by a test);
+  - coming / arriving / being there / working needs the technician as the subject ("he", "your
+    guys", "the tech"), so deliveries do not count;
+  - a short "yes" counts only after our **question** about contact, never after our announcement;
+  - the customer's words must be from the appointment day on;
+  - **Trial approvals** for Admin and Processor (pop-up + Notifications > AI Job in Progress):
+    customer confirms / technician only -> "Move to Job in Progress" (`ai_job_suggestion`);
+    technician says completed -> "Move to Payment Pending" (`ai_payment_suggestion`, new). The
+    approval is the person's move (no AI marker), logged, re-checked by the server (status, result
+    not applied/accepted, target the pop-up showed); CS is refused. Alerts close themselves when the
+    lead's status changes.
+- Harness `supabase/tests/171_ai_job_customer_rule_trial_approvals.sql` (23 checks) reproduces the
+  review's wrong cases.
+- Going back to **On** is a manager decision after Trial results look right (Admin: Mode On with a
+  reason).
+
 ## AI tag and hover card (2026-12-09)
 The AI tag (`AiStatusBadge`) shows next to the status pill at the top of the lead card and next
 to the status dropdown, in the Job in Progress pop-up and in the panel. Hover (150 ms), keyboard
@@ -167,7 +194,7 @@ focus + Enter/Space, or a tap opens **AI decision**:
 - Admin and Processor: the move (from -> to), the customer's / technician's words from the AI's
   own log line, when, the last AI check, and a link to Notifications > AI Job in Progress.
 The details come from `job_start_monitor` action `explain` (migration
-`20261231002100_ai_status_explain.sql`): read-only, same caller (Admin/Processor) and scope
+`20261231002100_ai_status_explain.sql`, applied 2026-12-09 and smoke-tested on production: Admin explained, CS refused): read-only, same caller (Admin/Processor) and scope
 (`workflow_job_visible_to`) checks as the panel, only the AI's own line for the *current* status
 (`details.set_by = 'ai'`); corrections and person-made moves are never shown as AI decisions.
 The CRM reads it only when a card is opened (TanStack Query key

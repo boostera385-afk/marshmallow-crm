@@ -6,11 +6,12 @@ import { ArrowUpRight, CheckCircle2, Sparkles, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAiJobAlerts } from "@/hooks/useAiJobAlerts";
 import { acceptJobStartSuggestion } from "@/lib/job-start-monitor";
-import { canMoveSuggestion, type AiJobAlertItem } from "@/lib/ai-job-alerts";
+import { suggestionTarget, type AiJobAlertItem } from "@/lib/ai-job-alerts";
 import { useNotificationPopupSlot } from "./popup-slot";
 
 const COPY: Record<AiJobAlertItem["kind"], { label: string; heading: string }> = {
-  ai_job_suggestion: { label: "AI suggestion · Job in Progress", heading: "Technician says he reached the customer" },
+  ai_job_suggestion: { label: "AI suggestion · Job in Progress", heading: "Check it and move it to Job in Progress if right" },
+  ai_payment_suggestion: { label: "AI approval · Payment Pending", heading: "Technician says the job is completed. Check it and approve" },
   ai_payment_pending: { label: "AI moved to Payment Pending", heading: "Technician says the job is completed" },
 };
 
@@ -39,7 +40,9 @@ export default function AiJobStatusPopup() {
 
   const item = items[0];
   const copy = COPY[item.kind];
-  const canMove = canMoveSuggestion(item);
+  const target = suggestionTarget(item);
+  const canMove = target !== null;
+  const targetLabel = target === "payment_pending" ? "Payment Pending" : "Job in Progress";
   const dismiss = () => { void markRead(item.notificationIds); };
   const dismissAll = () => { void markRead(items.flatMap((each) => each.notificationIds)); };
   const openLead = () => {
@@ -47,15 +50,16 @@ export default function AiJobStatusPopup() {
     if (item.leadId) navigate(`/leads/${item.leadId}`);
   };
   const move = async () => {
-    if (moving || !item.leadId) return;
+    if (moving || !item.leadId || !target) return;
     setMoving(true);
     try {
-      await acceptJobStartSuggestion(item.leadId);
-      toast.success(`${item.jobId ?? item.customerName} moved to Job in Progress`);
+      // The pop-up sends the target it showed; the server refuses a stale one.
+      await acceptJobStartSuggestion(item.leadId, undefined, target);
+      toast.success(`${item.jobId ?? item.customerName} moved to ${targetLabel}`);
       void client.invalidateQueries({ queryKey: ["leads"] });
       void client.invalidateQueries({ queryKey: ["lead"] });
       void client.invalidateQueries({ queryKey: ["job-start-monitor"] });
-      // The server closes the alert when the lead leaves Scheduled; hide it now.
+      // The server closes the alert when the lead's status changes; hide it now.
       void markRead(item.notificationIds);
     } catch (error) {
       // Not moved: keep the card so the user can open the lead or dismiss it.
@@ -85,7 +89,7 @@ export default function AiJobStatusPopup() {
             <div className="h-1.5 w-full bg-gradient-to-r from-violet-400 via-fuchsia-500 to-indigo-400" />
             <div className="flex items-start gap-4 p-6">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-600 ring-2 ring-violet-400/30 dark:text-violet-300">
-                {item.kind === "ai_payment_pending" ? <CheckCircle2 className="h-6 w-6" aria-hidden="true" /> : <Sparkles className="h-6 w-6" aria-hidden="true" />}
+                {item.kind !== "ai_job_suggestion" ? <CheckCircle2 className="h-6 w-6" aria-hidden="true" /> : <Sparkles className="h-6 w-6" aria-hidden="true" />}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -102,14 +106,14 @@ export default function AiJobStatusPopup() {
                     {[item.techName ? `Technician: ${item.techName}` : null, item.serviceType].filter(Boolean).join(" · ")}
                   </p>
                 )}
-                {item.kind === "ai_job_suggestion" && !canMove && item.leadStatus && (
-                  <p role="status" className="mt-2 text-xs text-muted-foreground">This job is no longer Scheduled. Nothing to move.</p>
+                {item.kind !== "ai_payment_pending" && !canMove && item.leadStatus && (
+                  <p role="status" className="mt-2 text-xs text-muted-foreground">This job's status has changed. Nothing to move.</p>
                 )}
                 <div className="mt-4 flex flex-wrap items-center gap-2.5">
                   {canMove && (
                     <button type="button" disabled={moving} onClick={() => { void move(); }}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-all hover:bg-violet-700 disabled:opacity-60">
-                      {moving ? "Moving…" : "Move to Job in Progress"}
+                      {moving ? "Moving…" : `Move to ${targetLabel}`}
                     </button>
                   )}
                   {item.leadId && (

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import {
-  assessJobStart, buildJobStartTranscript, customerConfirms, isCompletedWording, isContactWording, mentions, parseJobStartBatch, resolveQuote, techCompleted, techConfirms,
+  assessJobStart, buildJobStartTranscript, customerConfirms, isAcknowledgementOnly, isCompletedWording, isContactWording, mentions, parseJobStartBatch, resolveQuote, techCompleted, techConfirms,
   type JobStartCheck, type JobStartMessage,
 } from "../../supabase/functions/_shared/job-start";
 import { createJobStartHandler, type JobStartDb } from "../../supabase/functions/_shared/job-start-handler";
@@ -214,5 +214,57 @@ describe("worker handler", () => {
     const response = await createJobStartHandler({ authenticate: async () => client, assess: vi.fn().mockResolvedValue({ decision: "checked", reason: "ok" }) })(post());
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({ saved: 0, failed: 1 });
+  });
+});
+
+// Accuracy review 2026-12-09: the AI moved jobs on these customer replies. Synthetic
+// wording shaped like the real chats (no customer data).
+describe("customer rule after the 2026-12-09 review", () => {
+  const chat = (...lines: [sender: "customer" | "agent", body: string][]) =>
+    buildJobStartTranscript(job({ customer_messages: lines.map(([sender, body], i) => text(sender, body, `2026-12-03T1${i}:00:00Z`)) }));
+  const last = (items: ReturnType<typeof chat>) => customerConfirms(items.at(-1)!, items);
+
+  it.each([
+    ["Ok thx", "Serge, my guy will be there today between 9 to 11 am and he will call you before arriving."],
+    ["Ok", "Daniel, we'll be there tomorrow between 7-9am and will call you before arriving, thanks"],
+    ["Ok", "Sound good. I will update with the schedule for tomorrow shortly"],
+    ["Okay, great!", "You can pay through zelle."],
+    ["Ok.", "Yes, you can pay via Zelle to my guy once the job has been completed."],
+  ])("a bare %j after our message %j is not a confirmation", (reply, ours) => {
+    expect(last(chat(["agent", ours], ["customer", reply]))).toBe(false);
+  });
+  it("a bare Ok is not a confirmation even after our question", () => {
+    expect(last(chat(["agent", "Did my guy visit you?"], ["customer", "Ok"]))).toBe(false);
+  });
+  it("a delivery arriving is not the technician arriving", () => {
+    expect(last(chat(["customer", "They didn't have it, Amazon arrived late while the post office was already out"]))).toBe(false);
+    expect(last(chat(["customer", "The package arrived"]))).toBe(false);
+  });
+  it.each([
+    ["Yes he is there", "Did my guy call and visit you?"],
+    ["Yes. Thanks. They are working.", "Hi, did my guy visit you?"],
+    ["Yes your guys were here yesterday evening", "Hi, did my guy visit you?"],
+    ["He just called me", "Hello"],
+    ["The tech arrived", "Hello"],
+  ])("still counts %j", (reply, ours) => {
+    expect(last(chat(["agent", ours], ["customer", reply]))).toBe(true);
+  });
+  it("a short yes counts only after our question, not after our announcement", () => {
+    expect(last(chat(["agent", "Did the technician call you?"], ["customer", "Yes"]))).toBe(true);
+    expect(last(chat(["agent", "My guy will call you before he comes, is that ok?"], ["customer", "Yes"]))).toBe(false);
+  });
+  it("the AI's customer quote is dropped when it is only an acknowledgement", async () => {
+    const customer = [text("agent", "Did my guy visit you?", "2026-12-03T12:00:00Z"), text("customer", "Okay, great!", "2026-12-03T12:05:00Z")];
+    const result = await assessJobStart(job({ customer_messages: customer }), "key", aiReply(answer({ customer_confirms: true, customer_items: [1] })));
+    expect(result.customer_quote).toBeNull();
+  });
+  it("the acknowledgement list matches the server's", async () => {
+    const { readFileSync } = await import("node:fs");
+    const sql = readFileSync("supabase/migrations/20261231002300_ai_job_customer_rule_and_trial_approvals.sql", "utf8");
+    const ts = readFileSync("supabase/functions/_shared/job-start.ts", "utf8");
+    const list = (source: string, start: string) => source.slice(source.indexOf(start) + start.length).split(")")[0].split("|").sort();
+    expect(list(ts, "ACKNOWLEDGEMENT_ONLY = /^(?:(?:")).toEqual(list(sql, "~ '^((")); 
+    for (const words of ["Ok", "Ok thx", "Okay, great!", "Thank you!", "sure, will do", "👍"]) expect(isAcknowledgementOnly(words)).toBe(true);
+    for (const words of ["Yes", "Yes he is there", "Ok he just called me"]) expect(isAcknowledgementOnly(words)).toBe(false);
   });
 });

@@ -143,9 +143,27 @@ const NOT_CONTACT = /\b(?:not|never|haven'?t|hasn'?t|didn'?t|couldn'?t|can'?t|ca
 export const isContactWording = (text: string) => !NOT_CONTACT.test(text) && !isOnlyQuestion(text);
 // What a technician says after reaching the customer or the job.
 const TECH_CONTACT = /\b(?:talk\w*|spoke|speak\w*|call\w*|text\w*|reach\w*|contact\w*|on (?:my|the) way|omw|heading|en route|arrived|arriving|i'?m here|i am here|i'?m there|at the job|at (?:the|her|his) (?:house|home|place)|working|work on|start\w*|done|finish\w*|complet\w*|fixed|install\w*)\b/i;
-// What a customer says when the technician reached them or came.
-const CUSTOMER_CONTACT = /\b(?:called|calling me|texted|reached|contacted|talked|spoke|came|arrived|showed up|is here|he'?s here|she'?s here|they'?re here|on (?:his|her|their|the) way|(?:he|she|they|tech\w*)(?: is|'s| are|'re)? (?:working|done|finished)|(?:he|she|they) (?:did|fixed|finished|installed))\b/i;
-const AFFIRMATIVE = /^\W*(?:yes|yeah|yep|yup|yea|si|sí|ok|okay|correct|confirmed|he did|she did|they did|already)\b/i;
+// What a customer says when the technician reached them or came. Coming, being
+// there or working needs the technician as the subject ("he", "your guys", "the
+// tech"): "Amazon arrived late" is not the technician arriving (review 2026-12-09).
+const TECH_PERSON = String.raw`(?:he|she|they|tech\w*|your (?:guy|guys|man|team|worker|workers|people|installer)|the (?:guy|guys|man|worker|workers|installer|installers|team|crew|tech\w*)|someone|somebody)`;
+const CUSTOMER_CONTACT = new RegExp(
+  String.raw`\b(?:called me|calling me|texted me|reached out|contacted me|talked to (?:him|her|them)|spoke (?:to|with) (?:him|her|them))\b`
+  + String.raw`|\b${TECH_PERSON}(?:'s|'re|\s+is|\s+are|\s+was|\s+were|\s+has|\s+have)?\s+(?:just\s+|already\s+|now\s+|still\s+)?`
+  + String.raw`(?:came|come by|arrived|showed up|got here|here|there|on (?:his|her|their|the) way|working|done|finished|did|fixed|installed|left|called|texted|reached|contacted|been here|started)\b`,
+  "i",
+);
+// Bare acknowledgements of our own message ("Ok", "Ok thx", "Okay, great!",
+// "Thanks", "Sure", an emoji) never confirm contact, even after our question.
+// Kept in step with marshmallow_private.job_start_acknowledgement_only (SQL checks it again).
+const ACKNOWLEDGEMENT_ONLY = /^(?:(?:ok|okay|okey|okk|kk|k|alright|alrighty|all right|sure|great|perfect|cool|nice|good|fine|noted|got it|understood|sounds good|sound good|will do|no problem|np|awesome|amazing|wonderful|excellent|thanks|thank you|thank u|thx|ty|tysm|appreciate it|much appreciated|you re welcome|welcome|have a good day|have a nice day|bye|see you)(?: |$))+$/;
+export function isAcknowledgementOnly(text: string): boolean {
+  const words = text.toLowerCase().replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim();
+  return words === "" || ACKNOWLEDGEMENT_ONLY.test(words);
+}
+const AFFIRMATIVE = /^\W*(?:yes|yeah|yep|yup|yea|si|sí|correct|he did|she did|they did|already)\b/i;
+// Our own announcement ("my guy will be there today and will call you") is not a question.
+const FUTURE_ANNOUNCEMENT = /\b(?:will|going to|gonna|shall)\b/i;
 // Our team asking the customer whether the technician reached them.
 const ASKED_ABOUT_CONTACT = /\b(?:tech\w*|he|our guy|my guy)\b[^?]*\b(?:call\w*|text\w*|reach\w*|contact\w*|talk\w*|spoke|come|came|arriv\w*|there)\b|\b(?:call\w*|text\w*|reach\w*|contact\w*)\b[^?]*\b(?:you)\b/i;
 
@@ -160,11 +178,14 @@ export function techConfirms(item: JobStartItem): boolean {
 // Requests and plans about the visit ("call me when you're on the way") are not contact.
 const FUTURE_VISIT = /\b(?:when|once|before|after|if) (?:you|you're|you are|he|he's|he is|she|she's|they|they're|the tech\w*)\b|\b(?:please|pls|plz) (?:call|text|let)\b|\b(?:see you|tomorrow)\b/i;
 export function customerConfirms(item: JobStartItem, transcript: JobStartItem[]): boolean {
-  if (item.text.includes("?") || !isContactWording(item.text) || FUTURE_VISIT.test(item.text)) return false;
+  if (item.text.includes("?") || isAcknowledgementOnly(item.text) || !isContactWording(item.text) || FUTURE_VISIT.test(item.text)) return false;
   if (CUSTOMER_CONTACT.test(item.text)) return true;
   const words = item.text.trim().split(/\s+/).length;
   const previous = transcript.filter((other) => other.chat === "customer_chat" && other.id < item.id && other.from !== "call_summary" && other.from !== "call_record").at(-1);
-  return words <= 6 && AFFIRMATIVE.test(item.text) && previous?.from === "our_team" && ASKED_ABOUT_CONTACT.test(previous.text);
+  // Only a yes to our QUESTION about contact ("did my guy call you?"), never a reply
+  // to our own announcement ("my guy will be there today and will call you").
+  return words <= 6 && AFFIRMATIVE.test(item.text) && previous?.from === "our_team" && previous.text.includes("?")
+    && ASKED_ABOUT_CONTACT.test(previous.text) && !FUTURE_ANNOUNCEMENT.test(previous.text);
 }
 
 // "Job done", "finished", "completed", "all set". Plans, "almost", "done for today,
@@ -196,7 +217,7 @@ export const JOB_START_SYSTEM_PROMPT = `You check ONE scheduled home-services jo
 ITEMS are numbered (id). chat=technician_chat or customer_chat. In technician_chat, about=this_job / other_job / unknown says which job that part of the chat is about (from the last customer named); cite only about=this_job items for tech_confirms. from=technician is the technician's own words, from=customer the customer's own words, from=our_team our office; via=call is one spoken line of a phone call; from=call_summary and from=call_record are automatic notes (context only, never anyone's own words). The technician chat often discusses OTHER jobs (otherJobs, other customer names or addresses): ignore everything that is not about JOB's customer.
 
 1. tech_confirms: true when the technician, about THIS job's customer, says he talked, spoke, called or texted with the customer or reached them, set a time with them, is on the way, arrived, is at the job, is working, or finished it. tech_items: ids of those from=technician items in technician_chat.
-2. customer_confirms: true when the customer says the technician called, texted or contacted them, came, arrived, is there, is working, or finished. A yes/ok/"he did" to our team asking "did the technician contact you?" counts. customer_items: ids of those from=customer items in customer_chat.
+2. customer_confirms: true when the customer says the technician called, texted or contacted them, came, arrived, is there, is working, or finished. A yes/"he did" to our team ASKING "did the technician contact/visit you?" counts. Never a confirmation: a bare ok/okay/"ok thx"/"okay, great"/thanks/sure/"will do" (even right after our question), a reply to our own announcement ("my guy will be there today and will call you"), and words about deliveries, parts or anyone else arriving (Amazon, the store, a package). customer_items: ids of those from=customer items in customer_chat.
 3. tech_completed: true when the technician, about THIS job, says the work is done, finished or completed (e.g. "job done", "finished at Mary's", "all set"). Not completed: "almost done", "done for today, coming back tomorrow", "will finish tomorrow", waiting for parts, a question, our team asking "is it done?", the customer's words. tech_completed_items: ids of those from=technician items in technician_chat.
 4. blocked: true when the LATEST word from the technician or the customer says the job is not going ahead: the technician cannot reach the customer (no answer), declines or cannot do the job; the customer says the technician never called or did not show up, or the customer cancels, postpones, reschedules or puts the job on hold. A problem that was solved later (e.g. "no answer" then "talked to her, going at 3") is not blocked. block_items: ids of the from=technician or from=customer items that show it.
 

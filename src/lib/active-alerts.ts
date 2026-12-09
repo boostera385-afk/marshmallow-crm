@@ -9,7 +9,7 @@ import { activeNotificationSince } from "@/lib/notification-window";
  * phase 4). Each pop-up still gets at most PER_KIND_LIMIT rows of its own type.
  */
 export type PopupAlertKind = "urgent_job" | "job_in_progress" | "quote_updated" | "incomplete_details" | "system_health"
-  | "ai_job_suggestion" | "ai_payment_pending";
+  | "ai_job_suggestion" | "ai_payment_pending" | "ai_payment_suggestion";
 
 export interface ActiveAlert {
   id: string;
@@ -87,6 +87,7 @@ const TITLE_FALLBACK: Record<PopupAlertKind, string> = {
   // Always sent with a kind (20261231001900); the titles only match those alerts.
   ai_job_suggestion: "[ai] suggestion",
   ai_payment_pending: "[ai] payment pending",
+  ai_payment_suggestion: "[ai] approval: payment pending",
 };
 
 /** Realtime rows carry `kind`; very old rows only have a title. */
