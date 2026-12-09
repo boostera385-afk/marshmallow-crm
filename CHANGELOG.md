@@ -16,6 +16,13 @@ Format per entry:
 
 ## Unreleased
 <!-- Staged on main / preview but not yet Published to users. Move to a dated entry on Publish. -->
+- AI tag hover card (2026-12-09): the AI tag now also sits next to the status pill at the top
+  of the lead card. Hover, focus or tap opens "AI decision": from -> to, why, the customer's /
+  technician's words the AI relied on, when, and the last AI check (Admin/Processor; other roles
+  see the short reason only). Read on first open via the new read-only `job_start_monitor`
+  action `explain` (migration `20261231002100`, awaiting apply). Donut 1.7.9: report list shows
+  every status by its CRM name (no more "Default" for Job in Progress / Payment Pending) with
+  the same AI tag.
 - AI Job in Progress resumes (2026-12-09 decision): customer confirms -> Job in Progress (AI);
   technician only -> AI suggestion pop-up for Admin/Processor with "Move to Job in Progress";
   technician says the job is completed -> Payment Pending (AI tag, log, pop-up). Alerts close

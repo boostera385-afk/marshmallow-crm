@@ -8,3 +8,27 @@ const AI_TITLES: Record<string, string> = {
 export function aiStatusTitle(lead: { status?: string | null; status_source?: string | null }): string | null {
   return lead.status_source === "ai" && lead.status ? AI_TITLES[lead.status] ?? null : null;
 }
+
+/** Short "why" for each status the AI can set, shown to every role. */
+export const AI_STATUS_REASONS: Record<string, string> = {
+  job_in_progress: "The customer confirmed the technician contacted them.",
+  payment_pending: "The technician said the job is completed.",
+};
+
+export interface AiMoveQuote { speaker: "Customer" | "Technician"; text: string }
+
+/**
+ * The words the AI relied on, from its own log line
+ * ('AI moved X to Y. Customer said: "...". Technician said: "...". ...').
+ * Unknown wording returns no quotes; the caller then shows the line as written.
+ */
+export function aiMoveQuotes(message: string | null | undefined): AiMoveQuote[] {
+  if (!message) return [];
+  const quotes: AiMoveQuote[] = [];
+  const pattern = /\b(Customer|Technician) said: "([\s\S]*?)"(?=\.(?:\s|$))/g;
+  for (const match of message.matchAll(pattern)) {
+    const text = match[2].trim();
+    if (text) quotes.push({ speaker: match[1] as AiMoveQuote["speaker"], text });
+  }
+  return quotes;
+}

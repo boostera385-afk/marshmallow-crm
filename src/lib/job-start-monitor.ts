@@ -50,6 +50,18 @@ export const retryJobStartCheck = async (leadId: string) => saved.parse(await ca
 export const acceptJobStartSuggestion = async (leadId: string, generation?: number) =>
   saved.parse(await call(generation === undefined ? { action: "accept", leadId } : { action: "accept", leadId, generation }));
 
+// Why the AI set a lead's current status, for the AI tag's hover card
+// (20261231002100; Admin and Processor only, same scope as the panel).
+const explanation = z.object({
+  lead_id: z.string().uuid(), job_id: z.string().nullable(), status: z.string(), status_source: z.string().nullable(),
+  move: z.object({
+    at: z.string(), by: z.string(), status_from: z.string().nullable(), status_to: z.string().nullable(), message: z.string().nullable(),
+  }).nullable(),
+  last_check: z.object({ checked_at: z.string(), decision: z.string().nullable(), reason: z.string().nullable() }).nullable(),
+});
+export type AiStatusExplanation = z.infer<typeof explanation>;
+export const fetchAiStatusExplanation = async (leadId: string) => explanation.parse(await call({ action: "explain", leadId }));
+
 /** Accept is offered for a suggestion, or a trial "customer confirmed" result, that is not applied yet. */
 export function canAcceptJobStart(job: Pick<JobStartRow, "result" | "status" | "eligible">): boolean {
   const r = job.result;

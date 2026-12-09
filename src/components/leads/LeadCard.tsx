@@ -1540,12 +1540,15 @@ function LeadCard({
 
 
             <div className="flex shrink-0 flex-col items-end gap-1.5">
-              <CancelledStatusBadge
-                leadId={lead.id}
-                status={lead.status}
-                size="sm"
-                paidInfo={isOpr ? null : paidAmountInfo}
-              />
+              <div className="flex items-center gap-1">
+                <AiStatusBadge lead={lead} />
+                <CancelledStatusBadge
+                  leadId={lead.id}
+                  status={lead.status}
+                  size="sm"
+                  paidInfo={isOpr ? null : paidAmountInfo}
+                />
+              </div>
               <LeadCoverageBadge
                 level={lead.coverage_level}
                 count={lead.coverage_tech_count}

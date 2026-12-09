@@ -158,6 +158,24 @@ Independent of the Processor Board (its results are not used).
 - Who sees it: Admin and Processor (technician chats are hidden from CS Admin / CS).
   The **AI** badge on lead cards is visible to everyone who sees the lead.
 
+## AI tag and hover card (2026-12-09)
+The AI tag (`AiStatusBadge`) shows next to the status pill at the top of the lead card and next
+to the status dropdown, in the Job in Progress pop-up and in the panel. Hover (150 ms), keyboard
+focus + Enter/Space, or a tap opens **AI decision**:
+- every role: the status, and why ("the customer confirmed the technician contacted them" /
+  "the technician said the job is completed");
+- Admin and Processor: the move (from -> to), the customer's / technician's words from the AI's
+  own log line, when, the last AI check, and a link to Notifications > AI Job in Progress.
+The details come from `job_start_monitor` action `explain` (migration
+`20261231002100_ai_status_explain.sql`): read-only, same caller (Admin/Processor) and scope
+(`workflow_job_visible_to`) checks as the panel, only the AI's own line for the *current* status
+(`details.set_by = 'ai'`); corrections and person-made moves are never shown as AI decisions.
+The CRM reads it only when a card is opened (TanStack Query key
+`["ai-status-explain", user, lead, status]`, 5 min fresh), so lead lists make no extra requests.
+Before the migration is applied the card shows "Details are unavailable right now" plus the
+short reason. Harness: `supabase/tests/170_ai_status_explain.sql`.
+Donut 1.7.9 (`lead-status.js`) shows the same tag with the short reason in its report list.
+
 ## Apply / deploy (separate approvals, in order)
 1. Apply the migration (manual; `supabase migration list` first).
 2. Deploy Edge Function `job-start-monitor` (`verify_jwt = false`, cron secret

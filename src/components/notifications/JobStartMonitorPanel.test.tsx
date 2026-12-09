@@ -139,7 +139,7 @@ it("shows a job the AI moved to Payment Pending with the technician's words, and
   mount(); expand();
   expect(await screen.findByText("Technician said the job is completed. AI moved it to Payment Pending.")).toBeInTheDocument();
   expect(screen.getByText("“Jane job done”")).toBeInTheDocument();
-  expect(screen.getByLabelText("Set by AI: the technician said the job is completed")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Set by AI: the technician said the job is completed/ })).toBeInTheDocument();
   expect(screen.getByText("In progress. The technician has not said the job is completed yet.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
   // A Job in Progress job can be checked again for completion; a Payment Pending one cannot.
