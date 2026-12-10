@@ -2,7 +2,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 async function forceReauth(message: string): Promise<never> {
   try {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   } catch {
     /* ignore */
   }

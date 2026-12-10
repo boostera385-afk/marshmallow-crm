@@ -79,8 +79,35 @@ export interface SubmitRequestResult {
   screenshotsFailed: number;
 }
 
+export const SESSION_EXPIRED_MESSAGE = "Your sign-in has expired. Sign in again, then send it.";
+const CONNECTION_MESSAGE = "Couldn't reach Marshmallow. Check your connection and try again.";
+
+function responseStatus(error: unknown): number | null {
+  const status = (error as { context?: { status?: unknown } } | null)?.context?.status;
+  return typeof status === "number" ? status : null;
+}
+
+/**
+ * A tab can keep an access token whose session the server already ended (for
+ * example after a sign-out on another device). The function answers 401 before
+ * saving anything, so renew the sign-in and retry once; if renewal fails, the
+ * sign-in really expired. Donut does the same (tmp_extension/.../session-retry.js).
+ */
+async function invokeWithSessionRetry(body: Record<string, unknown>) {
+  let result = await supabase.functions.invoke("support-requests", { body });
+  if (!result.error || responseStatus(result.error) !== 401) return result;
+
+  const refreshed = await supabase.auth.refreshSession();
+  if (refreshed.error?.name === "AuthRetryableFetchError") throw new Error(CONNECTION_MESSAGE);
+  if (refreshed.error || !refreshed.data.session) throw new Error(SESSION_EXPIRED_MESSAGE);
+
+  result = await supabase.functions.invoke("support-requests", { body });
+  if (result.error && responseStatus(result.error) === 401) throw new Error(SESSION_EXPIRED_MESSAGE);
+  return result;
+}
+
 async function callSupportRequests<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke("support-requests", { body });
+  const { data, error } = await invokeWithSessionRetry(body);
   if (error) {
     let message: string | null = null;
     const ctx = (error as unknown as { context?: Response }).context;
@@ -92,7 +119,7 @@ async function callSupportRequests<T>(body: Record<string, unknown>): Promise<T>
         message = null;
       }
     }
-    throw new Error(message || "Couldn't reach Marshmallow. Check your connection and try again.");
+    throw new Error(message || CONNECTION_MESSAGE);
   }
   if (data && typeof data === "object" && "error" in data && typeof data.error === "string") throw new Error(data.error);
   return data as T;

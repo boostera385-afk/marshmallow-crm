@@ -1,8 +1,8 @@
 {
   "name": "Donut",
-  "version": "1.8.0",
-  "releasedAt": "2026-12-10T07:36:22.376Z",
-  "summary": "New Report issue button: report a problem or request a feature with Quo tab screenshots; the team is alerted on Slack.",
-  "sourceSha256": "2db1f341c605588efe161d4086df548b00cd12433d7a949718c8614c65cf3045",
-  "packageSha256": "bf6e879490fd39d6a5442564fb43ff4faef72e258ac39fb203d79d9fd4e979d7"
+  "version": "1.8.1",
+  "releasedAt": "2026-12-10T14:00:52.543Z",
+  "summary": "Report issue: renews an expired sign-in and retries once; Log out only signs out this browser",
+  "sourceSha256": "f562ce367fca779ca3d3c041640ec4b1d35296db7af3e7a0181bd1a2e6c5d8e1",
+  "packageSha256": "1c112b0302e130050c6738ef7f7602cedba3426501bcf882e17db0a1875133cf"
 }

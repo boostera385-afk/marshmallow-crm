@@ -134,7 +134,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // The signed-in account no longer has a profile or a valid role. Clear
     // every trace of authentication and let the app redirect to /login.
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
     } catch (err) {
       console.warn("Failed to sign out orphan session", err);
     }
@@ -321,7 +321,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    // This device only: a global sign-out would also end the preview, other devices and Donut.
+    await supabase.auth.signOut({ scope: "local" });
     setSession(null);
     setUser(null);
     setProfile(null);

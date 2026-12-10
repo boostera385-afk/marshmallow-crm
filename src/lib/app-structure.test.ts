@@ -48,7 +48,7 @@ const donutSource = readdirSync(join(root, donutDir))
   .join("\n");
 
 const calls = (source: string, name: string) =>
-  new RegExp(`invoke\\(\\s*["'\`]${name}["'\`]|functions/v1/${name}\\b`).test(source);
+  new RegExp(`invoke\\(\\s*["'\`]${name}["'\`]|invokeWithSessionRetry\\(\\s*\\w+\\s*,\\s*["'\`]${name}["'\`]|functions/v1/${name}\\b`).test(source);
 
 describe("Edge Functions in the structure map", () => {
   it("lists every deployable function exactly once, in a known group", () => {

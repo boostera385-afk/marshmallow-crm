@@ -177,14 +177,14 @@ const Login = () => {
     setAccessCodeRequired(false);
     setAccessCodeInput("");
     clearPendingAuth();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   };
 
   const handleMfaBack = async () => {
     setMfaRequired(false);
     setTotpCode("");
     clearPendingAuth();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   };
 
   if (accessCodeRequired) {
