@@ -107,6 +107,35 @@ async function handleMessage(message, sender) {
       if (data?.error) throw new Error(data.error);
       return { success: true, ...data };
     }
+    case "SUPPORT_REQUEST": {
+      // Report an issue / request a feature: same server function as the CRM.
+      // Donut only submits; who sent it is read from the signed-in account.
+      const input = message.payload || {};
+      const body = {
+        action: "submit",
+        source: "donut",
+        kind: input.kind,
+        message: input.message,
+        urgent: input.urgent === true,
+        pageTitle: "Quo",
+        appVersion: chrome.runtime.getManifest().version,
+        userAgent: navigator.userAgent,
+        screenshots: Array.isArray(input.screenshots) ? input.screenshots : []
+      };
+      const { data, error } = await supabaseClient.functions.invoke("support-requests", { body });
+      if (error) {
+        const detail = await error.context?.clone?.().json?.().catch(() => null);
+        throw new Error(detail?.error || "Couldn't reach Marshmallow. Check your connection and try again.");
+      }
+      if (data?.error) throw new Error(data.error);
+      return { success: true, ...data };
+    }
+    case "CAPTURE_QUO_TAB": {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (!tab?.windowId) throw new Error("Open the Quo tab, then capture again.");
+      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 72 });
+      return { success: true, dataUrl };
+    }
     case "PAGE_CONTEXT_READY":
       return handlePageContextReady(message, sender);
     case "QUO_CHAT_CHANGED":

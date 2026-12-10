@@ -118,6 +118,8 @@ export const FUNCTION_FACTS: Record<string, FunctionFacts> = {
   "sync-us-places": { census: true, data: ["places"] },
   "jellybean-match-leads": { data: [], dataViaDatabaseFunction: ["leads"] },
   "system-health-watch": { data: [] },
+  "support-requests": { data: [] },
+  "support-requests-cleanup": { data: [] },
 };
 
 /**

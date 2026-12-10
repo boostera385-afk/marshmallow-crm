@@ -25,3 +25,11 @@ verify_jwt = false
 # x-cron-secret against Vault via jellybean_match_worker_authorized().
 [functions.jellybean-match-leads]
 verify_jwt = false
+
+# Signed-in CRM / Donut users; index.ts verifies the user again with getUser.
+[functions.support-requests]
+verify_jwt = true
+
+# Called only by pg_cron (cron_support_requests_cleanup) with x-cron-secret.
+[functions.support-requests-cleanup]
+verify_jwt = false

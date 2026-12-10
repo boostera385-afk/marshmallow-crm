@@ -23,6 +23,7 @@ import { premiumEase, pageVariants } from "@/lib/motion";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GlobalCommandMenu } from "@/components/layout/GlobalCommandMenu";
+import ReportIssueButton from "@/components/support/ReportIssueButton";
 
 function HeaderNotepadTrigger() {
   const { toggleNotepad, activeUserIds, isPickerOpen } = useNotepad();
@@ -132,6 +133,7 @@ export default function AppLayout() {
                 </div>
                 <div className="flex items-center gap-2">
                   <ExtensionUpdateStatus />
+                  <ReportIssueButton pagePath={location.pathname} pageTitle={activeMeta.title} />
                   <HeaderNotepadTrigger />
                   <ThemeToggle />
                   <NotificationBell />

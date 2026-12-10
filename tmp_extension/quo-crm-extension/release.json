@@ -1,7 +1,7 @@
 {
   "name": "Donut",
-  "version": "1.7.9",
-  "releasedAt": "2026-12-09T12:32:05.266Z",
-  "summary": "Reports: Job in Progress, Payment Pending and every other status show their CRM name (no more Default); AI tag on statuses the AI set, with the reason on hover.",
-  "sourceSha256": "6cfcb7b81ee7b9b4cf6e964aeee4057e6c7ee6bcf1d7058d5af8309a19b2c69b"
+  "version": "1.8.0",
+  "releasedAt": "2026-12-10T07:36:22.376Z",
+  "summary": "New Report issue button: report a problem or request a feature with Quo tab screenshots; the team is alerted on Slack.",
+  "sourceSha256": "2db1f341c605588efe161d4086df548b00cd12433d7a949718c8614c65cf3045"
 }

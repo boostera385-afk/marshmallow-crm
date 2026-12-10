@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { toast } from "sonner";
-import { Plus, Shield, Eye, EyeOff, Trash2, ShieldCheck, ShieldOff, QrCode, Copy, RefreshCw, KeyRound, Lock, FileText, BookOpen, Megaphone, FileSpreadsheet, Hash, Workflow } from "lucide-react";
+import { Plus, Shield, Eye, EyeOff, Trash2, ShieldCheck, ShieldOff, QrCode, Copy, RefreshCw, KeyRound, Lock, FileText, BookOpen, Megaphone, FileSpreadsheet, Hash, Workflow, LifeBuoy } from "lucide-react";
 import { DocumentationTab } from "@/components/settings/DocumentationTab";
 import { GoogleSheetsTab } from "@/components/settings/GoogleSheetsTab";
 import LeadCopyAccessSettings from "@/components/settings/LeadCopyAccessSettings";
@@ -34,6 +34,7 @@ import { describePaidWindow, fetchPaidLeadAccess, setPaidLeadAccess, type PaidAc
 import { type AccessFeature } from "@/components/settings/FeatureAccessMatrix";
 const CrmUpdates = lazy(() => import("@/pages/CrmUpdates"));
 const StructureTab = lazy(() => import("@/components/settings/StructureTab"));
+const IssuesRequestsTab = lazy(() => import("@/components/settings/IssuesRequestsTab"));
 import { cn } from "@/lib/utils";
 import { ALL_LEAD_STATUSES, STATUS_LABELS, ALL_NAV_ITEMS } from "@/lib/constants";
 import { adminApi } from "@/lib/admin-api";
@@ -144,7 +145,11 @@ const Settings = () => {
   const [newName, setNewName] = useState("");
   const [newRole, setNewRole] = useState<AppRole>("customer_service");
   const [creating, setCreating] = useState(false);
-  const [activeTab, setActiveTab] = useState<"users" | "nav_permissions" | "status_permissions" | "templates" | "security" | "documentation" | "structure" | "crm_updates" | "google_sheets">("users");
+  // Slack alerts link to /settings?tab=requests&report=<id>.
+  const [searchParams] = useState(() => new URLSearchParams(typeof window === "undefined" ? "" : window.location.search));
+  const [activeTab, setActiveTab] = useState<"users" | "nav_permissions" | "status_permissions" | "templates" | "security" | "documentation" | "structure" | "crm_updates" | "google_sheets" | "requests">(
+    () => (searchParams.get("tab") === "requests" ? "requests" : "users"),
+  );
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [passwordUserId, setPasswordUserId] = useState("");
   const [passwordUserName, setPasswordUserName] = useState("");
@@ -994,6 +999,7 @@ const Settings = () => {
             
             
             { key: "security", label: "Security", icon: ShieldCheck },
+            ...(isAdmin ? [{ key: "requests" as const, label: "Issues & Requests", icon: LifeBuoy }] : []),
             ...(isAdmin ? [{ key: "crm_updates" as const, label: "CRM Updates", icon: Megaphone }] : []),
             ...(isAdmin ? [{ key: "google_sheets" as const, label: "Google Sheets", icon: FileSpreadsheet }] : []),
             ...(isAdmin ? [{ key: "documentation" as const, label: "Documentation", icon: BookOpen }] : []),
@@ -1030,6 +1036,12 @@ const Settings = () => {
       {activeTab === "crm_updates" && isAdmin && (
         <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>
           <CrmUpdates />
+        </Suspense>
+      )}
+
+      {activeTab === "requests" && isAdmin && (
+        <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>
+          <IssuesRequestsTab highlightId={searchParams.get("report")} />
         </Suspense>
       )}
 
