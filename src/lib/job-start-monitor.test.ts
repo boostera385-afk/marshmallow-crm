@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: state.rpc } }));
-import { acceptJobStartSuggestion, fetchAiStatusExplanation, fetchJobStartMonitor, jobStartAcceptTarget, jobStartSummary } from "@/lib/job-start-monitor";
+import { acceptJobStartSuggestion, fetchAiStatusExplanation, fetchJobStartMonitor, jobStartAcceptTarget, jobStartSummary, saveJobStartApprovers } from "@/lib/job-start-monitor";
 
 beforeEach(() => state.rpc.mockReset());
 
@@ -60,6 +60,30 @@ it("reads a completed result and describes the AI move to Payment Pending", asyn
   expect(jobStartSummary(parsed.rows[0])).toBe("Technician said the job is completed. AI moved it to Payment Pending.");
   expect(jobStartSummary({ ...parsed.rows[0], status: "job_in_progress", status_source: null, result: { ...parsed.rows[0].result!, applied: false } }))
     .toBe("Technician said the job is completed. Trial: not moved — check it and move it to Payment Pending if right.");
+});
+
+describe("AI approvers (20261231002500)", () => {
+  const base = { mode: "trial", changed_at: "2026-12-10T00:00:00Z", cooldown_until: null, daily_checks: 0, daily_limit: 300,
+    ingestion_paused: false, can_configure: true, total: 0, rows: [] };
+  const admin = "17200000-0000-4000-8000-000000000001";
+  it("reads who approves and the Admin's choices", async () => {
+    state.rpc.mockResolvedValue({ data: { ...base, can_approve: false, approvers_default: false, approvers: [{ id: admin, name: "Ibraheem" }],
+      approver_options: [{ id: admin, name: "Ibraheem", role: "admin", selected: true }] }, error: null });
+    const parsed = await fetchJobStartMonitor(0);
+    expect(parsed).toMatchObject({ can_approve: false, approvers_default: false, approvers: [{ name: "Ibraheem" }] });
+    expect(parsed.approver_options).toEqual([{ id: admin, name: "Ibraheem", role: "admin", selected: true }]);
+  });
+  it("before the migration (no approver fields) keeps the old rule: the caller may approve", async () => {
+    state.rpc.mockResolvedValue({ data: base, error: null });
+    expect(await fetchJobStartMonitor(0)).toMatchObject({ can_approve: true, approvers: [], approver_options: null });
+  });
+  it("saves the chosen approvers with the reason, and keeps the server's refusal", async () => {
+    state.rpc.mockResolvedValue({ data: { saved: true }, error: null });
+    await saveJobStartApprovers({ approverIds: [admin], reason: "manager request" });
+    expect(state.rpc).toHaveBeenCalledWith("job_start_monitor", { p_input: { action: "approvers", approverIds: [admin], reason: "manager request" } });
+    state.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "Admin only" } });
+    await expect(saveJobStartApprovers({ approverIds: [], reason: "manager request" })).rejects.toThrow("Admin only");
+  });
 });
 
 describe("fetchAiStatusExplanation", () => {

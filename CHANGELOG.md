@@ -16,6 +16,13 @@ Format per entry:
 
 ## Unreleased
 <!-- Staged on main / preview but not yet Published to users. Move to a dated entry on Publish. -->
+- AI approvers (2026-12-10, manager request): AI Job in Progress alerts (Job in Progress
+  suggestion, Payment Pending approval) go only to the chosen **AI approvers** (default: every
+  Admin; Admin picks them in Notifications > AI Job in Progress, with a reason), and only they can
+  accept them. Processors still move jobs by hand. Migration `20261231002500_ai_job_approvers.sql`
+  (harness 172) — **awaiting apply**.
+- Schedule timetable: job blocks are solid status colours (no gradient), matching the status
+  badges. "Customer Require New Schedule" tag pill is orange.
 - AI Job in Progress accuracy fix (2026-12-09): review found 4 of 9 AI moves correct (bare "Ok"
   replies counted as the customer confirming). Mode set to **Trial** (`20261231002200`). Customer
   rule fixed (acknowledgements, deliveries and replies to our own announcements never count; words

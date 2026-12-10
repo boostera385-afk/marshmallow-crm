@@ -1,15 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JobStartMonitorPanel from "./JobStartMonitorPanel";
 
-const state = vi.hoisted(() => ({ role: "processor", fetch: vi.fn(), configure: vi.fn(), accept: vi.fn(), retry: vi.fn(), success: vi.fn(), error: vi.fn() }));
+const state = vi.hoisted(() => ({ role: "processor", fetch: vi.fn(), configure: vi.fn(), accept: vi.fn(), retry: vi.fn(), approvers: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: state.role, user: { id: "synthetic" } }) }));
 vi.mock("@/lib/job-start-monitor", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/job-start-monitor")>()),
   fetchJobStartMonitor: state.fetch, configureJobStartMonitor: state.configure,
-  acceptJobStartSuggestion: state.accept, retryJobStartCheck: state.retry,
+  acceptJobStartSuggestion: state.accept, retryJobStartCheck: state.retry, saveJobStartApprovers: state.approvers,
 }));
 vi.mock("sonner", () => ({ toast: { success: state.success, error: state.error } }));
 
@@ -22,7 +22,8 @@ const moved = { ...base, lead_id: "16500000-0000-4000-8000-0000000000a1", job_id
 const blocked = { ...base, lead_id: "16500000-0000-4000-8000-0000000000d1", job_id: "SYN-D", status: "scheduled",
   result: { decision: "blocked", score: 0, applied: false, reason: "No-show.", tech_quote: null, customer_quote: null, block_quote: "He never showed up", block_side: "customer" } };
 const status = { mode: "on", changed_at: "2026-12-04T00:00:00Z", cooldown_until: null, daily_checks: 3, daily_limit: 300, ingestion_paused: false,
-  can_configure: false, total: 3, rows: [suggested, moved, blocked] };
+  can_configure: false, total: 3, rows: [suggested, moved, blocked],
+  can_approve: true, approvers: [{ id: "17200000-0000-4000-8000-000000000001", name: "Ibraheem" }], approvers_default: true, approver_options: null };
 
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -34,7 +35,7 @@ function expand() { const details = screen.getByText("AI Job in Progress").close
 beforeEach(() => {
   state.role = "processor";
   state.fetch.mockReset().mockResolvedValue(status);
-  for (const fn of [state.configure, state.accept, state.retry]) fn.mockReset().mockResolvedValue({ saved: true });
+  for (const fn of [state.configure, state.accept, state.retry, state.approvers]) fn.mockReset().mockResolvedValue({ saved: true });
   state.success.mockReset(); state.error.mockReset();
 });
 afterEach(cleanup);
@@ -164,4 +165,59 @@ it("Trial: a technician-says-completed result is approved to Payment Pending fro
   fireEvent.click(screen.getByRole("button", { name: "Move to Payment Pending" }));
   await waitFor(() => expect(state.accept).toHaveBeenCalledWith(completed.lead_id, 2, "payment_pending"));
   expect(state.success).toHaveBeenCalledWith("SYN-G moved to Payment Pending");
+});
+
+describe("AI approvers (manager request 2026-12-10)", () => {
+  const ibraheem = "17200000-0000-4000-8000-000000000001";
+  const kashif = "17200000-0000-4000-8000-000000000002";
+  const jawad = "17200000-0000-4000-8000-000000000003";
+  const options = [
+    { id: ibraheem, name: "Ibraheem", role: "admin", selected: false },
+    { id: kashif, name: "Kashif Testing", role: "admin", selected: false },
+    { id: jawad, name: "Jawad Processor", role: "processor", selected: false },
+  ];
+
+  it("a Processor who is not an approver sees who approves, and cannot move a job from an AI suggestion", async () => {
+    state.fetch.mockResolvedValue({ ...status, can_approve: false });
+    mount(); expand();
+    expect(await screen.findByText("Only the technician confirmed (60%). Check and move it if right.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Move to/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Waiting for the AI approver (Ibraheem) to move it to Job in Progress.")).toBeInTheDocument();
+    expect(screen.getByText(/AI approvals:/)).toHaveTextContent("AI approvals: Ibraheem (all Admins).");
+    // Retry is not an approval: it stays available.
+    expect(screen.getAllByRole("button", { name: "Check again" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("group", { name: "AI approvers" })).not.toBeInTheDocument();
+    expect(state.accept).not.toHaveBeenCalled();
+  });
+
+  it("Admin chooses the approvers with a reason; nothing is sent without a change and a reason", async () => {
+    state.role = "admin";
+    state.fetch.mockResolvedValue({ ...status, can_configure: true, approver_options: options });
+    const { invalidate } = mount(); expand();
+    const group = await screen.findByRole("group", { name: "AI approvers" });
+    expect(group).toHaveTextContent("Jawad Processor");
+    const save = screen.getByRole("button", { name: "Save approvers" });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Ibraheem/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /Kashif Testing/ }));
+    expect(save).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Reason for the approver change"), { target: { value: "Trial: approvals by the manager only" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(state.approvers).toHaveBeenCalledWith({ approverIds: [ibraheem, kashif], reason: "Trial: approvals by the manager only" }));
+    expect(state.success).toHaveBeenCalledWith("AI approvers saved");
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["job-start-monitor"] });
+  });
+
+  it("Admin sees the server's refusal and the choice is kept for another try", async () => {
+    state.role = "admin";
+    state.approvers.mockRejectedValue(new Error("Only Admins and Processors can approve AI suggestions"));
+    state.fetch.mockResolvedValue({ ...status, can_configure: true, approver_options: options });
+    mount(); expand();
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Jawad Processor/ }));
+    fireEvent.change(screen.getByLabelText("Reason for the approver change"), { target: { value: "Backup approver for nights" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save approvers" }));
+    await waitFor(() => expect(state.error).toHaveBeenCalledWith("Only Admins and Processors can approve AI suggestions"));
+    expect(state.success).not.toHaveBeenCalled();
+    expect(screen.getByRole("checkbox", { name: /Jawad Processor/ })).toBeChecked();
+  });
 });
