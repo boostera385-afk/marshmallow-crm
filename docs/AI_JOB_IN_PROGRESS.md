@@ -189,7 +189,7 @@ The office fixes those leads by hand.
 Manager request: "take approvals from me only for Job in Progress, Payment Pending". Before, every
 AI alert went to every Admin and Processor (2 Admins + 9 Processors on production) and any of them
 could accept.
-- `20261231002500_ai_job_approvers.sql`: `job_start_config.approver_ids`; `ai_job_approvers()` =
+- `20261231002500_ai_job_approvers.sql` (**applied 2026-12-10**; verified read-only: approvers Ibraheem and Kashif Testing, mode Trial, 0 open AI alerts for non-approvers): `job_start_config.approver_ids`; `ai_job_approvers()` =
   the chosen people who are still Admin or Processor, else **every Admin** (production today:
   Ibraheem and Kashif Testing). `finish_job_start_check` sends `ai_job_suggestion`,
   `ai_payment_suggestion`, `ai_payment_pending` and the AI "[Reminder] Job in Progress" to them

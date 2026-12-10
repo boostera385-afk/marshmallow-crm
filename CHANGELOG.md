@@ -20,7 +20,7 @@ Format per entry:
   suggestion, Payment Pending approval) go only to the chosen **AI approvers** (default: every
   Admin; Admin picks them in Notifications > AI Job in Progress, with a reason), and only they can
   accept them. Processors still move jobs by hand. Migration `20261231002500_ai_job_approvers.sql`
-  (harness 172) — **awaiting apply**.
+  (harness 172) — applied to production 2026-12-10 (approvers: Ibraheem, Kashif Testing).
 - Schedule timetable: job blocks are solid status colours (no gradient), matching the status
   badges. "Customer Require New Schedule" tag pill is orange.
 - AI Job in Progress accuracy fix (2026-12-09): review found 4 of 9 AI moves correct (bare "Ok"
