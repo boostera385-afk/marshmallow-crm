@@ -77,3 +77,17 @@ export const AI_SETTABLE_TAGS: CsTag[] = ["ready_to_schedule", "confirmation_sen
 export function isAiSetTag(lead: { cs_tag?: string | null; cs_tag_source?: string | null }): boolean {
   return AI_SETTABLE_TAGS.includes(lead.cs_tag as CsTag) && lead.cs_tag_source === "ai";
 }
+
+const TAG_PILL_CLASSES: Record<CsTag, string> = {
+  booked: "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200",
+  ready_to_schedule: "bg-indigo-100 text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200",
+  incomplete_details: "bg-rose-100 text-rose-800 dark:bg-rose-400/20 dark:text-rose-200",
+  // Orange (2026-12-10) so it is never mistaken for "Waiting for CX" (amber).
+  confirmation_sent: "bg-orange-100 text-orange-800 dark:bg-orange-400/20 dark:text-orange-200",
+  waiting_schedule_confirmation: "bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200",
+};
+
+/** Colours of the lead card's tag pill; amber for a tag this build does not know. */
+export function csTagPillClass(tag: string | null | undefined): string {
+  return TAG_PILL_CLASSES[tag as CsTag] ?? TAG_PILL_CLASSES.waiting_schedule_confirmation;
+}

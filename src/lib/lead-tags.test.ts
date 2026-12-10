@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getAssignableLeadTags, canAssignLeadTag, isScheduleTag } from "@/lib/lead-tags";
+import { getAssignableLeadTags, canAssignLeadTag, isScheduleTag, csTagPillClass } from "@/lib/lead-tags";
 
 describe("lead tag role access", () => {
   it("allows CS and Admin to add Booked", () => {
@@ -56,5 +56,24 @@ describe("post-visit confirmation", () => {
         "post_visit_confirmation",
       );
     }
+  });
+});
+
+describe("csTagPillClass", () => {
+  it("shows Customer Require New Schedule in orange, apart from Waiting for CX (amber)", () => {
+    expect(csTagPillClass("confirmation_sent")).toContain("bg-orange-100");
+    expect(csTagPillClass("confirmation_sent")).toContain("dark:text-orange-200");
+    expect(csTagPillClass("confirmation_sent")).not.toMatch(/amber/);
+    expect(csTagPillClass("waiting_schedule_confirmation")).toContain("bg-amber-100");
+  });
+  it("keeps the other tags' colours and gives every tag its own", () => {
+    expect(csTagPillClass("booked")).toContain("bg-emerald-100");
+    expect(csTagPillClass("ready_to_schedule")).toContain("bg-indigo-100");
+    expect(csTagPillClass("incomplete_details")).toContain("bg-rose-100");
+    const all = ["booked", "ready_to_schedule", "incomplete_details", "confirmation_sent", "waiting_schedule_confirmation"].map(csTagPillClass);
+    expect(new Set(all).size).toBe(all.length);
+  });
+  it("falls back to amber for an unknown tag", () => {
+    expect(csTagPillClass("from_a_newer_build")).toBe(csTagPillClass("waiting_schedule_confirmation"));
   });
 });

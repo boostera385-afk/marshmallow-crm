@@ -1,7 +1,8 @@
 import type { ActiveAlert } from "@/lib/active-alerts";
 
 /**
- * AI Job in Progress alerts (migration 20261231001900), for Admin and Processor:
+ * AI Job in Progress alerts (migration 20261231001900), sent only to the AI approvers
+ * (20261231002500; default: every Admin):
  *   ai_job_suggestion  - only the technician confirmed contact; a person checks and
  *                        moves the job to Job in Progress;
  *   ai_payment_pending - the technician said the job is completed; AI moved it to

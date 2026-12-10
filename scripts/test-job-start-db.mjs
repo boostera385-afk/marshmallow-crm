@@ -37,7 +37,10 @@ try {
   for (const file of ["supabase/tests/165_ai_job_in_progress.sql", "supabase/tests/166_ai_job_in_progress_trial.sql", "supabase/tests/167_ai_job_in_progress_customer_rule.sql",
     "supabase/tests/168_ai_decision_training.sql", "supabase/tests/169_ai_job_status_resume.sql",
     "supabase/tests/170_ai_status_explain.sql", "supabase/migrations/20261231002200_ai_job_trial_after_review.sql",
-    "supabase/migrations/20261231002200_ai_job_trial_after_review.sql", "supabase/tests/171_ai_job_customer_rule_trial_approvals.sql"]) {
+    "supabase/migrations/20261231002200_ai_job_trial_after_review.sql", "supabase/tests/171_ai_job_customer_rule_trial_approvals.sql",
+    // AI approvers (twice): 171 covers the Admin + Processor approvals before it.
+    "supabase/migrations/20261231002500_ai_job_approvers.sql", "supabase/migrations/20261231002500_ai_job_approvers.sql",
+    "supabase/tests/172_ai_job_approvers.sql"]) {
     if (file.includes("/migrations/")) { await db.exec(await sql(file)); continue; }
     const results = await db.exec(await sql(file));
     const checks = results.flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");

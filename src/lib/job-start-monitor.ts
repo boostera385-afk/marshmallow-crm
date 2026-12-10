@@ -2,7 +2,7 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
-// AI Job in Progress (migrations 20261231001200, 20261231001300 and 20261231001900).
+// AI Job in Progress (migrations 20261231001200, 20261231001300, 20261231001900 and 20261231002500).
 const nullableText = z.string().nullable().optional();
 const result = z.object({
   decision: z.enum(["confirmed", "suggested", "completed", "not_yet", "blocked", "needs_review", "unavailable"]),
@@ -18,10 +18,17 @@ const row = z.object({
   scheduled_date: z.string().nullable(), scheduled_time_start: z.string().nullable(),
   eligible: z.boolean(), state: z.string(), generation: z.number().int(), checked_at: z.string().nullable(), result: result.nullable(),
 });
+const person = z.object({ id: z.string().uuid(), name: z.string() });
 const schema = z.object({
   mode: z.enum(["off", "trial", "on"]), changed_at: z.string(), cooldown_until: z.string().nullable(),
   daily_checks: z.number(), daily_limit: z.number(), ingestion_paused: z.boolean(), can_configure: z.boolean(),
   total: z.number(), rows: z.array(row),
+  // AI approvers (20261231002500). Before that migration the server let every Admin
+  // and Processor accept, so a missing can_approve keeps that behaviour.
+  can_approve: z.boolean().optional().default(true),
+  approvers: z.array(person).optional().default([]),
+  approvers_default: z.boolean().optional().default(true),
+  approver_options: z.array(person.extend({ role: z.enum(["admin", "processor"]), selected: z.boolean() })).nullable().optional().default(null),
 });
 export type JobStartRow = z.infer<typeof row>;
 export type JobStartMode = z.infer<typeof schema>["mode"];
@@ -41,6 +48,9 @@ const saved = z.object({ saved: z.literal(true) });
 export const fetchJobStartMonitor = async (offset: number) => schema.parse(await call({ action: "status", offset }));
 export const configureJobStartMonitor = async (input: { mode: JobStartMode; reason: string; expectedChangedAt: string }) =>
   saved.parse(await call({ action: "configure", ...input }));
+/** Admin only: who gets the AI alerts and may accept them. Empty = every Admin. */
+export const saveJobStartApprovers = async (input: { approverIds: string[]; reason: string }) =>
+  saved.parse(await call({ action: "approvers", ...input }));
 export const retryJobStartCheck = async (leadId: string) => saved.parse(await call({ action: "retry", leadId }));
 /**
  * A person moves a suggested job to Job in Progress. The panel sends the revision it

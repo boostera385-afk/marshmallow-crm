@@ -185,6 +185,26 @@ The office fixes those leads by hand.
 - Going back to **On** is a manager decision after Trial results look right (Admin: Mode On with a
   reason).
 
+## AI approvers (2026-12-10)
+Manager request: "take approvals from me only for Job in Progress, Payment Pending". Before, every
+AI alert went to every Admin and Processor (2 Admins + 9 Processors on production) and any of them
+could accept.
+- `20261231002500_ai_job_approvers.sql` (**applied 2026-12-10**; verified read-only: approvers Ibraheem and Kashif Testing, mode Trial, 0 open AI alerts for non-approvers): `job_start_config.approver_ids`; `ai_job_approvers()` =
+  the chosen people who are still Admin or Processor, else **every Admin** (production today:
+  Ibraheem and Kashif Testing). `finish_job_start_check` sends `ai_job_suggestion`,
+  `ai_payment_suggestion`, `ai_payment_pending` and the AI "[Reminder] Job in Progress" to them
+  only; `job_start_monitor` `accept` refuses everyone else (42501); new action `approvers` (Admin
+  only, reason, Admins/Processors only, audited `job_start_monitor_approvers`) closes the open AI
+  alerts of people taken off; `status` adds `can_approve`, `approvers`, `approvers_default` and,
+  for Admin, `approver_options`. Applying it closes the AI alerts already sent to non-approvers
+  (notifications only). The status trigger's own Job in Progress alert, manual status changes,
+  mode (Trial) and the AI rules are unchanged. No Edge Function change.
+- CRM: Notifications > AI Job in Progress shows "AI approvals: …"; Admin ticks approvers (none =
+  every Admin) with a reason; non-approvers see "Waiting for the AI approver" instead of the
+  Move button. The pop-up needs no change: non-approvers get no AI alerts.
+- Harness `supabase/tests/172_ai_job_approvers.sql` (28 checks, isolated runner).
+- Rollback: see the migration footer.
+
 ## AI tag and hover card (2026-12-09)
 The AI tag (`AiStatusBadge`) shows next to the status pill at the top of the lead card and next
 to the status dropdown, in the Job in Progress pop-up and in the panel. Hover (150 ms), keyboard
