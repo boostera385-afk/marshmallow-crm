@@ -70,6 +70,8 @@ export const EDGE_FUNCTIONS: EdgeFunctionInfo[] = [
   { name: "processor-board-daily", group: "Processor Board", purpose: "Background re-check (every 5 minutes) of completed, unpaid jobs, including Send Dose.", callers: ["schedule"] },
 
   { name: "workflow-inbox", group: "Notifications & requests", purpose: "Notification center and request resolution API.", callers: ["crm"] },
+  { name: "support-requests", group: "Notifications & requests", purpose: "Report an issue / Request a feature: saves the request with the sender's account, alerts the team's Slack channel, Admin approves or closes it.", callers: ["crm", "donut"] },
+  { name: "support-requests-cleanup", group: "Notifications & requests", purpose: "Daily: deletes requests closed (done or rejected) more than 10 days ago, with their screenshots. Open requests are kept.", callers: ["schedule"] },
   { name: "cx-update-requests", group: "Notifications & requests", purpose: "Older proxy for Get CX / Tech Update. The CRM now calls the workflow_requests database function directly.", callers: [] },
 
   { name: "admin-users", group: "Admin, data & health", purpose: "Admin user API (create, password, delete, 2FA) and the sign-in access-code check.", callers: ["crm", "donut"] },
@@ -155,6 +157,11 @@ export const DONUT_CAPABILITIES: DonutCapability[] = [
     title: "Technician Intelligence",
     description: "Admin and Processor: advisory technician labels in Quo.",
     talksTo: [{ kind: "edge", name: "technician-chat-assessment" }],
+  },
+  {
+    title: "Report an issue / Request a feature",
+    description: "Every signed-in user: sends an issue or feature request with Quo tab screenshots through the same server function as the CRM.",
+    talksTo: [{ kind: "edge", name: "support-requests" }],
   },
   {
     title: "CRM bridge",

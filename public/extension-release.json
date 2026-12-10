@@ -1,8 +1,8 @@
 {
   "name": "Donut",
-  "version": "1.7.9",
-  "releasedAt": "2026-12-09T12:32:05.266Z",
-  "summary": "Reports: Job in Progress, Payment Pending and every other status show their CRM name (no more Default); AI tag on statuses the AI set, with the reason on hover.",
-  "sourceSha256": "6cfcb7b81ee7b9b4cf6e964aeee4057e6c7ee6bcf1d7058d5af8309a19b2c69b",
-  "packageSha256": "12792a32b0c0ab4da219b150cf8a997a3d9b39623e8475ca6ee8fe2edd72f56f"
+  "version": "1.8.1",
+  "releasedAt": "2026-12-10T14:00:52.543Z",
+  "summary": "Report issue: renews an expired sign-in and retries once; Log out only signs out this browser",
+  "sourceSha256": "f562ce367fca779ca3d3c041640ec4b1d35296db7af3e7a0181bd1a2e6c5d8e1",
+  "packageSha256": "1c112b0302e130050c6738ef7f7602cedba3426501bcf882e17db0a1875133cf"
 }

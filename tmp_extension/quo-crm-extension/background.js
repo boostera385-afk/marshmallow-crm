@@ -1,4 +1,4 @@
-importScripts("supabase.js", "quote-breakdown.js", "phone-format.js");
+importScripts("supabase.js", "quote-breakdown.js", "phone-format.js", "session-retry.js");
 
 const SUPABASE_URL = "https://kxiqholnmhkwhdkhtopp.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt4aXFob2xubWhrd2hka2h0b3BwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxNjU0OTcsImV4cCI6MjA4ODc0MTQ5N30.yDiNd6Sl2jWbkNN0Wf5cjClVJKoQXAd8q8kkBUWep7o";
@@ -106,6 +106,35 @@ async function handleMessage(message, sender) {
       }
       if (data?.error) throw new Error(data.error);
       return { success: true, ...data };
+    }
+    case "SUPPORT_REQUEST": {
+      // Report an issue / request a feature: same server function as the CRM.
+      // Donut only submits; who sent it is read from the signed-in account.
+      const input = message.payload || {};
+      const body = {
+        action: "submit",
+        source: "donut",
+        kind: input.kind,
+        message: input.message,
+        urgent: input.urgent === true,
+        pageTitle: "Quo",
+        appVersion: chrome.runtime.getManifest().version,
+        userAgent: navigator.userAgent,
+        screenshots: Array.isArray(input.screenshots) ? input.screenshots : []
+      };
+      const { data, error } = await invokeWithSessionRetry(supabaseClient, "support-requests", body);
+      if (error) {
+        const detail = await error.context?.clone?.().json?.().catch(() => null);
+        throw new Error(detail?.error || "Couldn't reach Marshmallow. Check your connection and try again.");
+      }
+      if (data?.error) throw new Error(data.error);
+      return { success: true, ...data };
+    }
+    case "CAPTURE_QUO_TAB": {
+      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      if (!tab?.windowId) throw new Error("Open the Quo tab, then capture again.");
+      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 72 });
+      return { success: true, dataUrl };
     }
     case "PAGE_CONTEXT_READY":
       return handlePageContextReady(message, sender);
@@ -576,7 +605,8 @@ async function verifyAccessCode(code) {
 }
 
 async function logout() {
-  await supabaseClient.auth.signOut();
+  // Only this browser: a global sign-out would also end the CRM sessions.
+  await supabaseClient.auth.signOut({ scope: "local" });
   return { success: true };
 }
 

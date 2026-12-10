@@ -91,12 +91,47 @@
             </button>
           </div>
 
+          <button type="button" id="support-open" class="header-icon-btn support-open" title="Report an issue or request a feature" aria-label="Report an issue or request a feature" hidden>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="4.93" y1="4.93" x2="9.17" y2="9.17"/><line x1="14.83" y1="14.83" x2="19.07" y2="19.07"/><line x1="14.83" y1="9.17" x2="19.07" y2="4.93"/><line x1="4.93" y1="19.07" x2="9.17" y2="14.83"/></svg>
+          </button>
+
           <a class="header-icon-btn settings-link" href="options.html" target="_blank" rel="noreferrer" title="Settings">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </a>
         </div>
       </header>
 
+
+      <!-- Report an issue / Request a feature (same server function as the CRM) -->
+      <div id="support-overlay" class="support-overlay" hidden>
+        <section class="support-sheet" role="dialog" aria-modal="true" aria-labelledby="support-title">
+          <div class="support-sheet__head">
+            <h2 id="support-title">Report an issue or request a feature</h2>
+            <button type="button" id="support-close" class="header-icon-btn" aria-label="Close">&times;</button>
+          </div>
+          <form id="support-form" class="support-form">
+            <div class="support-kinds" role="radiogroup" aria-label="Type of request">
+              <label class="support-kind"><input type="radio" name="support-kind" value="issue" checked><span><strong>Report an issue</strong><small>Something is broken or wrong</small></span></label>
+              <label class="support-kind"><input type="radio" name="support-kind" value="feature"><span><strong>Request a feature</strong><small>A change or new tool</small></span></label>
+            </div>
+            <label for="support-message" id="support-message-label" class="support-label">What's happening?</label>
+            <textarea id="support-message" rows="5" maxlength="4000" placeholder="What went wrong? Which customer chat or step, and what you expected."></textarea>
+            <div class="support-shots">
+              <div id="support-thumbs" class="support-thumbs"></div>
+              <div class="support-shot-actions">
+                <button type="button" id="support-capture" class="btn btn--secondary support-small-btn">Capture Quo tab</button>
+                <button type="button" id="support-add-image" class="btn btn--secondary support-small-btn">Add image</button>
+                <input type="file" id="support-file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+              </div>
+              <p class="support-hint" id="support-shot-hint">Screenshots help us fix it faster. You can also paste one. Only Admin can see them.</p>
+            </div>
+            <label class="support-urgent" id="support-urgent-row"><input type="checkbox" id="support-urgent"> <span><strong>Urgent</strong>: it's stopping my work right now</span></label>
+            <p class="support-sender" id="support-sender"></p>
+            <p class="support-status" id="support-status" role="status" aria-live="polite"></p>
+            <button type="submit" id="support-send" class="btn btn--primary btn--full" disabled>Send</button>
+          </form>
+        </section>
+      </div>
       <!-- Feedback Toast Notification Area -->
       <p id="donut-release-status" class="donut-release-status" aria-label="Installed Donut version and release date"></p>
       <section id="donut-update-notice" class="donut-update-notice" role="status" hidden></section>
@@ -531,5 +566,6 @@
     <script src="sidepanel.js"></script>
     <script src="release-status.js"></script>
     <script src="technician-workflow.js"></script>
+    <script src="support-request.js"></script>
   </body>
 </html>

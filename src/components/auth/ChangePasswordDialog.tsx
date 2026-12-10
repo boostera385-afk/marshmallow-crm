@@ -138,7 +138,9 @@ export default function ChangePasswordDialog({ open, onOpenChange, userEmail }: 
       toast.error((err as { message?: string } | null)?.message || "Could not update password. Please try again.");
     } finally {
       setSaving(false);
-      void verifyClient.auth.signOut();
+      // Ends only the throwaway check session; the default (global) would sign
+      // the user out everywhere, including this tab.
+      void verifyClient.auth.signOut({ scope: "local" });
     }
   }
 

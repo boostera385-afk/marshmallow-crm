@@ -84,3 +84,19 @@ describe("Tab grants for a signed-in user", () => {
     expect(screen.getByText("analytics:true")).toBeInTheDocument();
   });
 });
+
+describe("Log out", () => {
+  it("signs out this device only, so the preview, other devices and Donut stay signed in", async () => {
+    const { supabase } = await import("@/integrations/supabase/client");
+    function LogOut() {
+      const { signOut, profileLoaded } = useAuth();
+      return <button disabled={!profileLoaded} onClick={() => void signOut()}>Log out</button>;
+    }
+    render(<AuthProvider><LogOut /></AuthProvider>);
+    const button = await screen.findByRole("button", { name: "Log out" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await act(async () => { button.click(); });
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(supabase.auth.signOut).not.toHaveBeenCalledWith();
+  });
+});
