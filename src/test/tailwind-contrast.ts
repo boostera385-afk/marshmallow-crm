@@ -59,10 +59,11 @@ export const contrast = (a: Rgb, b: Rgb) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-/** Lowest text contrast over every background stop of the surface (both gradient ends). */
+/** Lowest text contrast over every background stop of the surface (both gradient ends, or the solid bg). */
 export function minTextContrast(classes: string, mode: Mode): number {
   const text = pick(classes, "text", mode);
-  const stops = [pick(classes, "from", mode), pick(classes, "to", mode)].filter(Boolean) as string[];
+  const gradient = [pick(classes, "from", mode), pick(classes, "to", mode)].filter(Boolean) as string[];
+  const stops = gradient.length ? gradient : ([pick(classes, "bg", mode)].filter(Boolean) as string[]);
   if (!text || stops.length === 0) throw new Error(`No text or background colour in: ${classes}`);
   return Math.min(...stops.map((stop) => contrast(resolve(text, mode), resolve(stop, mode))));
 }

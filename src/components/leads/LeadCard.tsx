@@ -82,7 +82,7 @@ import {
 import { createPaymentRequest, findPaymentRequestToApprove, recordDirectPayment, reviewPaymentRequest, PAYMENT_REQUEST_TYPE_LABELS, shouldOfferPaymentTypeChoice, type LeadPaymentRequest, type PaymentRequestType } from "@/lib/payment-requests";
 import type { LeadCancellationRequest } from "@/types";
 import { optimizeImageForUpload } from "@/lib/image-upload";
-import { getAssignableLeadTags, isQuotationMaster } from "@/lib/lead-tags";
+import { getAssignableLeadTags, isQuotationMaster, csTagPillClass } from "@/lib/lead-tags";
 import { countTechs } from "@/lib/lead-techs";
 import { saveLeadTag } from "@/lib/lead-tag-actions";
 import AiTagBadge from "@/components/leads/AiTagBadge";
@@ -1784,15 +1784,8 @@ function LeadCard({
               {currentTag && (
                 <>
                   <p
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      currentTag === "booked"
-                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200"
-                        : currentTag === "ready_to_schedule"
-                          ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200"
-                          : currentTag === "incomplete_details"
-                            ? "bg-rose-100 text-rose-800 dark:bg-rose-400/20 dark:text-rose-200"
-                            : "bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200"
-                    }`}
+                    data-tag={currentTag}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${csTagPillClass(currentTag)}`}
                   >
                     📌 {CS_TAG_LABELS[currentTag] ?? currentTag}
                   </p>

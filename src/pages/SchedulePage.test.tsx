@@ -100,8 +100,13 @@ describe("Schedule timeline status colours", () => {
     }
 
     // Cancelled now matches the grey used everywhere else (it used to be yellow here).
-    expect((await blockFor("Customer d")).className).toContain("from-gray-700");
-    expect((await blockFor("Customer a")).className).not.toContain("from-blue-");
+    expect((await blockFor("Customer d")).className).toContain("bg-gray-500");
+    expect((await blockFor("Customer a")).className).not.toContain("bg-blue-");
+    // Solid fills in the status dot's own colour (2026-12-10): Scheduled is cyan and
+    // Job in Progress sky, as on their status badges; no gradient.
+    expect((await blockFor("Customer a")).className).toContain("bg-cyan-500");
+    expect((await blockFor("Customer b")).className).toContain("bg-sky-500");
+    for (const name of Object.keys(expected)) expect((await blockFor(name)).className, name).not.toMatch(/bg-gradient|from-/);
     // Light tones keep dark text so the job stays readable.
     expect((await blockFor("Customer e")).className).toContain("text-yellow-950");
     expect((await blockFor("Customer e")).className).not.toContain("text-white");
