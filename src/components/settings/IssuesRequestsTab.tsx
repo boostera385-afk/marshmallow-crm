@@ -7,6 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { STATUS_TONE } from "@/components/support/status-tone";
+import ScreenshotViewer from "@/components/support/ScreenshotViewer";
 import {
   REQUEST_BUCKET,
   REQUEST_COLUMNS,
@@ -56,6 +57,7 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
   const queryClient = useQueryClient();
   const [view, setView] = useState<RequestView>("open");
   const [kind, setKind] = useState<KindFilter>("all");
+  const [viewer, setViewer] = useState<{ rowId: string; index: number } | null>(null);
 
   const requests = useQuery({
     queryKey: [...REQUEST_QUERY_KEY, "admin", view, kind],
@@ -88,6 +90,11 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
       return new Map((data ?? []).filter((item) => item.signedUrl).map((item) => [item.path, item.signedUrl]));
     },
   });
+
+  const viewerRow = viewer ? rows.find((row) => row.id === viewer.rowId) : undefined;
+  const viewerImages = (viewerRow?.screenshot_paths ?? [])
+    .map((path) => signed.data?.get(path))
+    .filter((url): url is string => Boolean(url));
 
   useEffect(() => {
     if (!highlightId || !rows.some((row) => row.id === highlightId)) return;
@@ -179,6 +186,13 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
         </div>
       )}
 
+      <ScreenshotViewer
+        images={viewerImages}
+        index={viewer && viewerImages.length ? Math.min(viewer.index, viewerImages.length - 1) : null}
+        onIndexChange={(index) => setViewer(index === null || !viewer ? null : { ...viewer, index })}
+        title={viewerRow ? `${viewerRow.kind === "issue" ? "Issue" : "Feature"} #${viewerRow.ref}` : "Screenshot"}
+      />
+
       <ul className="space-y-3">
         {rows.map((row) => {
           const KindIcon = row.kind === "issue" ? Bug : Sparkles;
@@ -217,9 +231,15 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
                   {row.screenshot_paths.map((path, index) => {
                     const url = signed.data?.get(path);
                     return url ? (
-                      <a key={path} href={url} target="_blank" rel="noreferrer" className="block h-20 w-32 overflow-hidden rounded-lg border border-border/70 bg-muted hover:opacity-90">
+                      <button
+                        key={path}
+                        type="button"
+                        onClick={() => setViewer({ rowId: row.id, index })}
+                        className="block h-20 w-32 overflow-hidden rounded-lg border border-border/70 bg-muted transition hover:opacity-90 hover:ring-2 hover:ring-primary/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                        aria-label={`View screenshot ${index + 1} for request #${row.ref}`}
+                      >
                         <img src={url} alt={`Screenshot ${index + 1} for request #${row.ref}`} className="h-full w-full object-cover" loading="lazy" />
-                      </a>
+                      </button>
                     ) : (
                       <div key={path} className="flex h-20 w-32 items-center justify-center rounded-lg border border-border/70 bg-muted text-[11px] text-muted-foreground">
                         {signed.isPending ? "Loading…" : "Unavailable"}

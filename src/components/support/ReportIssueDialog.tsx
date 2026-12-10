@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { STATUS_TONE } from "@/components/support/status-tone";
+import ScreenshotViewer from "@/components/support/ScreenshotViewer";
 import {
   REQUEST_MAX_MESSAGE,
   REQUEST_MAX_SCREENSHOTS,
@@ -58,6 +59,7 @@ export default function ReportIssueDialog({ open, onOpenChange, pagePath, pageTi
   const [capturing, setCapturing] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [sent, setSent] = useState<SubmitRequestResult | null>(null);
+  const [preview, setPreview] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const textArea = useRef<HTMLTextAreaElement>(null);
   const userId = user?.id;
@@ -159,6 +161,8 @@ export default function ReportIssueDialog({ open, onOpenChange, pagePath, pageTi
   const full = screenshots.length >= REQUEST_MAX_SCREENSHOTS;
 
   return (
+    <>
+    <ScreenshotViewer images={screenshots} index={preview} onIndexChange={setPreview} title="Your screenshot" />
     <Dialog open={open && !capturing} onOpenChange={(next) => { if (!send.isPending) onOpenChange(next); }}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg" onPaste={onPaste}>
         {outcome && sent ? (
@@ -255,7 +259,14 @@ export default function ReportIssueDialog({ open, onOpenChange, pagePath, pageTi
               <div className="flex flex-wrap items-center gap-2">
                 {screenshots.map((shot, index) => (
                   <div key={index} className="group relative h-16 w-24 overflow-hidden rounded-lg border border-border/70 bg-muted">
-                    <img src={shot} alt={`Screenshot ${index + 1}`} className="h-full w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setPreview(index)}
+                      className="block h-full w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                      aria-label={`View screenshot ${index + 1}`}
+                    >
+                      <img src={shot} alt={`Screenshot ${index + 1}`} className="h-full w-full object-cover" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => setScreenshots((current) => current.filter((_, i) => i !== index))}
@@ -337,5 +348,6 @@ export default function ReportIssueDialog({ open, onOpenChange, pagePath, pageTi
         )}
       </DialogContent>
     </Dialog>
+    </>
   );
 }

@@ -99,3 +99,20 @@ it("filters closed requests by status and type", async () => {
   expect(state.filters).toContainEqual(["in:status", ["done"]]);
   expect(screen.queryByRole("button", { name: /Resend/ })).toBeNull();
 });
+
+it("opens screenshots inside the CRM with close and next/previous, not in a new tab", async () => {
+  state.rows = [row({ screenshot_paths: ["u/r/1.jpg", "u/r/2.jpg"] })];
+  renderTab();
+  const first = await screen.findByRole("button", { name: "View screenshot 1 for request #12" });
+  expect(document.querySelector('a[target="_blank"]')).toBeNull();
+  await waitFor(() => expect(screen.getByAltText("Screenshot 2 for request #12")).toHaveAttribute("src", "https://signed.example/u/r/2.jpg"));
+  fireEvent.click(first);
+  expect(await screen.findByText("Screenshot 1 of 2 · use ← → to switch")).toBeInTheDocument();
+  expect(screen.getByAltText("Issue #12: screenshot 1")).toHaveAttribute("src", "https://signed.example/u/r/1.jpg");
+  fireEvent.click(screen.getByRole("button", { name: "Next screenshot" }));
+  expect(screen.getByAltText("Issue #12: screenshot 2")).toHaveAttribute("src", "https://signed.example/u/r/2.jpg");
+  fireEvent.keyDown(window, { key: "ArrowLeft" });
+  expect(screen.getByAltText("Issue #12: screenshot 1")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByAltText("Issue #12: screenshot 1")).toBeNull());
+});
