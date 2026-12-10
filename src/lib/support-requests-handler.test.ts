@@ -117,6 +117,35 @@ describe("support request review", () => {
     expect(JSON.stringify(vi.mocked(deps.postSlack).mock.calls[0][0])).toContain("is now *Done*");
   });
 
+  it("requires a reason to reject and saves it with the decision", async () => {
+    const { deps, handler } = setup({}, "admin");
+    expect((await handler(request({ action: "set_status", id: REPORT_ID, status: "rejected" }))).status).toBe(400);
+    expect((await handler(request({ action: "set_status", id: REPORT_ID, status: "rejected", note: "  " }))).status).toBe(400);
+    expect(deps.updateReport).not.toHaveBeenCalled();
+    const response = await handler(request({ action: "set_status", id: REPORT_ID, status: "rejected", note: "  Already possible from Settings <!here>  " }));
+    expect(response.status).toBe(200);
+    expect(deps.updateReport).toHaveBeenCalledWith(REPORT_ID, expect.objectContaining({ status: "rejected", review_note: "Already possible from Settings <!here>" }));
+    const slack = JSON.stringify(vi.mocked(deps.postSlack).mock.calls[0][0]);
+    expect(slack).toContain("*Reason:* Already possible from Settings &lt;!here&gt;");
+    expect(slack).not.toContain("<!here>");
+  });
+
+  it("saves an optional comment on approve, and none when left empty", async () => {
+    const { deps, handler } = setup({}, "admin");
+    await handler(request({ action: "set_status", id: REPORT_ID, status: "approved", note: "Will ship this week" }));
+    expect(deps.updateReport).toHaveBeenLastCalledWith(REPORT_ID, expect.objectContaining({ status: "approved", review_note: "Will ship this week" }));
+    expect(JSON.stringify(vi.mocked(deps.postSlack).mock.calls[0][0])).toContain("*Comment:* Will ship this week");
+    await handler(request({ action: "set_status", id: REPORT_ID, status: "in_progress" }));
+    expect(deps.updateReport).toHaveBeenLastCalledWith(REPORT_ID, expect.objectContaining({ status: "in_progress", review_note: null }));
+  });
+
+  it("rejects an over-long or non-text comment without saving", async () => {
+    const { deps, handler } = setup({}, "admin");
+    expect((await handler(request({ action: "set_status", id: REPORT_ID, status: "approved", note: "x".repeat(1001) }))).status).toBe(400);
+    expect((await handler(request({ action: "set_status", id: REPORT_ID, status: "approved", note: 42 }))).status).toBe(400);
+    expect(deps.updateReport).not.toHaveBeenCalled();
+  });
+
   it("clears the close time when a closed request is reopened", async () => {
     const { deps, handler } = setup({ getReport: vi.fn(async () => makeReport({ status: "done" })) }, "admin");
     await handler(request({ action: "set_status", id: REPORT_ID, status: "approved" }));
@@ -140,7 +169,7 @@ describe("support request review", () => {
 
   it("keeps a saved status change when the Slack update fails", async () => {
     const { handler } = setup({ postSlack: vi.fn(async () => ({ status: "failed" as const, error: "500" })) }, "admin");
-    const response = await handler(request({ action: "set_status", id: REPORT_ID, status: "rejected" }));
+    const response = await handler(request({ action: "set_status", id: REPORT_ID, status: "rejected", note: "Duplicate of #11" }));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, slack: "failed", report: { status: "rejected" } });
   });

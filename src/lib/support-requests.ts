@@ -52,13 +52,14 @@ export interface SupportRequestRow {
   reporter_role: string | null;
   slack_status: SlackDelivery;
   reviewed_by_name: string | null;
+  review_note: string | null;
   reviewed_at: string | null;
   resolved_at: string | null;
   created_at: string;
 }
 
 export const REQUEST_COLUMNS =
-  "id, ref, kind, message, is_urgent, status, source, page_path, page_title, app_version, screenshot_paths, reporter_name, reporter_email, reporter_role, slack_status, reviewed_by_name, reviewed_at, resolved_at, created_at";
+  "id, ref, kind, message, is_urgent, status, source, page_path, page_title, app_version, screenshot_paths, reporter_name, reporter_email, reporter_role, slack_status, reviewed_by_name, review_note, reviewed_at, resolved_at, created_at";
 
 export interface SubmitRequestInput {
   kind: RequestKind;
@@ -111,8 +112,21 @@ export function submitSupportRequest(input: SubmitRequestInput): Promise<SubmitR
   });
 }
 
-export function setSupportRequestStatus(id: string, status: RequestStatus) {
-  return callSupportRequests<{ ok: true; slack: string; report: SupportRequestRow }>({ action: "set_status", id, status });
+export const REQUEST_MAX_NOTE = 1000;
+
+/** Rejecting needs a reason; other status changes take an optional comment. */
+export function noteIsRequired(status: RequestStatus): boolean {
+  return status === "rejected";
+}
+
+export function setSupportRequestStatus(id: string, status: RequestStatus, note?: string) {
+  const trimmed = note?.trim();
+  return callSupportRequests<{ ok: true; slack: string; report: SupportRequestRow }>({
+    action: "set_status",
+    id,
+    status,
+    ...(trimmed ? { note: trimmed } : {}),
+  });
 }
 
 export function resendSupportRequestToSlack(id: string) {

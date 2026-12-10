@@ -107,10 +107,16 @@ it("keeps the typed message and shows the server's reason when sending is refuse
 });
 
 it("lists the user's own recent requests with their status", async () => {
-  state.myRequests = [{ id: "a", ref: 3, kind: "issue", message: "Quote total wrong", status: "in_progress", created_at: new Date().toISOString() }];
+  state.myRequests = [
+    { id: "a", ref: 3, kind: "issue", message: "Quote total wrong", status: "in_progress", review_note: "Fixing it today", created_at: new Date().toISOString() },
+    { id: "b", ref: 2, kind: "feature", message: "Export button", status: "rejected", review_note: "Only Admin can export", created_at: new Date().toISOString() },
+  ];
   renderDialog();
   await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   expect(screen.getByText("Your requests")).toBeInTheDocument();
   expect(screen.getByText("Quote total wrong")).toBeInTheDocument();
   expect(screen.getByText("In progress")).toBeInTheDocument();
+  expect(screen.getByText("Fixing it today")).toBeInTheDocument();
+  expect(screen.getByText("Only Admin can export")).toBeInTheDocument();
+  expect(screen.getByText("Reason:", { exact: false })).toBeInTheDocument();
 });

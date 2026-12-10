@@ -47,7 +47,7 @@ const PLACEHOLDER: Record<RequestKind, string> = {
 };
 
 
-interface MyRequest { id: string; ref: number; kind: RequestKind; message: string; status: RequestStatus; created_at: string }
+interface MyRequest { id: string; ref: number; kind: RequestKind; message: string; status: RequestStatus; review_note: string | null; created_at: string }
 
 export default function ReportIssueDialog({ open, onOpenChange, pagePath, pageTitle }: ReportIssueDialogProps) {
   const { user, profile, role } = useAuth();
@@ -71,7 +71,7 @@ export default function ReportIssueDialog({ open, onOpenChange, pagePath, pageTi
     queryFn: async () => {
       const { data, error } = await supabase
         .from("support_requests" as never)
-        .select("id, ref, kind, message, status, created_at")
+        .select("id, ref, kind, message, status, review_note, created_at")
         .eq("created_by", userId!)
         .order("created_at", { ascending: false })
         .limit(5);
@@ -332,15 +332,23 @@ export default function ReportIssueDialog({ open, onOpenChange, pagePath, pageTi
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your requests</p>
             <ul className="space-y-1.5">
               {myRequests.data!.map((item) => (
-                <li key={item.id} className="flex items-center gap-2 text-sm">
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">#{item.ref}</span>
-                  <span className="min-w-0 flex-1 truncate">{item.message}</span>
-                  <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
-                    {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
-                  </span>
-                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1", STATUS_TONE[item.status])}>
-                    {REQUEST_STATUS_LABEL[item.status]}
-                  </span>
+                <li key={item.id} className="text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">#{item.ref}</span>
+                    <span className="min-w-0 flex-1 truncate">{item.message}</span>
+                    <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+                      {formatDistanceToNow(new Date(item.created_at), { addSuffix: true })}
+                    </span>
+                    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1", STATUS_TONE[item.status])}>
+                      {REQUEST_STATUS_LABEL[item.status]}
+                    </span>
+                  </div>
+                  {item.review_note && (
+                    <p className="ml-7 mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                      <span className="font-semibold">{item.status === "rejected" ? "Reason: " : "Team: "}</span>
+                      {item.review_note}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

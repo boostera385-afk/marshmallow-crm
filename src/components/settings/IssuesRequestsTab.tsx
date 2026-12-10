@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { STATUS_TONE } from "@/components/support/status-tone";
 import ScreenshotViewer from "@/components/support/ScreenshotViewer";
+import ReviewDecisionDialog, { type ReviewDecision } from "@/components/support/ReviewDecisionDialog";
 import {
   REQUEST_BUCKET,
   REQUEST_COLUMNS,
@@ -58,6 +59,7 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
   const [view, setView] = useState<RequestView>("open");
   const [kind, setKind] = useState<KindFilter>("all");
   const [viewer, setViewer] = useState<{ rowId: string; index: number } | null>(null);
+  const [decision, setDecision] = useState<ReviewDecision | null>(null);
 
   const requests = useQuery({
     queryKey: [...REQUEST_QUERY_KEY, "admin", view, kind],
@@ -102,8 +104,9 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
   }, [highlightId, rows]);
 
   const statusChange = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: RequestStatus }) => setSupportRequestStatus(id, status),
+    mutationFn: ({ id, status, note }: { id: string; status: RequestStatus; note: string }) => setSupportRequestStatus(id, status, note),
     onSuccess: (result, variables) => {
+      setDecision(null);
       toast.success(`Marked ${REQUEST_STATUS_LABEL[variables.status]}`, {
         description: result.slack === "failed" ? "Saved. The Slack update couldn't be posted." : undefined,
       });
@@ -186,6 +189,13 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
         </div>
       )}
 
+      <ReviewDecisionDialog
+        decision={decision}
+        pending={statusChange.isPending}
+        onCancel={() => setDecision(null)}
+        onConfirm={(note) => decision && statusChange.mutate({ id: decision.requestId, status: decision.status, note })}
+      />
+
       <ScreenshotViewer
         images={viewerImages}
         index={viewer && viewerImages.length ? Math.min(viewer.index, viewerImages.length - 1) : null}
@@ -225,6 +235,18 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
               </div>
 
               <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">{row.message}</p>
+
+              {row.review_note && (
+                <div className={cn(
+                  "mt-3 rounded-xl border-l-4 px-3 py-2 text-sm",
+                  row.status === "rejected" ? "border-destructive/50 bg-destructive/5" : "border-primary/40 bg-primary/5",
+                )}>
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {row.status === "rejected" ? "Reason" : "Comment"}{row.reviewed_by_name ? ` · ${row.reviewed_by_name}` : ""}
+                  </p>
+                  <p className="mt-0.5 whitespace-pre-wrap break-words">{row.review_note}</p>
+                </div>
+              )}
 
               {row.screenshot_paths.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -268,7 +290,13 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
                       size="sm"
                       variant={action.primary ? "default" : "outline"}
                       disabled={busy}
-                      onClick={() => statusChange.mutate({ id: row.id, status: action.status })}
+                      onClick={() => setDecision({
+                        requestId: row.id,
+                        ref: row.ref,
+                        summary: row.message,
+                        status: action.status,
+                        actionLabel: action.label,
+                      })}
                       className="h-8 gap-1.5"
                     >
                       {busy && statusChange.variables?.status === action.status

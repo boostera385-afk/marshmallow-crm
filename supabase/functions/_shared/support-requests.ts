@@ -24,6 +24,7 @@ export const MAX_MESSAGE = 4000;
 export const MIN_MESSAGE = 3;
 export const MAX_SCREENSHOTS = 3;
 export const MAX_SCREENSHOT_BYTES = 3 * 1024 * 1024;
+export const MAX_REVIEW_NOTE = 1000;
 export const RATE_LIMIT_COUNT = 5;
 export const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 export const SCREENSHOT_BUCKET = "support-screenshots";
@@ -66,6 +67,7 @@ export interface SupportRequest {
   reporter_role: string | null;
   slack_status: SlackStatus;
   reviewed_by_name?: string | null;
+  review_note?: string | null;
   created_at: string;
 }
 
@@ -95,6 +97,7 @@ export type ReportPatch = Partial<{
   reviewed_by_name: string | null;
   reviewed_at: string;
   resolved_at: string | null;
+  review_note: string | null;
   updated_at: string;
 }>;
 
@@ -207,9 +210,13 @@ export function buildSlackStatusUpdate(report: SupportRequest, reviewer: string,
   };
   const label = report.kind === "issue" ? "Issue" : "Feature request";
   const text = `${icon[report.status]} ${label} #${report.ref} is now *${STATUS_LABEL[report.status]}* (by ${escapeSlack(reviewer)}): ${escapeSlack(summarize(report.message, 70))}`;
+  const note = report.review_note?.trim();
+  const noteLine = note
+    ? `\n>*${report.status === "rejected" ? "Reason" : "Comment"}:* ${escapeSlack(note).replace(/\n/g, "\n>")}`
+    : "";
   return {
     text: `${label} #${report.ref} is now ${STATUS_LABEL[report.status]}`,
-    blocks: [{ type: "section", text: { type: "mrkdwn", text: `${text}  <${reportLink(crmBaseUrl, report.id)}|Open>` } }],
+    blocks: [{ type: "section", text: { type: "mrkdwn", text: `${text}  <${reportLink(crmBaseUrl, report.id)}|Open>${noteLine}` } }],
   };
 }
 
@@ -369,7 +376,11 @@ async function review(deps: RequestDeps, userId: string, body: Record<string, un
 
   const status = REQUEST_STATUSES.includes(body.status as RequestStatus) ? body.status as RequestStatus : null;
   if (!status) return reply({ error: "Choose a valid status." }, 400);
-  if (status === existing.status) return reply({ ok: true, report: existing, slack: "unchanged" });
+  if (body.note !== undefined && body.note !== null && typeof body.note !== "string") return reply({ error: "Invalid comment" }, 400);
+  const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
+  if (note && note.length > MAX_REVIEW_NOTE) return reply({ error: `Keep the comment under ${MAX_REVIEW_NOTE} characters.` }, 400);
+  if (status === "rejected" && (!note || note.length < 3)) return reply({ error: "Add a reason for rejecting, so the sender knows why." }, 400);
+  if (status === existing.status && !note) return reply({ ok: true, report: existing, slack: "unchanged" });
   const nowIso = deps.now().toISOString();
   const updated = await deps.updateReport(id, {
     status,
@@ -377,6 +388,7 @@ async function review(deps: RequestDeps, userId: string, body: Record<string, un
     reviewed_by_name: reviewerName,
     reviewed_at: nowIso,
     resolved_at: CLOSED_STATUSES.includes(status) ? nowIso : null,
+    review_note: note,
     updated_at: nowIso,
   });
   if (!updated) return reply({ error: "This request no longer exists." }, 404);

@@ -15,7 +15,7 @@ import {
 } from "../_shared/support-requests.ts";
 
 const COLUMNS =
-  "id, ref, kind, message, is_urgent, status, source, page_path, page_title, app_version, screenshot_paths, created_by, reporter_name, reporter_email, reporter_role, slack_status, reviewed_by_name, created_at";
+  "id, ref, kind, message, is_urgent, status, source, page_path, page_title, app_version, screenshot_paths, created_by, reporter_name, reporter_email, reporter_role, slack_status, reviewed_by_name, review_note, created_at";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
