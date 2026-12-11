@@ -2,7 +2,7 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
-// AI Job in Progress (migrations 20261231001200, 20261231001300, 20261231001900 and 20261231002500).
+// AI Job in Progress (migrations 20261231001200, 20261231001300, 20261231001900, 20261231002500 and 20261231002800).
 const nullableText = z.string().nullable().optional();
 const result = z.object({
   decision: z.enum(["confirmed", "suggested", "completed", "not_yet", "blocked", "needs_review", "unavailable"]),
@@ -11,6 +11,11 @@ const result = z.object({
   moved_to: z.enum(["job_in_progress", "payment_pending"]).nullable().optional(),
   block_side: z.enum(["technician", "customer"]).nullable().optional(),
   accepted_by: nullableText, accepted_at: nullableText, mode: z.enum(["off", "trial", "on"]).optional(),
+  // 20261231002800: the AI's own sentence (kept apart from the counted reason), a
+  // completion said after a reported problem, a person's "AI is wrong", and a
+  // result whose lead has since left Scheduled / In Progress.
+  ai_note: nullableText, after_problem: z.boolean().nullable().optional(),
+  rejected_by: nullableText, rejected_at: nullableText, superseded_at: nullableText, superseded_by_status: nullableText,
 });
 const row = z.object({
   lead_id: z.string().uuid(), job_id: z.string(), status: z.string(), status_source: z.string().nullable(),
@@ -29,6 +34,9 @@ const schema = z.object({
   approvers: z.array(person).optional().default([]),
   approvers_default: z.boolean().optional().default(true),
   approver_options: z.array(person.extend({ role: z.enum(["admin", "processor"]), selected: z.boolean() })).nullable().optional().default(null),
+  // Which moves are automatic in mode On (20261231002800); before it, both were.
+  auto_job_in_progress: z.boolean().optional().default(true),
+  auto_payment_pending: z.boolean().optional().default(true),
 });
 export type JobStartRow = z.infer<typeof row>;
 export type JobStartMode = z.infer<typeof schema>["mode"];
@@ -46,8 +54,9 @@ async function call(input: { [key: string]: Json | undefined }): Promise<unknown
 
 const saved = z.object({ saved: z.literal(true) });
 export const fetchJobStartMonitor = async (offset: number) => schema.parse(await call({ action: "status", offset }));
-export const configureJobStartMonitor = async (input: { mode: JobStartMode; reason: string; expectedChangedAt: string }) =>
-  saved.parse(await call({ action: "configure", ...input }));
+export const configureJobStartMonitor = async (input: {
+  mode: JobStartMode; reason: string; expectedChangedAt: string; autoJobInProgress?: boolean; autoPaymentPending?: boolean;
+}) => saved.parse(await call({ action: "configure", ...input }));
 /** Admin only: who gets the AI alerts and may accept them. Empty = every Admin. */
 export const saveJobStartApprovers = async (input: { approverIds: string[]; reason: string }) =>
   saved.parse(await call({ action: "approvers", ...input }));
@@ -60,6 +69,37 @@ export const retryJobStartCheck = async (leadId: string) => saved.parse(await ca
 export const acceptJobStartSuggestion = async (leadId: string, generation?: number, to?: JobStartTarget) =>
   saved.parse(await call({ action: "accept", leadId, ...(generation === undefined ? {} : { generation }), ...(to ? { to } : {}) }));
 export type JobStartTarget = "job_in_progress" | "payment_pending";
+/**
+ * An AI approver marks the current AI result wrong (20261231002800). Changes no
+ * lead; the scorecard counts it as a wrong result.
+ */
+export const rejectJobStartResult = async (leadId: string, input: { generation?: number; note?: string } = {}) =>
+  saved.parse(await call({ action: "reject", leadId, ...(input.generation === undefined ? {} : { generation: input.generation }),
+    ...(input.note?.trim() ? { note: input.note.trim() } : {}) }));
+
+// How right the AI was (Admin, read-only, 20261231002800).
+const count = z.number().int();
+const scorecard = z.object({
+  days: count, checks: count, unavailable: count, shared_quotes: count,
+  by_decision: z.array(z.object({ decision: z.string(), total: count, right_n: count, wrong: count, missed: count, open: count })),
+  gates: z.array(z.object({
+    rule: z.enum(["payment_pending", "job_in_progress"]), judged: count, right_n: count, wrong: count,
+    missed: count.optional(), recall: z.number().nullable().optional(), ready: z.boolean(), needs: z.string(),
+  })),
+  review: z.array(z.object({
+    lead_id: z.string().uuid(), job_id: z.string().nullable(), decision: z.string(), verdict: z.enum(["wrong", "missed"]),
+    status_at_check: z.string(), outcome_status: z.string().nullable(), checked_at: z.string(),
+    reviewed_by_name: z.string().nullable(), review_note: z.string().nullable(), quote: z.string().nullable(),
+  })),
+});
+export type JobStartScorecard = z.infer<typeof scorecard>;
+export const fetchJobStartScorecard = async (days = 14) => scorecard.parse(await call({ action: "scorecard", days }));
+
+/** An AI approver may mark this result wrong: a suggestion, confirmation, completion or problem not reviewed yet. */
+export function canRejectJobStart(job: Pick<JobStartRow, "result">): boolean {
+  const r = job.result;
+  return Boolean(r && ["suggested", "confirmed", "completed", "blocked"].includes(r.decision) && !r.accepted_by && !r.rejected_by);
+}
 
 // Why the AI set a lead's current status, for the AI tag's hover card
 // (20261231002100; Admin and Processor only, same scope as the panel).
@@ -81,7 +121,7 @@ export const fetchAiStatusExplanation = async (leadId: string) => explanation.pa
  */
 export function jobStartAcceptTarget(job: Pick<JobStartRow, "result" | "status" | "eligible">): JobStartTarget | null {
   const r = job.result;
-  if (!r || r.applied || r.accepted_by || !job.eligible) return null;
+  if (!r || r.applied || r.accepted_by || r.rejected_by || !job.eligible) return null;
   if ((r.decision === "suggested" || r.decision === "confirmed") && job.status === "scheduled") return "job_in_progress";
   if (r.decision === "completed" && (job.status === "scheduled" || job.status === "job_in_progress")) return "payment_pending";
   return null;
@@ -92,10 +132,14 @@ export const canAcceptJobStart = (job: Pick<JobStartRow, "result" | "status" | "
 export function jobStartSummary(job: Pick<JobStartRow, "result" | "status" | "status_source">): string {
   const r = job.result;
   if (!r) return "Not checked yet.";
+  if (r.rejected_by) return `Marked wrong by ${r.rejected_by}. Nothing was changed by the AI result.`;
   if (r.decision === "completed") {
     if (r.applied) return "Technician said the job is completed. AI moved it to Payment Pending.";
     if (r.accepted_by) return `Accepted by ${r.accepted_by}. Payment Pending.`;
-    return "Technician said the job is completed. Trial: not moved — check it and move it to Payment Pending if right.";
+    if (r.after_problem) return "Technician said the job is completed after a problem was reported. Not moved — check both and move it to Payment Pending if right.";
+    return r.mode === "on"
+      ? "Technician said the job is completed. Waiting for approval — check it and move it to Payment Pending if right."
+      : "Technician said the job is completed. Trial: not moved — check it and move it to Payment Pending if right.";
   }
   if (r.decision === "confirmed") {
     // The customer's confirmation decides (2026-12-07); the technician's is extra.

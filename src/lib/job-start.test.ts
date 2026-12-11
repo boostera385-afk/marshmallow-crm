@@ -61,7 +61,8 @@ describe("assessJobStart", () => {
   it("returns both verbatim quotes when both confirm", async () => {
     const fetcher = aiReply(answer());
     const result = await assessJobStart(job(), "key", fetcher);
-    expect(result).toEqual({ decision: "checked", reason: "Both confirmed.", tech_quote: "Talked to Alice, heading there now", customer_quote: "Yes he called me this morning", completed_quote: null, blocked: false, block_quote: null, block_side: null });
+    expect(result).toEqual({ decision: "checked", reason: "Both confirmed.", ai_note: "Both confirmed.", tech_quote: "Talked to Alice, heading there now", customer_quote: "Yes he called me this morning", completed_quote: null, blocked: false, block_quote: null, block_side: null,
+      claims: { tech_confirms: true, customer_confirms: true, tech_completed: false, blocked: false }, rejected: [], rules_version: 2, model: "gpt-4o-mini" });
     const body = JSON.parse(fetcher.mock.calls[0][1].body);
     expect(JSON.parse(body.messages[1].content).otherJobs).toEqual([{ job_id: "SYN-C", customer_name: "Carol" }]);
   });
@@ -69,7 +70,10 @@ describe("assessJobStart", () => {
     const result = await assessJobStart(job(), "key", aiReply(answer({ customer_items: [2] })));
     expect(result.tech_quote).toBe("Talked to Alice, heading there now");
     expect(result.customer_quote).toBeNull();
-    expect(result.reason).toBe("Not counted: the customer's words did not clearly show contact about this job. AI note: Both confirmed.");
+    // The shown reason agrees with what was counted; the AI's own sentence is kept apart.
+    expect(result.reason).toBe("Not counted: the customer's words did not clearly show contact about this job.");
+    expect(result.ai_note).toBe("Both confirmed.");
+    expect(result.rejected).toEqual([{ claim: "customer_confirms", why: "not_their_words" }]);
   });
   it("reports a problem with the person's own words", async () => {
     const result = await assessJobStart(job({ customer_messages: [text("customer", "He never showed up", "2026-12-03T16:00:00Z")] }), "key",
@@ -266,5 +270,99 @@ describe("customer rule after the 2026-12-09 review", () => {
     expect(list(ts, "ACKNOWLEDGEMENT_ONLY = /^(?:(?:")).toEqual(list(sql, "~ '^((")); 
     for (const words of ["Ok", "Ok thx", "Okay, great!", "Thank you!", "sure, will do", "👍"]) expect(isAcknowledgementOnly(words)).toBe(true);
     for (const words of ["Yes", "Yes he is there", "Ok he just called me"]) expect(isAcknowledgementOnly(words)).toBe(false);
+  });
+});
+
+// Trial review 2026-12-11 (read-only, production): noise found in 101 checked jobs.
+// Synthetic wording shaped like the real chats (no customer data).
+describe("trial review 2026-12-11", () => {
+  const completedAnswer = (ids: number[]) => answer({ tech_confirms: false, tech_items: [], customer_confirms: false, customer_items: [], tech_completed: true, tech_completed_items: ids });
+
+  it.each([
+    ["Job completed. They paid venmo if you have that", true],
+    ["Project complete.\nAll went well and I've sent over your cut.", true],
+    ["I've sent over your cut", true],
+    ["Sent you our share", true],
+    ["It's done but they wrote a check", true],
+    ["I will send your cut tonight", false],
+    ["No, they said they already have it done by other company", false],
+    ["Done. Will come back tomorrow for the rest", false],
+    ["If it's done let me know", false],
+    ["Done? Let me know", false],
+    ["Done when the parts come", false],
+  ])("completion wording %j -> %s", (words, expected) => {
+    expect(isCompletedWording(words as string)).toBe(expected);
+  });
+
+  it("uses the same completion word lists as the server", async () => {
+    const { readFileSync } = await import("node:fs");
+    const sql = readFileSync("supabase/migrations/20261231002800_ai_job_check_log_and_noise_fixes.sql", "utf8").replace(/\r\n/g, "\n");
+    const ts = readFileSync("supabase/functions/_shared/job-start.ts", "utf8");
+    const after = (source: string, start: string, end: string) => {
+      const at = source.indexOf(start);
+      expect(at, start).toBeGreaterThanOrEqual(0);
+      const from = at + start.length;
+      return source.slice(from, source.indexOf(end, from));
+    };
+    const words = (source: string) => source.split("|").sort();
+    const tsEnd = String.raw`)\b/i`, sqlEnd = String.raw`)\M'`;
+    expect(words(after(ts, String.raw`COMPLETED_GLOBAL_NOT = /\b(?:`, tsEnd)))
+      .toEqual(words(after(sql, "-- global-not\n    p_text !~* '" + String.raw`\m(`, sqlEnd)).map((w) => w.replace(/''/g, "'")));
+    expect(words(after(ts, String.raw`const COMPLETED = /\b(?:`, tsEnd))).toEqual(words(after(sql, "-- completed\n        s.part ~* '" + String.raw`\m(`, sqlEnd)));
+    expect(words(after(ts, String.raw`COMPLETED_SENTENCE_NOT = /\b(?:`, tsEnd))).toEqual(words(after(sql, "-- sentence-not\n        AND s.part !~* '" + String.raw`\m(`, sqlEnd)));
+    expect(after(ts, "const SHARE_SENT = /", "/i;").replace(/\(\?:/g, "(").replace(/\\b/g, ""))
+      .toBe(after(sql, "-- share-sent\n        OR s.part ~* '", "')").replace(/\\[mM]/g, ""));
+  });
+
+  const details = (phone: string, tag: number) => `*Customer # ${tag}*\nCustomer name: Synthetic\nCustomer number: ${phone}`;
+  it("ties the technician's later bare reply to this job through the details message the server adds", () => {
+    const items = buildJobStartTranscript(job({
+      customer_name: "Zed Example", address: null, customer_phone: "(555) 010-2000",
+      tech_details: text("agent", details("555-010-2000", 7), "2026-12-01T09:00:00Z"),
+      tech_messages: [text("customer", "Completed", "2026-12-03T18:00:00Z")], customer_messages: [],
+    }));
+    expect(items.map((item) => [item.from, item.about])).toEqual([["our_team", "this_job"], ["technician", "this_job"]]);
+    expect(techCompleted(items[1])).toBe(true);
+  });
+  it("follows the job's Customer # tag and another job's tag", () => {
+    const items = buildJobStartTranscript(job({
+      customer_name: "Zed Example", address: null, customer_phone: "5550102000",
+      other_jobs: [{ job_id: "SYN-Q", customer_name: "Quinn Other", customer_phone: "5550109999", address: null }],
+      tech_messages: [
+        text("agent", details("5550102000", 7), "2026-12-01T09:00:00Z"),
+        text("agent", details("5550109999", 8), "2026-12-01T10:00:00Z"),
+        text("customer", "Received", "2026-12-01T10:05:00Z"),
+        text("customer", "Job #7 done", "2026-12-03T18:00:00Z"),
+        text("customer", "#8 doesnt answer", "2026-12-03T19:00:00Z"),
+      ], customer_messages: [],
+    }));
+    expect(items.map((item) => item.about)).toEqual(["this_job", "other_job", "other_job", "this_job", "other_job"]);
+  });
+  it("never sends phones or addresses of other jobs to the AI", async () => {
+    const fetcher = aiReply(answer());
+    await assessJobStart(job({ customer_phone: "5550102000", other_jobs: [{ job_id: "SYN-Q", customer_name: "Quinn", customer_phone: "5550109999", address: "9 Elm St" }] }), "key", fetcher);
+    const body = fetcher.mock.calls[0][1].body as string;
+    expect(JSON.parse(JSON.parse(body).messages[1].content).otherJobs).toEqual([{ job_id: "SYN-Q", customer_name: "Quinn" }]);
+    expect(body).not.toContain("5550109999");
+    expect(body).not.toContain("9 Elm St");
+    expect(body).not.toContain("5550102000");
+  });
+  it("marks a technician problem from a part of his chat that names no job", async () => {
+    const unknown = await assessJobStart(job({ tech_messages: [text("customer", "I've got crews but they're not always responsive", "2026-12-03T18:00:00Z")], customer_messages: [] }), "key",
+      aiReply(answer({ tech_confirms: false, tech_items: [], customer_confirms: false, customer_items: [], blocked: true, block_items: [0] })));
+    expect(unknown).toMatchObject({ block_side: "technician", block_about: "unknown" });
+    const named = await assessJobStart(job({ tech_messages: [text("customer", "Alice doesnt answer", "2026-12-03T18:00:00Z")], customer_messages: [] }), "key",
+      aiReply(answer({ tech_confirms: false, tech_items: [], customer_confirms: false, customer_items: [], blocked: true, block_items: [0] })));
+    expect(named).toMatchObject({ block_side: "technician", block_about: "this_job" });
+  });
+  it("records why a claim was not counted", async () => {
+    const result = await assessJobStart(job({ tech_messages: [text("customer", "Completed", "2026-12-03T18:00:00Z")], customer_messages: [] }), "key", aiReply(completedAnswer([0])));
+    expect(result.completed_quote).toBeNull();
+    expect(result.rejected).toEqual(expect.arrayContaining([{ claim: "tech_completed", why: "not_tied_to_this_job" }]));
+  });
+  it("keeps the details message and customer phone when parsing a batch", () => {
+    const parsed = parseJobStartBatch({ mode: "trial", config_changed_at: "2026-12-04T00:00:00Z",
+      rows: [{ ...job(), customer_phone: "5550102000", tech_details: text("agent", details("5550102000", 7), "2026-12-01T09:00:00Z") }] });
+    expect(parsed.rows[0]).toMatchObject({ customer_phone: "5550102000", tech_details: { sender: "agent", kind: "text" } });
   });
 });

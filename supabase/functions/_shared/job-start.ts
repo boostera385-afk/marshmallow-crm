@@ -10,6 +10,7 @@
 // for a person, technician says completed -> Payment Pending (AI marker), a
 // verified problem -> nothing moves. AI never decides the status by itself.
 import { isOnlyQuestion } from "./schedule-confirmation.ts";
+import { phoneKey } from "./processor-job-status.ts";
 
 export type JobStartSide = "technician" | "customer";
 export type JobStartKind = "text" | "call" | "call_transcript" | "call_summary";
@@ -21,19 +22,36 @@ export interface JobStartCheck {
   lead_id: string; lease: string; generation: number; attempts: number; job_id: string;
   customer_name: string | null; address: string | null; service_type: string | null; tech_name: string | null;
   scheduled_date: string | null; scheduled_time_start: string | null; scheduled_time_end: string | null; window_start: string;
-  other_jobs: { job_id: string; customer_name: string | null }[];
+  /** 20261231002800: phones and addresses tie chat lines to jobs here; never sent to the AI. */
+  customer_phone?: string | null;
+  other_jobs: { job_id: string; customer_name: string | null; customer_phone?: string | null; address?: string | null }[];
+  /** The office's details message for this customer in the technician chat, even past the last 80 events. */
+  tech_details?: JobStartMessage | null;
   tech_messages: JobStartMessage[]; customer_messages: JobStartMessage[];
 }
+export type JobStartClaim = "tech_confirms" | "customer_confirms" | "tech_completed" | "blocked";
 export interface JobStartResult {
-  decision: "checked" | "unavailable"; reason: string;
+  decision: "checked" | "unavailable";
+  /** One sentence for the office that agrees with what was counted. */
+  reason: string;
+  /** The AI's own sentence, kept apart: it may claim more than the rules counted. */
+  ai_note?: string | null;
   tech_quote?: string | null; customer_quote?: string | null;
   /** The technician's own words saying this job is completed (verified again in SQL). */
   completed_quote?: string | null;
   blocked?: boolean; block_quote?: string | null; block_side?: JobStartSide | null;
+  /** Technician problems only: whether that part of his chat names this job. */
+  block_about?: "this_job" | "unknown";
+  /** What the AI claimed, and the claims the rules did not count (with why), for the check log. */
+  claims?: Partial<Record<JobStartClaim, boolean>>;
+  rejected?: { claim: JobStartClaim; why: string }[];
+  rules_version?: number; model?: string;
   provider_status?: number;
 }
 
 export const JOB_START_MODEL = "gpt-4o-mini";
+/** Bumped when the worker's rules change; stored with every check (20261231002800). */
+export const JOB_START_RULES_VERSION = 2;
 const MAX_ITEMS_PER_CHAT = 120;
 const MAX_TEXT = 600;
 const QUOTE_CHARS = 300;
@@ -68,7 +86,10 @@ export function parseJobStartBatch(value: unknown) {
       customer_name: textOrNull(row.customer_name), address: textOrNull(row.address), service_type: textOrNull(row.service_type),
       tech_name: textOrNull(row.tech_name), scheduled_date: textOrNull(row.scheduled_date), scheduled_time_start: textOrNull(row.scheduled_time_start),
       scheduled_time_end: textOrNull(row.scheduled_time_end), window_start: String(row.window_start),
-      other_jobs: Array.isArray(row.other_jobs) ? row.other_jobs.filter(isRecord).flatMap((job) => typeof job.job_id === "string" ? [{ job_id: job.job_id, customer_name: textOrNull(job.customer_name) }] : []) : [],
+      customer_phone: textOrNull(row.customer_phone),
+      other_jobs: Array.isArray(row.other_jobs) ? row.other_jobs.filter(isRecord).flatMap((job) => typeof job.job_id === "string"
+        ? [{ job_id: job.job_id, customer_name: textOrNull(job.customer_name), customer_phone: textOrNull(job.customer_phone), address: textOrNull(job.address) }] : []) : [],
+      tech_details: isRecord(row.tech_details) ? parseMessage(row.tech_details) : null,
       tech_messages: messages(row.tech_messages), customer_messages: messages(row.customer_messages),
     };
   });
@@ -121,25 +142,56 @@ function chatItems(messages: JobStartMessage[], side: JobStartSide, since: numbe
       items.push({ chat, from: "call_record", via: "call", at, text: clip(m.text) });
     }
   }
-  return items.slice(-MAX_ITEMS_PER_CHAT);
+  return items;
 }
 
+// The office tags each job's details message "*Customer # N*"; later lines say
+// "job #10", "customer 10" or "#10" (20261231002800).
+const DETAILS_TAG = /\*\s*Customer\s*#?\s*-?\s*(\d{1,4})\s*\*/i;
+const TAG_REFERENCE = /\b(?:customer|cust|job|client)\s*#?\s*-?\s*(\d{1,4})\b|#\s*(\d{1,4})\b/gi;
+const tagOf = (text: string) => { const n = DETAILS_TAG.exec(text)?.[1]; return n ? String(Number(n)) : null; };
+const tagReferences = (text: string) => [...text.matchAll(TAG_REFERENCE)].map((match) => String(Number(match[1] ?? match[2])));
+/** The customer's phone number written in the text (any format). */
+const hasPhone = (text: string, phone: string | null | undefined) => {
+  const key = phoneKey(phone ?? null);
+  return Boolean(key && text.replace(/\D/g, "").includes(key));
+};
+
 /** Both chats since the window start, oldest first within each chat, numbered for citation. */
-export function buildJobStartTranscript(job: Pick<JobStartCheck, "tech_messages" | "customer_messages" | "window_start"> & Partial<Pick<JobStartCheck, "customer_name" | "job_id" | "address" | "other_jobs">>): JobStartItem[] {
+export function buildJobStartTranscript(job: Pick<JobStartCheck, "tech_messages" | "customer_messages" | "window_start"> & Partial<Pick<JobStartCheck, "customer_name" | "job_id" | "address" | "other_jobs" | "customer_phone" | "tech_details">>): JobStartItem[] {
   const since = Date.parse(job.window_start);
   const target = { customer_name: job.customer_name ?? null, job_id: job.job_id ?? null, address: job.address ?? null };
-  // A technician chat covers many jobs: each part belongs to the job last named in it.
+  const others = job.other_jobs ?? [];
+  // The details message can be older than the last events the server sends.
+  const details = job.tech_details;
+  const techMessages = details && !job.tech_messages.some((m) => (m.id && m.id === details.id) || (m.quo_message_id && m.quo_message_id === details.quo_message_id))
+    ? [details, ...job.tech_messages] : job.tech_messages;
+  // A technician chat covers many jobs: each part belongs to the job last named in
+  // it (customer name, job ID, street, phone, or the job's "Customer # N" tag).
   let about: JobStartItem["about"] = "unknown";
-  const tech = chatItems(job.tech_messages, "technician", since).map((item) => {
-    if (mentions(item.text, target)) about = "this_job";
-    else if ((job.other_jobs ?? []).some((other) => mentions(item.text, { customer_name: other.customer_name, job_id: other.job_id }))) about = "other_job";
+  let thisTag: string | null = null;
+  const otherTags = new Set<string>();
+  const tech = chatItems(techMessages, "technician", since).map((item) => {
+    const isThis = mentions(item.text, target) || hasPhone(item.text, job.customer_phone);
+    const isOther = !isThis && others.some((other) => mentions(item.text, { customer_name: other.customer_name, job_id: other.job_id, address: other.address })
+      || hasPhone(item.text, other.customer_phone));
+    const tag = tagOf(item.text);
+    if (isThis) { about = "this_job"; if (tag) thisTag = tag; }
+    else if (isOther) { about = "other_job"; if (tag) otherTags.add(tag); }
+    else {
+      const refs = tagReferences(item.text);
+      if (thisTag && refs.includes(thisTag)) about = "this_job";
+      else if (refs.some((ref) => otherTags.has(ref))) about = "other_job";
+    }
     return { ...item, about };
-  });
-  return [...tech, ...chatItems(job.customer_messages, "customer", since)].map((item, id) => ({ id, ...item }));
+  }).slice(-MAX_ITEMS_PER_CHAT);
+  return [...tech, ...chatItems(job.customer_messages, "customer", since).slice(-MAX_ITEMS_PER_CHAT)].map((item, id) => ({ id, ...item }));
 }
 
 // "will call her", "haven't talked to him", "couldn't reach her" are not contact.
-const NOT_CONTACT = /\b(?:not|never|haven'?t|hasn'?t|didn'?t|couldn'?t|can'?t|cannot|won'?t|wasn'?t|isn'?t|unable to|will|going to|gonna|plan to|trying to|tried to)\s+(?:\w+\s+){0,3}(?:call\w*|talk\w*|spoke|speak\w*|reach\w*|text\w*|contact\w*|come|came|coming|arriv\w*|show\w*|start\w*|work\w*|finish\w*|done)\b/i;
+// "I'll give the customer a call" / "I'll call the customer now" are plans too
+// (trial review 2026-12-11, LD-3VANVA, LD-8Y0Z41): "I'll" is "will", up to 4 words.
+const NOT_CONTACT = /\b(?:not|never|haven'?t|hasn'?t|didn'?t|couldn'?t|can'?t|cannot|won'?t|wasn'?t|isn'?t|unable to|will|i'll|i will|we'll|he'll|going to|gonna|plan to|trying to|tried to|let me)\s+(?:\w+\s+){0,4}(?:call\w*|talk\w*|spoke|speak\w*|reach\w*|text\w*|contact\w*|come|came|coming|arriv\w*|show\w*|start\w*|work\w*|finish\w*|done)\b/i;
 export const isContactWording = (text: string) => !NOT_CONTACT.test(text) && !isOnlyQuestion(text);
 // What a technician says after reaching the customer or the job.
 const TECH_CONTACT = /\b(?:talk\w*|spoke|speak\w*|call\w*|text\w*|reach\w*|contact\w*|on (?:my|the) way|omw|heading|en route|arrived|arriving|i'?m here|i am here|i'?m there|at the job|at (?:the|her|his) (?:house|home|place)|working|work on|start\w*|done|finish\w*|complet\w*|fixed|install\w*)\b/i;
@@ -177,8 +229,12 @@ export function techConfirms(item: JobStartItem): boolean {
  */
 // Requests and plans about the visit ("call me when you're on the way") are not contact.
 const FUTURE_VISIT = /\b(?:when|once|before|after|if) (?:you|you're|you are|he|he's|he is|she|she's|they|they're|the tech\w*)\b|\b(?:please|pls|plz) (?:call|text|let)\b|\b(?:see you|tomorrow)\b/i;
+// The customer talking to our office ("You had texted me earlier"): "you" is us,
+// not the technician (trial review 2026-12-11, LD-XKTS71).
+const OUR_TEAM_CONTACTED = /\byou(?:'ve| have| had| just| already)?\s+(?:just\s+|already\s+)?(?:called|texted|contacted|reached|messaged|emailed)\b/i;
 export function customerConfirms(item: JobStartItem, transcript: JobStartItem[]): boolean {
-  if (item.text.includes("?") || isAcknowledgementOnly(item.text) || !isContactWording(item.text) || FUTURE_VISIT.test(item.text)) return false;
+  if (item.text.includes("?") || isAcknowledgementOnly(item.text) || !isContactWording(item.text) || FUTURE_VISIT.test(item.text)
+    || OUR_TEAM_CONTACTED.test(item.text)) return false;
   if (CUSTOMER_CONTACT.test(item.text)) return true;
   const words = item.text.trim().split(/\s+/).length;
   const previous = transcript.filter((other) => other.chat === "customer_chat" && other.id < item.id && other.from !== "call_summary" && other.from !== "call_record").at(-1);
@@ -191,9 +247,18 @@ export function customerConfirms(item: JobStartItem, transcript: JobStartItem[])
 // "Job done", "finished", "completed", "all set". Plans, "almost", "done for today,
 // coming back", questions and our team's words are not a completed job. Kept in
 // step with marshmallow_private.job_start_completed_wording (SQL checks it again).
+// Since 20261231002800: a negation, "almost", "tomorrow", "coming back", a return visit
+// or work still needed vetoes the whole message; a plan, a condition or a question
+// vetoes only the sentence that says done ("Job completed. They paid venmo if you
+// have that" counts). "I sent your cut / our share" counts: the share is paid
+// after the job. Each list matches job_start_completed_wording in 20261231002800.
+const COMPLETED_GLOBAL_NOT = /\b(?:not|never|haven'?t|hasn'?t|didn'?t|isn'?t|wasn'?t|won'?t|almost|nearly|tomorrow|later|yet|until|still|need to|needs to|have to|has to|coming back|come back|go back|return|another visit|next visit|other company|another company|someone else|somebody else)\b/i;
 const COMPLETED = /\b(?:done|finished|finish|completed|complete|all set|wrapped up)\b/i;
-const NOT_COMPLETED = /\b(?:not|never|haven'?t|hasn'?t|didn'?t|isn'?t|wasn'?t|won'?t|will|going to|gonna|plan to|almost|nearly|soon|tomorrow|later|yet|until|when|once|after|if|still|need to|needs to|have to|has to|coming back|come back|go back|return|another visit|next visit)\b/i;
-export const isCompletedWording = (text: string) => COMPLETED.test(text) && !text.includes("?") && !NOT_COMPLETED.test(text);
+const SHARE_SENT = /\b(?:sent|zelled|transferred)(?: over)?(?: you)?(?: over)? (?:your|our|the) (?:cut|share|shares)\b|\b(?:your|our|the) (?:cut|share|shares) (?:is |has been |was )?(?:sent|paid|transferred)\b/i;
+const COMPLETED_SENTENCE_NOT = /\b(?:will|going to|gonna|plan to|soon|when|once|after|if)\b/i;
+const completionSentences = (text: string) => text.replace(/([.!?])\s+/g, "$1\n").split(/\n+/);
+export const isCompletedWording = (text: string) => !COMPLETED_GLOBAL_NOT.test(text)
+  && completionSentences(text).some((part) => (COMPLETED.test(part) || SHARE_SENT.test(part)) && !part.includes("?") && !COMPLETED_SENTENCE_NOT.test(part));
 /** A technician item counts as "job completed" only when it is about this job and says so plainly. */
 export function techCompleted(item: JobStartItem): boolean {
   return item.from === "technician" && item.chat === "technician_chat" && item.about === "this_job" && isCompletedWording(item.text);
@@ -214,11 +279,11 @@ export function resolveQuote(transcript: JobStartItem[], ids: unknown, side: Job
 
 export const JOB_START_SYSTEM_PROMPT = `You check ONE scheduled home-services job (JOB). Our office talks with the assigned TECHNICIAN in technician_chat and with the CUSTOMER in customer_chat. After a job is scheduled our team asks the customer whether the technician contacted them, and asks the technician whether he talked with the customer. Decide what each side says about THIS job.
 
-ITEMS are numbered (id). chat=technician_chat or customer_chat. In technician_chat, about=this_job / other_job / unknown says which job that part of the chat is about (from the last customer named); cite only about=this_job items for tech_confirms. from=technician is the technician's own words, from=customer the customer's own words, from=our_team our office; via=call is one spoken line of a phone call; from=call_summary and from=call_record are automatic notes (context only, never anyone's own words). The technician chat often discusses OTHER jobs (otherJobs, other customer names or addresses): ignore everything that is not about JOB's customer.
+ITEMS are numbered (id). chat=technician_chat or customer_chat. In technician_chat, about=this_job / other_job / unknown says which job that part of the chat is about (from the last customer named, or the job's "Customer # N" tag); cite only about=this_job items for tech_confirms. from=technician is the technician's own words, from=customer the customer's own words, from=our_team our office; via=call is one spoken line of a phone call; from=call_summary and from=call_record are automatic notes (context only, never anyone's own words). The technician chat often discusses OTHER jobs (otherJobs, other customer names or addresses): ignore everything that is not about JOB's customer.
 
 1. tech_confirms: true when the technician, about THIS job's customer, says he talked, spoke, called or texted with the customer or reached them, set a time with them, is on the way, arrived, is at the job, is working, or finished it. tech_items: ids of those from=technician items in technician_chat.
 2. customer_confirms: true when the customer says the technician called, texted or contacted them, came, arrived, is there, is working, or finished. A yes/"he did" to our team ASKING "did the technician contact/visit you?" counts. Never a confirmation: a bare ok/okay/"ok thx"/"okay, great"/thanks/sure/"will do" (even right after our question), a reply to our own announcement ("my guy will be there today and will call you"), and words about deliveries, parts or anyone else arriving (Amazon, the store, a package). customer_items: ids of those from=customer items in customer_chat.
-3. tech_completed: true when the technician, about THIS job, says the work is done, finished or completed (e.g. "job done", "finished at Mary's", "all set"). Not completed: "almost done", "done for today, coming back tomorrow", "will finish tomorrow", waiting for parts, a question, our team asking "is it done?", the customer's words. tech_completed_items: ids of those from=technician items in technician_chat.
+3. tech_completed: true when the technician, about THIS job, says the work is done, finished or completed (e.g. "job done", "finished at Mary's", "all set"), or says he sent our cut / our share (it is paid after the job). Not completed: the job done by another company or someone else, "almost done", "done for today, coming back tomorrow", "will finish tomorrow", waiting for parts, a question, our team asking "is it done?", the customer's words. tech_completed_items: ids of those from=technician items in technician_chat.
 4. blocked: true when the LATEST word from the technician or the customer says the job is not going ahead: the technician cannot reach the customer (no answer), declines or cannot do the job; the customer says the technician never called or did not show up, or the customer cancels, postpones, reschedules or puts the job on hold. A problem that was solved later (e.g. "no answer" then "talked to her, going at 3") is not blocked. block_items: ids of the from=technician or from=customer items that show it.
 
 Not a confirmation: the customer's first enquiry or questions about price, payment, availability or the service; scheduling talk before the visit that does not say the technician reached them; plans or promises ("I will call her", "going tomorrow"), questions ("did he call?"), negations ("haven't talked to him", "couldn't reach her"), a plain ok/yes to the job details or our offer, our team's words, call summaries. Judge meaning in context; other languages, slang and typos count. Never cite an item you were not sure is about JOB.
@@ -230,7 +295,7 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
   const transcript = buildJobStartTranscript(job);
   // Rules first: no words from either person means nothing to read.
   if (!transcript.some((item) => item.from === "technician" || item.from === "customer")) {
-    return { decision: "checked", reason: "No message or call from the technician or the customer yet." };
+    return { decision: "checked", reason: "No message or call from the technician or the customer yet.", rules_version: JOB_START_RULES_VERSION };
   }
   if (!apiKey) return { decision: "unavailable", reason: "AI provider is not configured. No status change." };
   const controller = new AbortController();
@@ -257,7 +322,8 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
           { role: "user", content: JSON.stringify({
             JOB: { job_id: job.job_id, customer_name: job.customer_name, address: job.address?.slice(0, 200) ?? null, service: job.service_type,
               technician: job.tech_name, scheduled_date: job.scheduled_date, scheduled_time_start: job.scheduled_time_start, scheduled_time_end: job.scheduled_time_end },
-            otherJobs: job.other_jobs, ITEMS: transcript,
+            // Phones and addresses of other jobs stay in the worker (job matching only).
+            otherJobs: job.other_jobs.map((other) => ({ job_id: other.job_id, customer_name: other.customer_name })), ITEMS: transcript,
           }) },
         ],
       }),
@@ -273,26 +339,55 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
       || !Array.isArray(content.tech_items) || !Array.isArray(content.customer_items) || !Array.isArray(content.block_items) || typeof content.reason !== "string") {
       return { decision: "unavailable", reason: "AI returned an invalid answer. No status change." };
     }
-    const reason = content.reason.trim().slice(0, 300);
+    const aiNote = content.reason.trim().slice(0, 300) || null;
     const techQuote = content.tech_confirms ? resolveQuote(transcript, content.tech_items, "technician", techConfirms) : null;
     const customerQuote = content.customer_confirms ? resolveQuote(transcript, content.customer_items, "customer", (item) => customerConfirms(item, transcript)) : null;
     const completedQuote = content.tech_completed ? resolveQuote(transcript, content.tech_completed_items, "technician", techCompleted) : null;
-    let blockQuote: string | null = null, blockSide: JobStartSide | null = null;
+    let blockQuote: string | null = null, blockSide: JobStartSide | null = null, blockAbout: "this_job" | "unknown" | null = null;
     if (content.blocked) {
-      // The technician's own words first, then the customer's.
-      blockQuote = resolveQuote(transcript, content.block_items, "technician", (item) => item.about !== "other_job");
-      blockSide = blockQuote ? "technician" : null;
-      if (!blockQuote) { blockQuote = resolveQuote(transcript, content.block_items, "customer"); blockSide = blockQuote ? "customer" : null; }
+      // The technician's own words first, then the customer's. A technician line
+      // from a part of his chat that names no job still stops a move (safety), but
+      // the server shows it as "check the chats", not as a problem with this job.
+      const techBlock = citedItem(transcript, content.block_items, "technician", (item) => item.about !== "other_job");
+      if (techBlock) { blockQuote = techBlock.text; blockSide = "technician"; blockAbout = techBlock.about === "this_job" ? "this_job" : "unknown"; }
+      else { blockQuote = resolveQuote(transcript, content.block_items, "customer"); blockSide = blockQuote ? "customer" : null; }
     }
-    // Say plainly when the AI's claim did not pass the rules, so its note is not read as the result.
+    // Claims the rules did not count, with why: kept for the check log, and said
+    // plainly so the AI's own note is never read as the result.
+    const rejected: NonNullable<JobStartResult["rejected"]> = [];
+    if (content.tech_confirms && !techQuote) rejected.push({ claim: "tech_confirms", why: whyNotCounted(transcript, content.tech_items, "technician") });
+    if (content.customer_confirms && !customerQuote) rejected.push({ claim: "customer_confirms", why: whyNotCounted(transcript, content.customer_items, "customer") });
+    if (content.tech_completed && !completedQuote) rejected.push({ claim: "tech_completed", why: whyNotCounted(transcript, content.tech_completed_items, "technician") });
+    if (content.blocked && !blockQuote) rejected.push({ claim: "blocked", why: "no_quote" });
     const dropped = [content.tech_confirms && !techQuote ? "the technician's" : null, content.customer_confirms && !customerQuote ? "the customer's" : null].filter(Boolean);
     const notes = [
       dropped.length ? `Not counted: ${dropped.join(" and ")} words did not clearly show contact about this job.` : null,
       content.tech_completed && !completedQuote ? "Not counted: the technician's words did not clearly say this job is completed." : null,
     ].filter(Boolean);
-    const note = notes.length ? `${notes.join(" ")} AI note: ${reason}` : reason;
-    return { decision: "checked", reason: (note || "Checked.").slice(0, 480), tech_quote: techQuote, customer_quote: customerQuote, completed_quote: completedQuote,
-      blocked: content.blocked, block_quote: blockQuote, block_side: blockSide };
-  } catch { return { decision: "unavailable", reason: "AI check failed or timed out. No status change." }; }
+    return { decision: "checked", reason: (notes.length ? notes.join(" ") : aiNote ?? "Checked.").slice(0, 480), ai_note: aiNote,
+      tech_quote: techQuote, customer_quote: customerQuote, completed_quote: completedQuote,
+      blocked: content.blocked, block_quote: blockQuote, block_side: blockSide, ...(blockAbout ? { block_about: blockAbout } : {}),
+      claims: { tech_confirms: content.tech_confirms, customer_confirms: content.customer_confirms, tech_completed: content.tech_completed, blocked: content.blocked },
+      rejected, rules_version: JOB_START_RULES_VERSION, model: JOB_START_MODEL };
+  } catch { return { decision: "unavailable", reason: "AI check failed or timed out. No status change.", rules_version: JOB_START_RULES_VERSION, model: JOB_START_MODEL }; }
   finally { clearTimeout(timer); }
+}
+
+/** The longest cited item from that person in their chat that passes keep. */
+function citedItem(transcript: JobStartItem[], ids: unknown, side: JobStartSide, keep: (item: JobStartItem) => boolean): JobStartItem | null {
+  const quote = resolveQuote(transcript, ids, side, keep);
+  if (!quote || !Array.isArray(ids)) return null;
+  return transcript.find((item) => ids.includes(item.id) && item.from === side && item.text.trim().slice(0, QUOTE_CHARS).trim() === quote) ?? null;
+}
+
+/** Why a claim's cited items did not count (for the check log; no chat text). */
+export function whyNotCounted(transcript: JobStartItem[], ids: unknown, side: JobStartSide): string {
+  const chat = side === "technician" ? "technician_chat" : "customer_chat";
+  const cited = Array.isArray(ids) ? transcript.filter((item) => ids.includes(item.id)) : [];
+  if (!cited.length) return "no_quote";
+  const theirs = cited.filter((item) => item.from === side && item.chat === chat);
+  if (!theirs.length) return "not_their_words";
+  if (side === "technician" && theirs.every((item) => item.about !== "this_job")) return "not_tied_to_this_job";
+  if (side === "customer" && theirs.every((item) => isAcknowledgementOnly(item.text))) return "acknowledgement_only";
+  return "wording";
 }

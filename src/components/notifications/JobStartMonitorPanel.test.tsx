@@ -4,12 +4,13 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JobStartMonitorPanel from "./JobStartMonitorPanel";
 
-const state = vi.hoisted(() => ({ role: "processor", fetch: vi.fn(), configure: vi.fn(), accept: vi.fn(), retry: vi.fn(), approvers: vi.fn(), success: vi.fn(), error: vi.fn() }));
+const state = vi.hoisted(() => ({ role: "processor", fetch: vi.fn(), configure: vi.fn(), accept: vi.fn(), retry: vi.fn(), approvers: vi.fn(), reject: vi.fn(), scorecard: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: state.role, user: { id: "synthetic" } }) }));
 vi.mock("@/lib/job-start-monitor", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/job-start-monitor")>()),
   fetchJobStartMonitor: state.fetch, configureJobStartMonitor: state.configure,
   acceptJobStartSuggestion: state.accept, retryJobStartCheck: state.retry, saveJobStartApprovers: state.approvers,
+  rejectJobStartResult: state.reject, fetchJobStartScorecard: state.scorecard,
 }));
 vi.mock("sonner", () => ({ toast: { success: state.success, error: state.error } }));
 
@@ -35,7 +36,8 @@ function expand() { const details = screen.getByText("AI Job in Progress").close
 beforeEach(() => {
   state.role = "processor";
   state.fetch.mockReset().mockResolvedValue(status);
-  for (const fn of [state.configure, state.accept, state.retry, state.approvers]) fn.mockReset().mockResolvedValue({ saved: true });
+  for (const fn of [state.configure, state.accept, state.retry, state.approvers, state.reject]) fn.mockReset().mockResolvedValue({ saved: true });
+  state.scorecard.mockReset();
   state.success.mockReset(); state.error.mockReset();
 });
 afterEach(cleanup);
@@ -57,8 +59,8 @@ it("reads nothing until expanded, then shows each outcome with the people's own 
   expect(screen.getByText("“Talked to Jane, heading there”")).toBeInTheDocument();
   expect(screen.getByText("“He never showed up”")).toBeInTheDocument();
   expect(screen.getByLabelText(/Set by AI: the customer confirmed/)).toHaveTextContent("AI");
-  // The AI's own note is labelled as such, never shown as the result.
-  expect(screen.getByText("Score 60% · AI note: Tech says he talked to her.")).toBeInTheDocument();
+  // The shown reason agrees with the result (20261231002800).
+  expect(screen.getByText("Score 60% · Tech says he talked to her.")).toBeInTheDocument();
   // Only the suggestion can be accepted; a blocked or already moved job cannot.
   expect(screen.getAllByRole("button", { name: "Move to Job in Progress" })).toHaveLength(1);
   // Processor has no mode control.
@@ -219,5 +221,97 @@ describe("AI approvers (manager request 2026-12-10)", () => {
     await waitFor(() => expect(state.error).toHaveBeenCalledWith("Only Admins and Processors can approve AI suggestions"));
     expect(state.success).not.toHaveBeenCalled();
     expect(screen.getByRole("checkbox", { name: /Jawad Processor/ })).toBeChecked();
+  });
+});
+
+// Trial review 2026-12-11 (20261231002800): measuring the AI and cutting noise.
+describe("check log, AI is wrong and the scorecard", () => {
+  it("shows the AI's own note apart from the counted reason", async () => {
+    state.fetch.mockResolvedValue({ ...status, rows: [{ ...suggested, result: { ...suggested.result,
+      reason: "Not counted: the customer's words did not clearly show contact about this job.", ai_note: "Both confirmed." } }] });
+    mount(); expand();
+    expect(await screen.findByText("Score 60% · Not counted: the customer's words did not clearly show contact about this job.")).toBeInTheDocument();
+    expect(screen.getByText("AI's own note (not the result): Both confirmed.")).toBeInTheDocument();
+  });
+  it("an AI approver marks a result wrong with a note; nothing else is changed", async () => {
+    const { invalidate } = mount(); expand();
+    const buttons = await screen.findAllByRole("button", { name: "AI is wrong" });
+    // Suggestion, AI move and problem can each be marked wrong.
+    expect(buttons).toHaveLength(3);
+    fireEvent.click(buttons[0]);
+    fireEvent.change(screen.getByLabelText("What was wrong? (optional)"), { target: { value: "He never came" } });
+    fireEvent.click(screen.getByRole("button", { name: "Mark AI result wrong" }));
+    await waitFor(() => expect(state.reject).toHaveBeenCalledWith(suggested.lead_id, { generation: 2, note: "He never came" }));
+    expect(state.accept).not.toHaveBeenCalled();
+    expect(state.success).toHaveBeenCalledWith(expect.stringContaining("marked wrong"));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["job-start-scorecard"] });
+  });
+  it("reports a refused mark (result changed) and refreshes instead of claiming success", async () => {
+    state.reject.mockRejectedValue(new Error("The AI result changed. Refresh and review it."));
+    mount(); expand();
+    fireEvent.click((await screen.findAllByRole("button", { name: "AI is wrong" }))[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Mark AI result wrong" }));
+    await waitFor(() => expect(state.error).toHaveBeenCalledWith("The AI result changed. Refresh and review it."));
+    expect(state.success).not.toHaveBeenCalled();
+    expect(state.fetch.mock.calls.length).toBeGreaterThan(1);
+  });
+  it("is not offered to someone who is not an AI approver, nor for a result already marked", async () => {
+    state.fetch.mockResolvedValue({ ...status, can_approve: false });
+    mount(); expand();
+    await screen.findByText("Customer reported a problem. Nothing was changed.");
+    expect(screen.queryByRole("button", { name: "AI is wrong" })).not.toBeInTheDocument();
+    cleanup();
+    state.fetch.mockResolvedValue({ ...status, rows: [{ ...suggested, result: { ...suggested.result, rejected_by: "Ibraheem" } }] });
+    mount(); expand();
+    expect(await screen.findByText("Marked wrong by Ibraheem. Nothing was changed by the AI result.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "AI is wrong" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).not.toBeInTheDocument();
+  });
+  it("Admin changes only the automatic moves they touched, with a reason", async () => {
+    state.role = "admin";
+    state.fetch.mockResolvedValue({ ...status, can_configure: true, auto_job_in_progress: true, auto_payment_pending: true });
+    mount(); expand();
+    expect(await screen.findByText(/Automatic: Job in Progress/)).toBeInTheDocument();
+    const box = screen.getByLabelText("Payment Pending when the technician says completed");
+    expect(box).toBeChecked();
+    expect(screen.getByRole("button", { name: "Save setting" })).toBeDisabled();
+    fireEvent.click(box);
+    fireEvent.change(screen.getByLabelText("Reason for the change"), { target: { value: "Payment Pending stays manual for now" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save setting" }));
+    await waitFor(() => expect(state.configure).toHaveBeenCalledWith({ mode: "on", reason: "Payment Pending stays manual for now",
+      expectedChangedAt: status.changed_at, autoPaymentPending: false }));
+  });
+  it("Admin opens the scorecard on demand; it shows gates and wrong / missed jobs", async () => {
+    state.role = "admin";
+    state.fetch.mockResolvedValue({ ...status, can_configure: true });
+    state.scorecard.mockResolvedValue({ days: 14, checks: 49, unavailable: 0, shared_quotes: 1,
+      by_decision: [{ decision: "completed", total: 4, right_n: 4, wrong: 0, missed: 0, open: 0 }],
+      gates: [{ rule: "payment_pending", judged: 4, right_n: 4, wrong: 0, missed: 3, recall: 0.57, ready: false, needs: "At least 20 judged." },
+        { rule: "job_in_progress", judged: 0, right_n: 0, wrong: 0, ready: false, needs: "At least 15 judged." }],
+      review: [{ lead_id: "16500000-0000-4000-8000-0000000000e1", job_id: "SYN-E", decision: "not_yet", verdict: "missed", status_at_check: "scheduled",
+        outcome_status: "payment_pending", checked_at: "2026-12-10T16:00:00Z", reviewed_by_name: null, review_note: null, quote: null }] });
+    mount(); expand();
+    const summary = await screen.findByText("AI accuracy (last 14 days)");
+    expect(state.scorecard).not.toHaveBeenCalled();
+    const details = summary.closest("details")!; details.open = true; fireEvent(details, new Event("toggle"));
+    expect(await screen.findByText(/49 checks/)).toBeInTheDocument();
+    expect(state.scorecard).toHaveBeenCalledWith(14);
+    expect(screen.getByText(/caught 57% of the office's moves/)).toBeInTheDocument();
+    expect(screen.getAllByText("not ready")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "SYN-E" })).toHaveAttribute("href", "/leads/16500000-0000-4000-8000-0000000000e1");
+  });
+  it("shows a scorecard failure with a retry", async () => {
+    state.role = "admin";
+    state.fetch.mockResolvedValue({ ...status, can_configure: true });
+    state.scorecard.mockRejectedValue(new Error("Admin only"));
+    mount(); expand();
+    const details = (await screen.findByText("AI accuracy (last 14 days)")).closest("details")!;
+    details.open = true; fireEvent(details, new Event("toggle"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Admin only");
+  });
+  it("Processor gets no scorecard", async () => {
+    mount(); expand();
+    await screen.findByText("Customer reported a problem. Nothing was changed.");
+    expect(screen.queryByText("AI accuracy (last 14 days)")).not.toBeInTheDocument();
   });
 });
