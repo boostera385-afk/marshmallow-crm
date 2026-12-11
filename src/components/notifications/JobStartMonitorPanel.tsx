@@ -10,8 +10,8 @@ import { backgroundInterval } from "@/lib/overload-guard";
 import { formatDateTime } from "@/lib/date-time-format";
 import AiStatusBadge from "@/components/leads/AiStatusBadge";
 import {
-  acceptJobStartSuggestion, configureJobStartMonitor, jobStartAcceptTarget, fetchJobStartMonitor, jobStartSummary, retryJobStartCheck,
-  saveJobStartApprovers, type JobStartMode, type JobStartRow, type JobStartStatus,
+  acceptJobStartSuggestion, canRejectJobStart, configureJobStartMonitor, fetchJobStartScorecard, jobStartAcceptTarget, fetchJobStartMonitor,
+  jobStartSummary, rejectJobStartResult, retryJobStartCheck, saveJobStartApprovers, type JobStartMode, type JobStartRow, type JobStartStatus,
 } from "@/lib/job-start-monitor";
 
 const PAGE = 20;
@@ -19,8 +19,13 @@ const selectClass = "h-10 w-full rounded-md border bg-background px-3 text-sm";
 const MODE_LABELS: Record<JobStartMode, string> = {
   off: "Off — no checks, no status changes",
   trial: "Trial — AI checks and suggests; it never moves a job by itself",
-  on: "On — customer confirmed: AI moves the job; technician only: suggestion for a person; technician says completed: AI moves it to Payment Pending",
+  on: "On — the automatic moves ticked below happen by themselves; everything else waits for an AI approver",
 };
+const DECISION_LABELS: Record<string, string> = {
+  completed: "Technician said completed", confirmed: "Customer confirmed", suggested: "Technician only (suggestion)",
+  blocked: "Problem reported", not_yet: "Nothing yet", needs_review: "Check the chats", unavailable: "AI unavailable",
+};
+const statusLabel = (status: string | null) => status ? status.replace(/_/g, " ") : "no change yet";
 
 function Quote({ who, text }: { who: string; text: string }) {
   return <blockquote className="border-l-2 pl-2 text-sm"><span className="text-xs font-medium not-italic text-muted-foreground">{who}: </span><span className="italic">“{text}”</span></blockquote>;
@@ -29,16 +34,23 @@ function Quote({ who, text }: { who: string; text: string }) {
 const approverNames = (data: Pick<JobStartStatus, "approvers">) => data.approvers.map((person) => person.name).join(", ") || "no one";
 
 function JobRow({ job, refresh, canApprove, approvers }: { job: JobStartRow; refresh: () => void; canApprove: boolean; approvers: string }) {
-  const [busy, setBusy] = useState<"accept" | "retry" | null>(null);
+  const [busy, setBusy] = useState<"accept" | "retry" | "reject" | null>(null);
+  const [rejecting, setRejecting] = useState(false);
+  const [note, setNote] = useState("");
   const r = job.result;
   const target = jobStartAcceptTarget(job);
   const canAccept = target !== null;
+  const canReject = canApprove && canRejectJobStart(job);
   const targetLabel = target === "payment_pending" ? "Payment Pending" : "Job in Progress";
-  const run = async (action: "accept" | "retry") => {
+  const run = async (action: "accept" | "retry" | "reject") => {
     if (busy) return;
     setBusy(action);
     try {
       if (action === "accept" && target) { await acceptJobStartSuggestion(job.lead_id, job.generation, target); toast.success(`${job.job_id} moved to ${targetLabel}`); }
+      else if (action === "reject") {
+        await rejectJobStartResult(job.lead_id, { generation: job.generation, note });
+        setRejecting(false); setNote(""); toast.success(`AI result for ${job.job_id} marked wrong. Fix the status by hand if needed.`);
+      }
       else { await retryJobStartCheck(job.lead_id); toast.success("Check queued"); }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save. Retry.");
@@ -53,7 +65,9 @@ function JobRow({ job, refresh, canApprove, approvers }: { job: JobStartRow; ref
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">{job.status.replace(/_/g, " ")}<AiStatusBadge lead={{ id: job.lead_id, status: job.status, status_source: job.status_source }} />{job.tech_name ? ` · Tech: ${job.tech_name}` : ""}</span>
     </div>
     <p className="text-sm">{jobStartSummary(job)}</p>
-    {r && r.decision !== "unavailable" && <p className="text-xs text-muted-foreground">Score {r.score}%{r.reason ? ` · ${/^(Not counted|AI reported)/.test(r.reason) ? r.reason : `AI note: ${r.reason}`}` : ""}</p>}
+    {r && r.decision !== "unavailable" && <p className="text-xs text-muted-foreground">Score {r.score}%{r.reason ? ` · ${r.reason}` : ""}</p>}
+    {/* The AI's own sentence can claim more than the rules counted: shown apart, never as the result. */}
+    {r?.ai_note && r.ai_note !== r.reason && <p className="text-xs italic text-muted-foreground">AI's own note (not the result): {r.ai_note}</p>}
     {r?.tech_quote && <Quote who="Technician" text={r.tech_quote} />}
     {r?.customer_quote && <Quote who="Customer" text={r.customer_quote} />}
     {r?.completed_quote && <Quote who="Technician (completed)" text={r.completed_quote} />}
@@ -63,8 +77,67 @@ function JobRow({ job, refresh, canApprove, approvers }: { job: JobStartRow; ref
       {canAccept && !canApprove && <p className="text-xs text-muted-foreground">Waiting for the AI approver ({approvers}) to move it to {targetLabel}.</p>}
       {canAccept && canApprove && <Button size="sm" disabled={busy !== null} onClick={() => { void run("accept"); }}>{busy === "accept" ? "Moving…" : `Move to ${targetLabel}`}</Button>}
       {(job.status === "scheduled" || job.status === "job_in_progress") && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => { void run("retry"); }}>{busy === "retry" ? "Queuing…" : "Check again"}</Button>}
+      {canReject && !rejecting && <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setRejecting(true)}>AI is wrong</Button>}
     </div>
+    {rejecting && <div className="space-y-2 rounded-md border p-2">
+      <Label htmlFor={`job-start-reject-${job.lead_id}`}>What was wrong? (optional)</Label>
+      <Textarea id={`job-start-reject-${job.lead_id}`} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
+      <p className="text-xs text-muted-foreground">This only marks the AI result wrong for the accuracy score. It does not change the job's status.</p>
+      <div className="flex gap-2">
+        <Button size="sm" variant="destructive" disabled={busy !== null} onClick={() => { void run("reject"); }}>{busy === "reject" ? "Saving…" : "Mark AI result wrong"}</Button>
+        <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => { setRejecting(false); setNote(""); }}>Cancel</Button>
+      </div>
+    </div>}
   </article>;
+}
+
+/** Admin only: how right the AI was, from every check and what the office did next (20261231002800). */
+function Scorecard() {
+  const { user, role } = useAuth();
+  const [open, setOpen] = useState(false);
+  const days = 14;
+  const query = useQuery({
+    queryKey: ["job-start-scorecard", user?.id, role, days], queryFn: () => fetchJobStartScorecard(days),
+    enabled: open, staleTime: 60_000,
+  });
+  const data = query.data;
+  return <details className="rounded-lg border p-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
+    <summary className="cursor-pointer text-sm font-medium">AI accuracy (last {days} days)</summary>
+    <div className="mt-3 space-y-3">
+      <p className="text-xs text-muted-foreground">Each check is judged by what happened next: the AI approver's Accept or "AI is wrong", otherwise the job's next status change by a person. "Missed" means the office moved the job and the AI had not called it.</p>
+      {query.isError ? <p role="alert" className="text-sm text-destructive">{query.error.message} <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}>Retry</Button></p>
+        : !data ? <p role="status">Loading…</p> : <>
+          <p className="text-sm">{data.checks} checks · {data.unavailable} AI unavailable · {data.shared_quotes} technician messages refused for being about two jobs</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">AI results by decision</caption>
+              <thead><tr className="text-xs text-muted-foreground"><th scope="col" className="py-1 pr-3">Decision</th><th scope="col" className="pr-3">Total</th><th scope="col" className="pr-3">Right</th><th scope="col" className="pr-3">Wrong</th><th scope="col" className="pr-3">Missed</th><th scope="col">Waiting</th></tr></thead>
+              <tbody>{data.by_decision.map((row) => <tr key={row.decision} className="border-t">
+                <th scope="row" className="py-1 pr-3 font-normal">{DECISION_LABELS[row.decision] ?? row.decision}</th>
+                <td className="pr-3">{row.total}</td><td className="pr-3">{row.right_n}</td><td className="pr-3">{row.wrong}</td><td className="pr-3">{row.missed}</td><td>{row.open}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <ul className="space-y-1 text-sm">
+            {data.gates.map((gate) => <li key={gate.rule}>
+              <strong>{gate.rule === "payment_pending" ? "Automatic Payment Pending" : "Automatic Job in Progress (customer confirmed)"}:</strong>{" "}
+              <span className={gate.ready ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{gate.ready ? "ready to turn on (your decision)" : "not ready"}</span>
+              {` · ${gate.judged} judged, ${gate.wrong} wrong`}{gate.recall != null ? ` · caught ${Math.round(gate.recall * 100)}% of the office's moves` : ""}
+              <span className="block text-xs text-muted-foreground">Needs: {gate.needs}</span>
+            </li>)}
+            <li className="text-xs text-muted-foreground">Technician-only results always stay suggestions for a person.</li>
+          </ul>
+          {data.review.length > 0 && <div className="space-y-1">
+            <p className="text-sm font-medium">Latest wrong and missed</p>
+            <ul className="space-y-1 text-sm">{data.review.map((item) => <li key={`${item.lead_id}-${item.checked_at}`}>
+              <Link className="text-primary hover:underline" to={`/leads/${item.lead_id}`}>{item.job_id ?? "Job"}</Link>
+              {` · ${DECISION_LABELS[item.decision] ?? item.decision} → ${item.verdict === "missed" ? "missed" : "wrong"} (office: ${statusLabel(item.outcome_status)})`}
+              {item.review_note ? ` · “${item.review_note}”` : ""}
+            </li>)}</ul>
+          </div>}
+        </>}
+    </div>
+  </details>;
 }
 
 type ApproverOption = NonNullable<JobStartStatus["approver_options"]>[number];
@@ -111,6 +184,8 @@ export default function JobStartMonitorPanel() {
   const [open, setOpen] = useState(false);
   const [offset, setOffset] = useState(0);
   const [mode, setMode] = useState<JobStartMode | null>(null);
+  const [autoJip, setAutoJip] = useState<boolean | null>(null);
+  const [autoPp, setAutoPp] = useState<boolean | null>(null);
   const [draftRevision, setDraftRevision] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
@@ -121,15 +196,21 @@ export default function JobStartMonitorPanel() {
   if (!allowed) return null;
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ["job-start-monitor"] });
+    void client.invalidateQueries({ queryKey: ["job-start-scorecard"] });
     void client.invalidateQueries({ queryKey: ["leads"] });
     void client.invalidateQueries({ queryKey: ["lead"] });
   };
+  const discard = () => { setMode(null); setAutoJip(null); setAutoPp(null); setDraftRevision(null); setReason(""); };
+  const startDraft = () => setDraftRevision((previous) => previous ?? query.data?.changed_at ?? null);
+  const dirty = mode !== null || autoJip !== null || autoPp !== null;
   const save = async () => {
-    if (!query.data || saving || !mode) return;
+    if (!query.data || saving || !dirty) return;
     setSaving(true);
     try {
-      await configureJobStartMonitor({ mode, reason, expectedChangedAt: draftRevision ?? query.data.changed_at });
-      setMode(null); setDraftRevision(null); setReason(""); refresh(); toast.success("AI Job in Progress setting saved");
+      // Only the automatic moves the Admin changed are sent; the server keeps the rest.
+      await configureJobStartMonitor({ mode: mode ?? query.data.mode, reason, expectedChangedAt: draftRevision ?? query.data.changed_at,
+        ...(autoJip === null ? {} : { autoJobInProgress: autoJip }), ...(autoPp === null ? {} : { autoPaymentPending: autoPp }) });
+      discard(); refresh(); toast.success("AI Job in Progress setting saved");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save the setting"); }
     finally { setSaving(false); }
   };
@@ -141,23 +222,33 @@ export default function JobStartMonitorPanel() {
       {query.isError ? <p role="alert" className="text-sm text-destructive">{query.error.message} <Button variant="outline" size="sm" onClick={refresh}>Retry</Button></p>
         : !data ? <p role="status">Loading…</p> : <>
           <p className="text-sm">Setting: <strong>{MODE_LABELS[data.mode]}</strong> · {data.daily_checks}/{data.daily_limit} AI checks today</p>
+          {data.mode === "on" && <p className="text-sm">Automatic: Job in Progress <strong>{data.auto_job_in_progress ? "yes" : "no (approval)"}</strong> · Payment Pending <strong>{data.auto_payment_pending ? "yes" : "no (approval)"}</strong>. A completion said after a reported problem always waits for approval.</p>}
           <p className="text-sm">AI approvals: <strong>{approverNames(data)}</strong>{data.approvers_default ? " (all Admins)" : ""}. Only they get the AI pop-ups and can move a job from an AI suggestion. Anyone allowed can still change a status by hand.</p>
           {data.ingestion_paused && <p role="status" className="text-sm text-destructive">Quo ingestion is paused. No checks or status changes run.</p>}
           {data.cooldown_until && Date.parse(data.cooldown_until) > Date.now() && <p role="status" className="text-sm">AI provider cooldown until {formatDateTime(data.cooldown_until)}.</p>}
           {data.can_configure && <div className="space-y-2 rounded-lg border p-3">
             {draftRevision && draftRevision !== data.changed_at && <p role="alert" className="text-sm text-destructive">Another Admin changed this setting. Discard your draft to see it. Off always works.</p>}
             <Label htmlFor="job-start-mode">Mode</Label>
-            <select id="job-start-mode" className={selectClass} value={mode ?? data.mode} onChange={(event) => { setDraftRevision((previous) => previous ?? data.changed_at); setMode(event.target.value as JobStartMode); }}>
+            <select id="job-start-mode" className={selectClass} value={mode ?? data.mode} onChange={(event) => { startDraft(); setMode(event.target.value as JobStartMode); }}>
               {(Object.keys(MODE_LABELS) as JobStartMode[]).map((key) => <option key={key} value={key}>{MODE_LABELS[key]}</option>)}
             </select>
+            <fieldset className="space-y-1">
+              <legend className="text-sm font-medium">Automatic in mode On</legend>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={autoJip ?? data.auto_job_in_progress}
+                onChange={(event) => { startDraft(); setAutoJip(event.target.checked); }} />Job in Progress when the customer confirms</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={autoPp ?? data.auto_payment_pending}
+                onChange={(event) => { startDraft(); setAutoPp(event.target.checked); }} />Payment Pending when the technician says completed</label>
+              <p className="text-xs text-muted-foreground">Unticked moves send an approval to the AI approvers instead. Check AI accuracy below before ticking one.</p>
+            </fieldset>
             <Label htmlFor="job-start-reason">Reason for the change</Label>
             <Textarea id="job-start-reason" value={reason} maxLength={2000} onChange={(event) => setReason(event.target.value)} />
             <div className="flex gap-2">
-              <Button disabled={saving || reason.trim().length < 10 || !mode} onClick={() => { void save(); }}>{saving ? "Saving…" : "Save setting"}</Button>
-              {draftRevision && <Button variant="ghost" disabled={saving} onClick={() => { setMode(null); setDraftRevision(null); setReason(""); }}>Discard draft</Button>}
+              <Button disabled={saving || reason.trim().length < 10 || !dirty} onClick={() => { void save(); }}>{saving ? "Saving…" : "Save setting"}</Button>
+              {draftRevision && <Button variant="ghost" disabled={saving} onClick={discard}>Discard draft</Button>}
             </div>
           </div>}
           {data.can_configure && data.approver_options && <ApproverEditor options={data.approver_options} onSaved={refresh} />}
+          {data.can_configure && <Scorecard />}
           <div className="grid gap-3 lg:grid-cols-2">{data.rows.map((job) => <JobRow key={job.lead_id} job={job} refresh={refresh} canApprove={data.can_approve} approvers={approverNames(data)} />)}</div>
           {!data.rows.length && <p role="status" className="text-sm text-muted-foreground">No job has been checked yet.</p>}
           <nav aria-label="AI Job in Progress pages" className="flex items-center justify-center gap-3">

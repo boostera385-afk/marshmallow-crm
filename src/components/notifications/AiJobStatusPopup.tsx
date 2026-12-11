@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUpRight, CheckCircle2, Sparkles, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAiJobAlerts } from "@/hooks/useAiJobAlerts";
-import { acceptJobStartSuggestion } from "@/lib/job-start-monitor";
+import { acceptJobStartSuggestion, rejectJobStartResult } from "@/lib/job-start-monitor";
 import { suggestionTarget, type AiJobAlertItem } from "@/lib/ai-job-alerts";
 import { useNotificationPopupSlot } from "./popup-slot";
 
@@ -35,6 +35,7 @@ export default function AiJobStatusPopup() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const [moving, setMoving] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
   const visible = useNotificationPopupSlot("aiJobStatus", eligible && items.length > 0);
   if (!visible) return null;
 
@@ -67,6 +68,26 @@ export default function AiJobStatusPopup() {
       void refresh();
     } finally {
       setMoving(false);
+    }
+  };
+
+  // The approver says the AI result is wrong (20261231002800): counted in the AI
+  // accuracy score; the job's status is not changed.
+  const reject = async () => {
+    if (rejecting || moving || !item.leadId) return;
+    setRejecting(true);
+    try {
+      await rejectJobStartResult(item.leadId);
+      toast.success(`AI result for ${item.jobId ?? item.customerName} marked wrong. Fix the status by hand if needed.`);
+      void client.invalidateQueries({ queryKey: ["job-start-monitor"] });
+      void client.invalidateQueries({ queryKey: ["job-start-scorecard"] });
+      void markRead(item.notificationIds);
+    } catch (error) {
+      // Not saved: keep the card so the user can retry, open the lead or dismiss it.
+      toast.error(error instanceof Error ? error.message : "Could not save. Retry.");
+      void refresh();
+    } finally {
+      setRejecting(false);
     }
   };
 
@@ -111,7 +132,7 @@ export default function AiJobStatusPopup() {
                 )}
                 <div className="mt-4 flex flex-wrap items-center gap-2.5">
                   {canMove && (
-                    <button type="button" disabled={moving} onClick={() => { void move(); }}
+                    <button type="button" disabled={moving || rejecting} onClick={() => { void move(); }}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-[13px] font-semibold text-white shadow-sm transition-all hover:bg-violet-700 disabled:opacity-60">
                       {moving ? "Moving…" : `Move to ${targetLabel}`}
                     </button>
@@ -120,6 +141,12 @@ export default function AiJobStatusPopup() {
                     <button type="button" onClick={openLead}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2 text-[13px] font-semibold text-foreground transition-colors hover:bg-muted">
                       Open lead <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                  {item.leadId && (
+                    <button type="button" disabled={moving || rejecting} onClick={() => { void reject(); }}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2 text-[13px] font-semibold text-destructive transition-colors hover:bg-muted disabled:opacity-60">
+                      {rejecting ? "Saving…" : "AI is wrong"}
                     </button>
                   )}
                   <button type="button" onClick={dismiss}

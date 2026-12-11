@@ -40,7 +40,12 @@ try {
     "supabase/migrations/20261231002200_ai_job_trial_after_review.sql", "supabase/tests/171_ai_job_customer_rule_trial_approvals.sql",
     // AI approvers (twice): 171 covers the Admin + Processor approvals before it.
     "supabase/migrations/20261231002500_ai_job_approvers.sql", "supabase/migrations/20261231002500_ai_job_approvers.sql",
-    "supabase/tests/172_ai_job_approvers.sql"]) {
+    "supabase/tests/172_ai_job_approvers.sql",
+    // Check log, noise fixes and per-rule automatic moves (twice); then the
+    // approvers harness again on the new functions (171 predates approvers), then 173.
+    "supabase/migrations/20261231002800_ai_job_check_log_and_noise_fixes.sql",
+    "supabase/migrations/20261231002800_ai_job_check_log_and_noise_fixes.sql",
+    "supabase/tests/172_ai_job_approvers.sql", "supabase/tests/173_ai_job_check_log.sql"]) {
     if (file.includes("/migrations/")) { await db.exec(await sql(file)); continue; }
     const results = await db.exec(await sql(file));
     const checks = results.flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");

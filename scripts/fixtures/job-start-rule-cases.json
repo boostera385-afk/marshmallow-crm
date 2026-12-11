@@ -1,0 +1,711 @@
+[
+ {
+  "id": "done-venmo-if",
+  "note": "A condition in another sentence no longer vetoes the completion (LD-K6M8FG)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "Job completed. They paid venmo if you have that",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "done-sent-cut",
+  "note": "'Project complete' plus the share sent (LD-LNMGGV)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "Project complete.\nAll went well and I've sent over your cut.",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "done-check",
+  "note": "Completion with a payment remark (LD-XK29K4)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "It's done but they wrote a check",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "other-company",
+  "note": "Done by another company is not our completion (LD-U1A1G5)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "No, they said they already have it done by other company",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "halfway",
+  "note": "Half done, coming back: contact yes, completed no (LD-49P8NF)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": false,
+   "tech_contact": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "Halfway done have to come back tomorrow because they need more wire clips",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "working",
+  "note": "Working on it (LD-NL31OK)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "tech_contact": true,
+   "completed": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "I'm working on it.",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "on-my-way",
+  "note": "Called and on the way (LD-3ZSM2Y)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "tech_contact": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "I called and let them know im on my way 55mins eta",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "will-call",
+  "note": "A plan to call is not contact (LD-3VANVA)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "tech_contact": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "I'll give the customer a call, let him know I'll be there between seven and nine.",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "call-now",
+  "note": "'I'll call the customer now' is a plan (LD-8Y0Z41)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "tech_contact": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "Got it I'll call the customer now",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "bare-completed-anchor",
+  "note": "A bare 'Completed' counts when the details message ties it to this job (LD-K974D9)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "them",
+    "Completed",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "bare-completed-no-anchor",
+  "note": "Without any job named, a bare 'Completed' cannot be tied to this job",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": false
+  },
+  "tech": [
+   [
+    "them",
+    "Completed",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "tag-this",
+  "note": "'Job #7 done' follows this job's Customer # 7 tag",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "us",
+    "*Customer # 8*\nCustomer name: Quinn Other\nCustomer number: (555) 010-9999",
+    "2026-12-03T10:00:00Z"
+   ],
+   [
+    "them",
+    "Received",
+    "2026-12-03T11:00:00Z"
+   ],
+   [
+    "them",
+    "Job #7 done",
+    "2026-12-03T12:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "tag-other",
+  "note": "'#8 completed' is the other job's tag",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "us",
+    "*Customer # 8*\nCustomer name: Quinn Other\nCustomer number: (555) 010-9999",
+    "2026-12-03T10:00:00Z"
+   ],
+   [
+    "them",
+    "#8 completed",
+    "2026-12-03T11:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "other-details-then-done",
+  "note": "After another job's details, a generic 'done' is that job's",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "completed": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "tech": [
+   [
+    "us",
+    "*Customer # 8*\nCustomer name: Quinn Other\nCustomer number: (555) 010-9999",
+    "2026-12-03T10:00:00Z"
+   ],
+   [
+    "them",
+    "Done",
+    "2026-12-03T11:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "cust-ok-thanks",
+  "note": "A bare acknowledgement is not a confirmation (LD-75VCHR)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "customer_contact": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "customer": [
+   [
+    "us",
+    "Hi Alice, my guy will be there between 9 and 11 and will call you before arriving",
+    "2026-12-03T10:00:00Z"
+   ],
+   [
+    "them",
+    "Ok thanks",
+    "2026-12-03T11:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "cust-working",
+  "note": "The customer says they are working (LD-VQ65TJ)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "customer_contact": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "customer": [
+   [
+    "us",
+    "Hi, did my guy visit you?",
+    "2026-12-03T10:00:00Z"
+   ],
+   [
+    "them",
+    "Yes, they are here. Working already",
+    "2026-12-03T11:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "cust-you-texted",
+  "note": "'You had texted me' is our office, not the technician (LD-XKTS71)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "customer_contact": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "customer": [
+   [
+    "them",
+    "You had texted me earlier about my garage door.",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "cust-he-texted",
+  "note": "The customer says the technician texted (LD-YZ6SA5)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "customer_contact": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "customer": [
+   [
+    "them",
+    "He txt me recently saying he was on his way",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "cust-yes-question",
+  "note": "A short yes to our question about contact counts",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "customer_contact": true
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "customer": [
+   [
+    "us",
+    "Did the technician call you?",
+    "2026-12-03T10:00:00Z"
+   ],
+   [
+    "them",
+    "Yes",
+    "2026-12-03T11:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "cust-yes-announcement",
+  "note": "A yes to our announcement does not",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "customer_contact": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "customer": [
+   [
+    "us",
+    "My guy will call you before he comes, is that ok?",
+    "2026-12-03T10:00:00Z"
+   ],
+   [
+    "them",
+    "Yes",
+    "2026-12-03T11:00:00Z"
+   ]
+  ]
+ },
+ {
+  "id": "cust-amazon",
+  "note": "A delivery arriving is not the technician (LD-AYNEXA review)",
+  "job": {
+   "job_id": "SYN-1",
+   "customer_name": "Alice Sample",
+   "customer_phone": "5550102000",
+   "other_jobs": [
+    {
+     "job_id": "SYN-2",
+     "customer_name": "Quinn Other",
+     "customer_phone": "5550109999",
+     "address": null
+    }
+   ]
+  },
+  "expect": {
+   "customer_contact": false
+  },
+  "tech_details": [
+   "us",
+   "*Customer # 7*\nCustomer name: Alice Sample\nCustomer number: (555) 010-2000",
+   "2026-12-01T09:00:00Z"
+  ],
+  "customer": [
+   [
+    "them",
+    "They didn't have it, Amazon arrived late",
+    "2026-12-03T10:00:00Z"
+   ]
+  ]
+ }
+]

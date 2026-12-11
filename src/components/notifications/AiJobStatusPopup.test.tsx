@@ -7,10 +7,10 @@ import AiJobStatusPopup from "./AiJobStatusPopup";
 import { NotificationPopupProvider, useNotificationPopupSlot } from "./popup-slot";
 
 const state = vi.hoisted(() => ({
-  eligible: true, items: [] as AiJobAlertItem[], markRead: vi.fn(), refresh: vi.fn(), accept: vi.fn(), success: vi.fn(), error: vi.fn(), navigate: vi.fn(),
+  eligible: true, items: [] as AiJobAlertItem[], markRead: vi.fn(), refresh: vi.fn(), accept: vi.fn(), reject: vi.fn(), success: vi.fn(), error: vi.fn(), navigate: vi.fn(),
 }));
 vi.mock("@/hooks/useAiJobAlerts", () => ({ useAiJobAlerts: () => ({ eligible: state.eligible, items: state.items, markRead: state.markRead, refresh: state.refresh }) }));
-vi.mock("@/lib/job-start-monitor", () => ({ acceptJobStartSuggestion: state.accept }));
+vi.mock("@/lib/job-start-monitor", () => ({ acceptJobStartSuggestion: state.accept, rejectJobStartResult: state.reject }));
 vi.mock("sonner", () => ({ toast: { success: state.success, error: state.error } }));
 vi.mock("react-router-dom", async (importOriginal) => ({ ...(await importOriginal<typeof import("react-router-dom")>()), useNavigate: () => state.navigate }));
 
@@ -36,6 +36,7 @@ beforeEach(() => {
   for (const fn of [state.markRead, state.refresh, state.success, state.error, state.navigate]) fn.mockReset();
   state.markRead.mockResolvedValue(undefined);
   state.accept.mockReset().mockResolvedValue({ saved: true });
+  state.reject.mockReset().mockResolvedValue({ saved: true });
 });
 afterEach(cleanup);
 
@@ -119,5 +120,32 @@ describe("AI job status pop-up", () => {
     mount();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("Job in Progress reminder")).toBeInTheDocument();
+  });
+});
+
+// 20261231002800: the approver can say the AI was wrong from the pop-up.
+describe("AI is wrong from the pop-up", () => {
+  it("marks the AI result wrong, never moves the job, and closes the card only after it saved", async () => {
+    const { invalidate } = mount();
+    fireEvent.click(screen.getByRole("button", { name: "AI is wrong" }));
+    await waitFor(() => expect(state.reject).toHaveBeenCalledWith("lead-1"));
+    expect(state.accept).not.toHaveBeenCalled();
+    expect(state.success).toHaveBeenCalledWith(expect.stringContaining("MM-1 marked wrong"));
+    expect(state.markRead).toHaveBeenCalledWith(["n1", "n2"]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["job-start-scorecard"] });
+  });
+  it("keeps the card and shows the server's reason when it is refused", async () => {
+    state.reject.mockRejectedValue(new Error("Only the AI approver can mark AI results wrong"));
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "AI is wrong" }));
+    await waitFor(() => expect(state.error).toHaveBeenCalledWith("Only the AI approver can mark AI results wrong"));
+    expect(state.markRead).not.toHaveBeenCalled();
+    expect(state.refresh).toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+  it("is offered for a job the AI moved, too", () => {
+    state.items = [payment];
+    mount();
+    expect(screen.getByRole("button", { name: "AI is wrong" })).toBeEnabled();
   });
 });

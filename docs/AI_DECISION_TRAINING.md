@@ -56,3 +56,9 @@ proposed for Trial one by one.
 ## Rollback
 Quick stop: Recording off in the panel. Full removal: see the migration footer
 (dropping the tables deletes the collected examples). No lead data is changed.
+
+## AI Job in Progress has its own check log (2026-12-11)
+The AI Job in Progress check is judged by `job_start_check_log` (migration
+`20261231002800`), not by `ai_shadow_predictions`: it must also score "nothing yet"
+results (to count missed jobs), keep the claims the rules refused, and work while
+recording is off. Both judge the same way: the next status change by a person.

@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: state.rpc } }));
-import { acceptJobStartSuggestion, fetchAiStatusExplanation, fetchJobStartMonitor, jobStartAcceptTarget, jobStartSummary, saveJobStartApprovers } from "@/lib/job-start-monitor";
+import {
+  acceptJobStartSuggestion, canRejectJobStart, configureJobStartMonitor, fetchAiStatusExplanation, fetchJobStartMonitor, fetchJobStartScorecard,
+  jobStartAcceptTarget, jobStartSummary, rejectJobStartResult, saveJobStartApprovers,
+} from "@/lib/job-start-monitor";
 
 beforeEach(() => state.rpc.mockReset());
 
@@ -126,5 +129,58 @@ describe("Trial approvals (20261231002300)", () => {
     state.rpc.mockResolvedValue({ data: { saved: true, status: "payment_pending" }, error: null });
     await acceptJobStartSuggestion("16500000-0000-4000-8000-0000000000c1", undefined, "payment_pending");
     expect(state.rpc).toHaveBeenCalledWith("job_start_monitor", { p_input: { action: "accept", leadId: "16500000-0000-4000-8000-0000000000c1", to: "payment_pending" } });
+  });
+});
+
+// 20261231002800: check log, "AI is wrong", scorecard, automatic moves.
+describe("trial review fixes", () => {
+  const lead = "16500000-0000-4000-8000-0000000000c1";
+  it("marks a result wrong with the revision and a trimmed note; an empty note is not sent", async () => {
+    state.rpc.mockResolvedValue({ data: { saved: true }, error: null });
+    await rejectJobStartResult(lead, { generation: 4, note: "  He never came  " });
+    expect(state.rpc).toHaveBeenLastCalledWith("job_start_monitor", { p_input: { action: "reject", leadId: lead, generation: 4, note: "He never came" } });
+    await rejectJobStartResult(lead, { note: "   " });
+    expect(state.rpc).toHaveBeenLastCalledWith("job_start_monitor", { p_input: { action: "reject", leadId: lead } });
+  });
+  it("keeps the server's refusal", async () => {
+    state.rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "Only the AI approver can mark AI results wrong" } });
+    await expect(rejectJobStartResult(lead)).rejects.toThrow("Only the AI approver can mark AI results wrong");
+  });
+  it("sends automatic moves only when given", async () => {
+    state.rpc.mockResolvedValue({ data: { saved: true }, error: null });
+    await configureJobStartMonitor({ mode: "on", reason: "Trial reviewed", expectedChangedAt: "2026-12-11T00:00:00Z", autoPaymentPending: false });
+    expect(state.rpc).toHaveBeenLastCalledWith("job_start_monitor", { p_input: { action: "configure", mode: "on", reason: "Trial reviewed",
+      expectedChangedAt: "2026-12-11T00:00:00Z", autoPaymentPending: false } });
+  });
+  it("reads the automatic moves, defaulting to the old meaning of On before the migration", async () => {
+    const base = { mode: "on", changed_at: "x", cooldown_until: null, daily_checks: 0, daily_limit: 300, ingestion_paused: false, can_configure: true, total: 0, rows: [] };
+    state.rpc.mockResolvedValue({ data: base, error: null });
+    expect(await fetchJobStartMonitor(0)).toMatchObject({ auto_job_in_progress: true, auto_payment_pending: true });
+    state.rpc.mockResolvedValue({ data: { ...base, auto_job_in_progress: true, auto_payment_pending: false }, error: null });
+    expect(await fetchJobStartMonitor(0)).toMatchObject({ auto_payment_pending: false });
+  });
+  it("parses the scorecard and refuses a malformed one", async () => {
+    const card = { days: 14, checks: 3, unavailable: 0, shared_quotes: 0, by_decision: [],
+      gates: [{ rule: "payment_pending", judged: 0, right_n: 0, wrong: 0, missed: 0, recall: null, ready: false, needs: "x" }], review: [] };
+    state.rpc.mockResolvedValue({ data: card, error: null });
+    expect(await fetchJobStartScorecard(30)).toEqual(card);
+    expect(state.rpc).toHaveBeenLastCalledWith("job_start_monitor", { p_input: { action: "scorecard", days: 30 } });
+    state.rpc.mockResolvedValue({ data: { ...card, checks: "3" }, error: null });
+    await expect(fetchJobStartScorecard()).rejects.toThrow();
+  });
+  it("a result marked wrong can be neither accepted nor marked again", () => {
+    const result = { decision: "completed" as const, score: 100, applied: false, completed_quote: "Job done", rejected_by: "Ibraheem" };
+    expect(jobStartAcceptTarget({ status: "scheduled", eligible: true, result })).toBeNull();
+    expect(canRejectJobStart({ result })).toBe(false);
+    expect(canRejectJobStart({ result: { ...result, rejected_by: null } })).toBe(true);
+    expect(canRejectJobStart({ result: { ...result, rejected_by: null, accepted_by: "Sam" } })).toBe(false);
+    expect(canRejectJobStart({ result: { decision: "not_yet", score: 0, applied: false } })).toBe(false);
+  });
+  it("describes a completion after a problem and one waiting for approval in mode On", () => {
+    const result = { decision: "completed" as const, score: 100, applied: false, completed_quote: "Job done" };
+    expect(jobStartSummary({ status: "job_in_progress", status_source: null, result: { ...result, after_problem: true } }))
+      .toBe("Technician said the job is completed after a problem was reported. Not moved — check both and move it to Payment Pending if right.");
+    expect(jobStartSummary({ status: "scheduled", status_source: null, result: { ...result, mode: "on" } }))
+      .toBe("Technician said the job is completed. Waiting for approval — check it and move it to Payment Pending if right.");
   });
 });

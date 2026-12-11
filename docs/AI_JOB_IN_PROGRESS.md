@@ -1,5 +1,68 @@
 # AI Job in Progress (2026-12-04)
 
+## Trial review fixes: check log, accuracy score, noise (2026-12-11, applied)
+**Applied 2026-12-11:** migration `20261231002800` pushed (`supabase migration list`
+showed it as the only pending one), verified read-only (log table with RLS, judge
+trigger, mode still **Trial**, automatic moves default yes); Edge Function
+`job-start-monitor` deployed with rules version 2 (unauthenticated call → 401).
+CRM UI goes live when the branch is merged to main (Vercel).
+Read-only review of the Trial (2026-12-11): Payment Pending completions 4/4 right but
+about half of the office's moves missed; of 14 AI moves 5 right, 5 wrong, 4 weak; trial
+gates 2 of 5. Noise found: each new check overwrote the last (no history, no measure);
+the shown "AI note" contradicted the counted result (26/45 Nothing yet, 11/15
+suggestions); technician lines not tied to the job when the details message was older
+than the last 80 events; old problems kept blocking; results stayed after the office
+moved the job. Manager actions (done by the manager): Recording On, Trial review
+extended to 2026-12-18, stale Scheduled leads cleaned up.
+
+**Migration** `supabase/migrations/20261231002800_ai_job_check_log_and_noise_fixes.sql`
+and **Edge Function** `job-start-monitor` with rules version 2. Business rules unchanged: the AI never sets Paid, Partial Paid or
+Cancelled, never writes the agreed schedule, a problem stops every automatic move,
+Trial moves nothing, approvals stay with the AI approvers.
+
+- **Check log** `marshmallow_private.job_start_check_log`: one row per AI check
+  (decision, score, the quotes and their message times, claims the AI made and why
+  each was not counted, mode, rules version, model). Private (RLS on, no grants).
+- **Judged by what happens next**: an approver's Accept or the new **AI is wrong**
+  (panel and pop-up; optional note; never changes the status), otherwise the lead's
+  next status change by a person (trigger `leads_job_start_judge`, AI moves skipped,
+  never blocks the status change). A result the office overtook is marked superseded.
+- **Scorecard** (Admin only, Notifications > AI Job in Progress > AI accuracy): per
+  decision right / wrong / missed / waiting, and advisory go-live gates per rule —
+  automatic Payment Pending needs ≥ 20 judged, 0 wrong and ≥ 60% of the office's
+  moves caught; automatic Job in Progress (customer confirmed) ≥ 15 judged, 0 wrong.
+  Technician-only results always stay suggestions. Read on demand only.
+- **Per-rule automatic moves** in mode On (Admin, with a reason, audited): Job in
+  Progress when the customer confirms, Payment Pending when the technician says
+  completed. Both default to yes (the old meaning of On). An unticked move goes to
+  the AI approvers. A completion said after a reported problem always waits.
+- **Noise fixes**: the shown reason is the counted result, the AI's own sentence is
+  shown apart ("AI's own note (not the result)"); completion wording judged per
+  sentence (a condition elsewhere no longer vetoes "Job completed"; "sent your cut"
+  counts; "done by another company" does not); a technician message used for two
+  jobs within 14 days is refused; the office's details message is found even when
+  older than the last events, and "Customer # N" tags / "job #7" references follow
+  the right job; a technician problem not tied to this job asks a person to check
+  instead of blocking; problems count from the day before the appointment; "I'll
+  call the customer" is a plan, and a customer's "you texted me" means our office.
+  Phones and addresses of other jobs are used by the worker only, never sent to the AI.
+
+Apply / deploy (each a separate approval, in order): `supabase migration list`, apply
+002800 (manual or `supabase db push` with approval), deploy `job-start-monitor`, merge
+the CRM. Old worker + new SQL is safe (missing fields read as empty); new worker + old
+SQL also works (extra fields ignored). No Donut change (see parity).
+
+Verification: harness `supabase/tests/173_ai_job_check_log.sql` (32 checks) and 172
+re-run after 002800, via `node scripts/test-job-start-db.mjs <PGlite dir>`; offline
+rule replay `npx vite-node scripts/evaluate-job-start-rules.ts -- [cases.json]`
+(synthetic `scripts/fixtures/job-start-rule-cases.json`, gate test
+`src/lib/job-start-eval.test.ts`); `src/lib/job-start.test.ts` (SQL/TS completion
+wording parity). Not verified locally: the real AI on production chats, deployed RLS,
+cron and Edge Function.
+
+Rollback: see the migration footer (re-apply the 002500 `finish_job_start_check` and
+`job_start_monitor`, drop the trigger, log table and helpers). Mode Off at any time.
+
 ## Resume with suggestion alerts and Payment Pending (2026-12-09, live)
 **Applied 2026-12-09 (~11:56 UTC):** migration `20261231001900` applied and verified, Edge
 Function `job-start-monitor` deployed (v8, `verify_jwt=false`, unauthenticated call → 401),
