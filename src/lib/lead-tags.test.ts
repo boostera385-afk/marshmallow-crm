@@ -61,8 +61,10 @@ describe("post-visit confirmation", () => {
 
 describe("csTagPillClass", () => {
   it("shows Customer Require New Schedule in orange, apart from Waiting for CX (amber)", () => {
-    expect(csTagPillClass("confirmation_sent")).toContain("bg-orange-100");
-    expect(csTagPillClass("confirmation_sent")).toContain("dark:text-orange-200");
+    const cls = csTagPillClass("confirmation_sent").split(" ");
+    // Solid orange in light and dark mode (a translucent tint reads as brown on the dark card).
+    expect(cls).toEqual(expect.arrayContaining(["bg-orange-500", "dark:bg-orange-500", "text-orange-950", "dark:text-orange-950"]));
+    expect(cls.some((c) => /\/\d+$/.test(c))).toBe(false);
     expect(csTagPillClass("confirmation_sent")).not.toMatch(/amber/);
     expect(csTagPillClass("waiting_schedule_confirmation")).toContain("bg-amber-100");
   });

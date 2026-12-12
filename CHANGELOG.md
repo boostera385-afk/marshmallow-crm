@@ -22,7 +22,8 @@ Format per entry:
   accept them. Processors still move jobs by hand. Migration `20261231002500_ai_job_approvers.sql`
   (harness 172) — applied to production 2026-12-10 (approvers: Ibraheem, Kashif Testing).
 - Schedule timetable: job blocks are solid status colours (no gradient), matching the status
-  badges. "Customer Require New Schedule" tag pill is orange.
+  badges. "Customer Require New Schedule" tag pill is solid orange in light and dark mode
+  (2026-12-12: the earlier soft tint looked brown on the dark lead card).
 - AI Job in Progress accuracy fix (2026-12-09): review found 4 of 9 AI moves correct (bare "Ok"
   replies counted as the customer confirming). Mode set to **Trial** (`20261231002200`). Customer
   rule fixed (acknowledgements, deliveries and replies to our own announcements never count; words

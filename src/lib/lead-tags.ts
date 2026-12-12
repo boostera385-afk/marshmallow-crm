@@ -82,8 +82,9 @@ const TAG_PILL_CLASSES: Record<CsTag, string> = {
   booked: "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/20 dark:text-emerald-200",
   ready_to_schedule: "bg-indigo-100 text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200",
   incomplete_details: "bg-rose-100 text-rose-800 dark:bg-rose-400/20 dark:text-rose-200",
-  // Orange (2026-12-10) so it is never mistaken for "Waiting for CX" (amber).
-  confirmation_sent: "bg-orange-100 text-orange-800 dark:bg-orange-400/20 dark:text-orange-200",
+  // Solid orange in both themes (2026-12-12): the earlier soft tint (orange-400/20)
+  // read as brown on the dark card and was easy to confuse with "Waiting for CX" (amber).
+  confirmation_sent: "bg-orange-500 text-orange-950 dark:bg-orange-500 dark:text-orange-950",
   waiting_schedule_confirmation: "bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200",
 };
 
