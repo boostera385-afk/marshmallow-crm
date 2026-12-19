@@ -15,10 +15,12 @@ Unauthenticated POSTs to all four deployed functions returned 401.
 Read-only RPC checks under `authenticated` with existing user claims: Admin status returns
 8/8 enabled Processor options; Processor status allows approval but denies configuration
 and hides approver options. These are database role checks, not signed-in browser tests.
-CRM publication remains pending PR #135 merge; Donut 1.8.2 still requires manual installation
-and CRM/Quo tab reloads. Signed-in browser workflow and real AI judgement were not verified.
+PR #135 was merged by the repository owner at 10:15:55 UTC; main validation and the Vercel
+deployment status passed. Donut 1.8.2 still requires manual installation and CRM/Quo tab
+reloads. Signed-in browser workflow and real AI judgement were not verified.
 Isolated SQL harnesses 165–174 passed (including 45 checks in 174; migration applied twice).
 No write-based harness was run against production.
+An excluded CS Admin's read-only monitor request was refused with SQLSTATE 42501.
 
 Efficiency review: UI/hooks/cache, database/RLS, realtime, background jobs and Donut reuse
 the existing reads, queue, batches, cadence and shared authority; no new poll, channel,
