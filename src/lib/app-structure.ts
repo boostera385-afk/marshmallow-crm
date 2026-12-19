@@ -217,7 +217,7 @@ export const LEAD_JOURNEY: JourneyStep[] = [
   {
     title: "6. Job and Processor Board",
     who: "Processor",
-    description: "The Processor Board follows the job through the technician chat until it is done. When the technician and the customer both confirm they talked, the AI moves a Scheduled job to Tech Conversate Cx; when the work has started (arrived, on site, working), to Job in Progress. An emergency or delay (rain, a death, illness) is flagged and nothing moves.",
+    description: "The Processor Board follows the job through the technician chat until it is done. When the technician and the customer both confirm they talked, the AI moves a Scheduled job to Tech Conversate Cx; when the work has started (arrived, on site, working), to Job in Progress. A reported problem (rain, an emergency, a postponement) moves nothing.",
     statuses: ["tech_conversate_cx", "job_in_progress", "job_done", "payment_pending"],
     edgeFunctions: ["processor-board", "processor-board-daily", "job-start-monitor"],
   },
