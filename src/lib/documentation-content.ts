@@ -51,7 +51,7 @@ export const STATUS_MEANINGS: Record<LeadStatus, string> = {
   need_tech: "A technician must be found and assigned. Raises Need Tech alerts.",
   scheduled: "Visit booked.",
   tech_conversate_cx: "The technician and the customer have talked; the work has not started yet. When both confirm it in Quo, AI moves a Scheduled job here and shows an AI badge; when only one side confirms, an Admin or Processor approves it from the AI pop-up or Notifications > AI Job in Progress.",
-  job_in_progress: "The work has started (the technician arrived, is on site or working). Admins and Processors get a Job in Progress alert. AI moves a Scheduled or Tech Conversate Cx job here when the technician or the customer says the work started; a call alone is not enough. Rain, a death, illness or another emergency stops the move and raises an AI Job delayed alert.",
+  job_in_progress: "The work has started (the technician arrived, is on site or working). Admins and Processors get a Job in Progress alert. AI moves a Scheduled or Tech Conversate Cx job here when the technician or the customer says the work started; a call alone is not enough. A reported problem (no answer, a postponement, rain or an emergency) moves nothing.",
   needs_reschedule: "The visit fell through and must be rebooked.",
   job_done: "Work complete; the business's share is now due.",
   payment_pending: "Waiting for the technician to send the business's share.",
