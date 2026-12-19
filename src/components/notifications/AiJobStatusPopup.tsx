@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
-import { AlertTriangle, ArrowUpRight, CheckCircle2, Sparkles, Wrench, X } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Sparkles, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAiJobAlerts } from "@/hooks/useAiJobAlerts";
 import { acceptJobStartSuggestion, JOB_START_TARGET_LABELS, rejectJobStartResult } from "@/lib/job-start-monitor";
@@ -15,7 +15,6 @@ const COPY: Record<AiJobAlertItem["kind"], { label: string; heading: string }> =
   ai_job_suggestion: { label: "AI approval · Job in Progress", heading: "The work has started. Check it and approve" },
   ai_payment_suggestion: { label: "AI approval · Payment Pending", heading: "Technician says the job is completed. Check it and approve" },
   ai_payment_pending: { label: "AI moved to Payment Pending", heading: "Technician says the job is completed" },
-  ai_job_delayed: { label: "AI flag · Job delayed", heading: "Emergency or delay reported. Nothing was moved — check and reschedule if needed" },
 };
 
 /** The AI marker, the same look as the lead-card badge. */
@@ -29,9 +28,9 @@ function AiTag() {
 }
 
 /**
- * AI Job in Progress pop-up (AI approvers: chosen Admins and every Processor): an
- * approval to check and move (Tech Conversate Cx, Job in Progress, Payment Pending),
- * a job the AI moved, or a job delayed by an emergency. One card at a time, newest
+ * AI Job in Progress pop-up (AI approvers: chosen Admins and the Processors switched
+ * on): an approval to check and move (Tech Conversate Cx, Job in Progress, Payment
+ * Pending) or a job the AI moved. One card at a time, newest
  * first. Moving is still a person's decision, checked again by the server.
  */
 export default function AiJobStatusPopup() {
@@ -48,7 +47,6 @@ export default function AiJobStatusPopup() {
   const target = suggestionTarget(item);
   const canMove = target !== null;
   const targetLabel = target ? JOB_START_TARGET_LABELS[target] : "";
-  const delayed = item.kind === "ai_job_delayed";
   const dismiss = () => { void markRead(item.notificationIds); };
   const dismissAll = () => { void markRead(items.flatMap((each) => each.notificationIds)); };
   const openLead = () => {
@@ -110,22 +108,17 @@ export default function AiJobStatusPopup() {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: -10, transition: { duration: 0.16 } }}
             transition={{ type: "spring", stiffness: 280, damping: 26 }}
-            className={`pointer-events-auto w-full max-w-[540px] overflow-hidden rounded-3xl border-2 bg-card ${delayed
-              ? "border-red-500/60 shadow-[0_30px_70px_-15px_rgba(239,68,68,0.35)]"
-              : "border-violet-400/60 shadow-[0_30px_70px_-15px_rgba(139,92,246,0.35)]"}`}
+            className="pointer-events-auto w-full max-w-[540px] overflow-hidden rounded-3xl border-2 border-violet-400/60 bg-card shadow-[0_30px_70px_-15px_rgba(139,92,246,0.35)]"
           >
-            <div className={`h-1.5 w-full bg-gradient-to-r ${delayed ? "from-red-500 via-red-600 to-red-500" : "from-violet-400 via-fuchsia-500 to-indigo-400"}`} />
+            <div className="h-1.5 w-full bg-gradient-to-r from-violet-400 via-fuchsia-500 to-indigo-400" />
             <div className="flex items-start gap-4 p-6">
-              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ring-2 ${delayed
-                ? "bg-red-500/15 text-red-600 ring-red-400/30 dark:text-red-300"
-                : "bg-violet-500/15 text-violet-600 ring-violet-400/30 dark:text-violet-300"}`}>
-                {delayed ? <AlertTriangle className="h-6 w-6" aria-hidden="true" />
-                  : isApprovalAlert(item.kind) ? <Sparkles className="h-6 w-6" aria-hidden="true" /> : <CheckCircle2 className="h-6 w-6" aria-hidden="true" />}
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-600 ring-2 ring-violet-400/30 dark:text-violet-300">
+                {isApprovalAlert(item.kind) ? <Sparkles className="h-6 w-6" aria-hidden="true" /> : <CheckCircle2 className="h-6 w-6" aria-hidden="true" />}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <AiTag />
-                  <span className={`text-[13px] font-bold uppercase tracking-wide ${delayed ? "text-red-700 dark:text-red-300" : "text-violet-700 dark:text-violet-300"}`}>{copy.label}</span>
+                  <span className="text-[13px] font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">{copy.label}</span>
                   {items.length > 1 && <span className="text-xs text-muted-foreground">1 of {items.length}</span>}
                 </div>
                 <h3 className="mt-1 truncate text-[17px] font-bold text-foreground">{item.customerName}{item.jobId ? ` · ${item.jobId}` : ""}</h3>

@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 
 // AI Job in Progress (migrations 20261231001200, 20261231001300, 20261231001900, 20261231002500, 20261231002800 and
-// 20261231002900: Tech Conversate Cx, work started, emergency / delay flags).
+// 20261231002900: Tech Conversate Cx, work started).
 const nullableText = z.string().nullable().optional();
 const result = z.object({
   // 'confirmed' is the pre-2026-12-19 "customer confirmed" result, still in old rows.
@@ -14,7 +14,6 @@ const result = z.object({
   block_side: z.enum(["technician", "customer"]).nullable().optional(),
   // 20261231002900: who said the work started, and what kind of problem stops the job.
   started_quote: nullableText, started_side: z.enum(["technician", "customer"]).nullable().optional(),
-  block_kind: z.enum(["no_answer", "declined", "customer_postponed", "emergency", "other"]).nullable().optional(),
   accepted_by: nullableText, accepted_at: nullableText, mode: z.enum(["off", "trial", "on"]).optional(),
   // 20261231002800: the AI's own sentence (kept apart from the counted reason), a
   // completion said after a reported problem, a person's "AI is wrong", and a
@@ -183,9 +182,7 @@ export function jobStartSummary(job: Pick<JobStartRow, "result" | "status" | "st
   }
   if (r.decision === "blocked") {
     const who = r.block_side === "technician" ? "Technician" : "Customer";
-    return r.block_kind === "emergency"
-      ? `Job delayed: ${who.toLowerCase()} reported an emergency or delay (weather, illness, a death…). Nothing was changed — check and reschedule if needed.`
-      : `${who} reported a problem. Nothing was changed.`;
+    return `${who} reported a problem. Nothing was changed.`;
   }
   if (r.decision === "needs_review") return "AI could not back up what it found. Check the chats.";
   if (r.decision === "unavailable") return "AI check unavailable. It will retry.";

@@ -2,16 +2,18 @@
 -- Covers 20261231002900 (manager's request 2026-12-19):
 --   * "work started" wording (arrived / on site / "he is here"); calls, "on my way",
 --     plans, questions, rain / emergencies / postponing never count;
---   * every Processor is an AI approver (with the chosen or default Admins); CS
---     Admin is not;
+--   * AI approvers: the chosen Admins (none = every Admin) plus the Processors the
+--     Admin switched on; a Processor added later starts off; CS Admin never;
+--     switched-off Processors get no AI alert and cannot accept;
 --   * Trial: technician AND customer talked -> Tech Conversate Cx approval; one side
 --     -> approval naming that side; work started -> Job in Progress approval (from
 --     Scheduled or Tech Conversate Cx); completion -> Payment Pending approval;
---     emergency -> red "Job delayed" flag; nothing moves;
+--     a problem (incl. an emergency postponement) -> nothing moves, no alert
+--     (the "Job delayed" flag was dropped on 2026-12-19);
 --   * a claimed "work started" that is not plainly said is refused and logged;
 --   * a Job in Progress lead is only checked for a completion;
 --   * accept targets per decision, stale target refused, CS Admin refused; reject
---     closes the delayed flag; retry and the panel include Tech Conversate Cx;
+--     works on a problem; retry and the panel include Tech Conversate Cx;
 --   * mode On: automatic Tech Conversate Cx and Job in Progress with the AI marker,
 --     audited, alerted; work started after a problem always waits for a person;
 --     a rule not ticked sends an approval; alerts close when the lead moves on;
@@ -66,11 +68,29 @@ SELECT pg_temp.check_result('Verdicts know Tech Conversate Cx, work started and 
   AND marshmallow_private.job_start_verdict('not_yet','tech_conversate_cx',NULL,'job_in_progress')='missed'
   AND marshmallow_private.job_start_verdict('not_yet','tech_conversate_cx',NULL,'needs_reschedule')='right');
 
--- 2. Approvers: every Processor, and every Admin by default ------------------------
-SELECT pg_temp.check_result('AI approvers: the Admin and both Processors (default), never CS Admin',
-  (SELECT '17400000-0000-4000-8000-000000000001'::uuid = ANY (a) AND '17400000-0000-4000-8000-000000000002'::uuid = ANY (a)
-     AND '17400000-0000-4000-8000-000000000003'::uuid = ANY (a) AND NOT '17400000-0000-4000-8000-000000000004'::uuid = ANY (a)
+-- 2. Approvers: the chosen / every Admin, and the Processors switched on -----------
+SELECT pg_temp.check_result('The one-time "switch every Processor on" step ran (once, recorded)',
+  (SELECT approvers_processors_seeded_at IS NOT NULL FROM marshmallow_private.job_start_config));
+SELECT pg_temp.check_result('Processors added after it start off: approvers are every Admin only; never CS Admin',
+  (SELECT '17400000-0000-4000-8000-000000000001'::uuid = ANY (a) AND NOT '17400000-0000-4000-8000-000000000002'::uuid = ANY (a) AND NOT '17400000-0000-4000-8000-000000000003'::uuid = ANY (a)
+     AND NOT '17400000-0000-4000-8000-000000000004'::uuid = ANY (a)
    FROM (SELECT marshmallow_private.ai_job_approvers() a) x));
+SELECT set_config('request.jwt.claim.sub','17400000-0000-4000-8000-000000000002',true);
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.check_error('A Processor cannot switch approvers',
+  $q$SELECT public.job_start_monitor('{"action":"approvers","approverIds":["17400000-0000-4000-8000-000000000002"],"reason":"Switch myself on please"}')$q$,'42501');
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub','17400000-0000-4000-8000-000000000001',true);
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.check_error('CS Admin cannot be switched on',
+  $q$SELECT public.job_start_monitor('{"action":"approvers","approverIds":["17400000-0000-4000-8000-000000000004"],"reason":"Try CS Admin as approver"}')$q$,'22023');
+SELECT public.job_start_monitor('{"action":"approvers","approverIds":["17400000-0000-4000-8000-000000000002"],"reason":"Processor 2 approves AI moves"}');
+RESET ROLE;
+SELECT pg_temp.check_result('Admin switches Processor 2 on: every Admin (none chosen) + Processor 2, not Processor 3; audited',
+  (SELECT '17400000-0000-4000-8000-000000000001'::uuid = ANY (a) AND '17400000-0000-4000-8000-000000000002'::uuid = ANY (a) AND NOT '17400000-0000-4000-8000-000000000003'::uuid = ANY (a)
+   FROM (SELECT marshmallow_private.ai_job_approvers() a) x)
+  AND EXISTS (SELECT 1 FROM public.activity_logs WHERE action='job_start_monitor_approvers'
+    AND details LIKE 'AI approvers: %TC user 2%(all Admins). Processor 2 approves AI moves'));
 
 -- 3. Jobs (one technician, synthetic), appointment yesterday 09:00 -----------------
 INSERT INTO public.leads(id,job_id,customer_name,customer_phone,status,tech_name,tech_number,scheduled_date,scheduled_time_start,scheduled_time_end,customer_schedule_requirements,created_at)
@@ -145,7 +165,7 @@ SELECT pg_temp.check_result('Trial round 1 finishes',
   AND pg_temp.finish('TC-B','{"decision":"checked","reason":"Customer says he called.","customer_quote":"He called me this morning","blocked":false}')
   AND pg_temp.finish('TC-C','{"decision":"checked","reason":"Tech is there.","started_quote":"I''m here at Charlie''s","started_side":"technician","blocked":false}')
   AND pg_temp.finish('TC-D','{"decision":"checked","reason":"Customer says he is here.","started_quote":"He is here now","started_side":"customer","blocked":false}')
-  AND pg_temp.finish('TC-E','{"decision":"checked","reason":"Emergency.","blocked":true,"block_side":"customer","block_quote":"Family emergency, we have to postpone","block_kind":"emergency"}'));
+  AND pg_temp.finish('TC-E','{"decision":"checked","reason":"Emergency.","blocked":true,"block_side":"customer","block_quote":"Family emergency, we have to postpone"}'));
 RESET ROLE;
 SELECT pg_temp.claim(ARRAY['TC-F','TC-G','TC-H']);
 SET LOCAL ROLE service_role;
@@ -159,11 +179,11 @@ SELECT pg_temp.check_result('Trial: nothing moved, no AI marker',
   (SELECT bool_and(status_source IS NULL) FROM public.leads WHERE job_id LIKE 'TC-%')
   AND (SELECT string_agg(job_id||'='||status, ',' ORDER BY job_id) FROM public.leads WHERE job_id LIKE 'TC-%')
     ='TC-A=scheduled,TC-B=scheduled,TC-C=scheduled,TC-D=tech_conversate_cx,TC-E=scheduled,TC-F=tech_conversate_cx,TC-G=scheduled,TC-H=job_in_progress');
-SELECT pg_temp.check_result('Both sides talked -> conversation, Tech Conversate Cx approval to every approver incl. both Processors',
+SELECT pg_temp.check_result('Both sides talked -> conversation, Tech Conversate Cx approval to the Admin and the switched-on Processor only',
   pg_temp.q('TC-A')->>'decision'='conversation' AND (pg_temp.q('TC-A')->>'score')::int=100
   AND pg_temp.open_alerts_for('TC-A','ai_conversate_suggestion','17400000-0000-4000-8000-000000000001')=1
   AND pg_temp.open_alerts_for('TC-A','ai_conversate_suggestion','17400000-0000-4000-8000-000000000002')=1
-  AND pg_temp.open_alerts_for('TC-A','ai_conversate_suggestion','17400000-0000-4000-8000-000000000003')=1
+  AND pg_temp.open_alerts_for('TC-A','ai_conversate_suggestion','17400000-0000-4000-8000-000000000003')=0
   AND pg_temp.open_alerts_for('TC-A','ai_conversate_suggestion','17400000-0000-4000-8000-000000000004')=0
   AND (SELECT bool_and(n.message LIKE '%both say they talked. Trial: check and move it to Tech Conversate Cx%') FROM public.notifications n
        JOIN public.leads l ON l.id=n.lead_id WHERE l.job_id='TC-A' AND n.kind='ai_conversate_suggestion')
@@ -179,12 +199,10 @@ SELECT pg_temp.check_result('Work started (technician, Scheduled; customer, Tech
   AND (SELECT bool_and(n.message LIKE '%the work has started. Trial: check and move it to Job in Progress. Customer said: "He is here now"%') FROM public.notifications n
        JOIN public.leads l ON l.id=n.lead_id WHERE l.job_id='TC-D' AND n.kind='ai_job_suggestion')
   AND pg_temp.open_alerts('TC-C','ai_conversate_suggestion')=0);
-SELECT pg_temp.check_result('Emergency -> blocked, red Job delayed flag, nothing moves; kind and quote logged',
-  pg_temp.q('TC-E')->>'decision'='blocked' AND pg_temp.q('TC-E')->>'block_kind'='emergency'
-  AND pg_temp.open_alerts('TC-E','ai_job_delayed')>0
-  AND (SELECT bool_and(n.title='[AI] Job delayed: emergency' AND n.message LIKE '%Nothing was moved%Family emergency%') FROM public.notifications n
-       JOIN public.leads l ON l.id=n.lead_id WHERE l.job_id='TC-E' AND n.kind='ai_job_delayed')
-  AND (pg_temp.lastlog('TC-E')).block_kind='emergency' AND (pg_temp.lastlog('TC-E')).block_quote_at IS NOT NULL);
+SELECT pg_temp.check_result('Emergency postponement -> an ordinary problem: nothing moves, no AI alert, no kind; quote logged',
+  pg_temp.q('TC-E')->>'decision'='blocked' AND NOT pg_temp.q('TC-E') ? 'block_kind'
+  AND NOT EXISTS (SELECT 1 FROM public.notifications n JOIN public.leads l ON l.id=n.lead_id WHERE l.job_id='TC-E' AND n.kind LIKE 'ai\_%')
+  AND (pg_temp.lastlog('TC-E')).block_quote_at IS NOT NULL);
 SELECT pg_temp.check_result('Completion on a Tech Conversate Cx job -> Payment Pending approval',
   pg_temp.q('TC-F')->>'decision'='completed' AND pg_temp.open_alerts('TC-F','ai_payment_suggestion')>0);
 SELECT pg_temp.check_result('"On my way" claimed as work started is refused and logged; nothing yet',
@@ -200,19 +218,32 @@ SELECT pg_temp.check_result('Check log keeps the started quote, its time and who
 -- 5. Panel and approvals ----------------------------------------------------------
 SELECT set_config('request.jwt.claim.sub','17400000-0000-4000-8000-000000000003',true);
 SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE panel_off AS SELECT public.job_start_monitor('{"action":"status"}') AS v;
+SELECT pg_temp.check_error('A switched-off Processor cannot accept',
+  $q$SELECT public.job_start_monitor('{"action":"accept","leadId":"17400000-0000-4000-8000-0000000000a1","to":"tech_conversate_cx"}')$q$,'42501');
+SELECT pg_temp.check_error('A switched-off Processor cannot mark a result wrong',
+  $q$SELECT public.job_start_monitor('{"action":"reject","leadId":"17400000-0000-4000-8000-0000000000a1"}')$q$,'42501');
+RESET ROLE;
+SELECT pg_temp.check_result('A switched-off Processor still sees the panel, without approving',
+  (SELECT NOT (v->>'can_approve')::boolean AND EXISTS (SELECT 1 FROM jsonb_array_elements(v->'rows') r WHERE r->>'job_id'='TC-D') FROM panel_off));
+SELECT set_config('request.jwt.claim.sub','17400000-0000-4000-8000-000000000002',true);
+SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE panel AS SELECT public.job_start_monitor('{"action":"status"}') AS v;
 RESET ROLE;
-SELECT pg_temp.check_result('A Processor sees Tech Conversate Cx jobs in the panel and can approve',
+SELECT pg_temp.check_result('A switched-on Processor sees Tech Conversate Cx jobs in the panel and can approve',
   (SELECT (v->>'can_approve')::boolean AND EXISTS (SELECT 1 FROM jsonb_array_elements(v->'rows') r WHERE r->>'job_id'='TC-D' AND r->>'status'='tech_conversate_cx')
      AND v ? 'auto_tech_conversate' AND v->'approver_options' = 'null'::jsonb FROM panel));
 SELECT set_config('request.jwt.claim.sub','17400000-0000-4000-8000-000000000001',true);
 SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE panel_admin AS SELECT public.job_start_monitor('{"action":"status"}') AS v;
 RESET ROLE;
-SELECT pg_temp.check_result('Admin sees every Processor as an approver (always selected)',
-  (SELECT bool_and((o->>'selected')::boolean) FROM panel_admin, jsonb_array_elements(v->'approver_options') o WHERE o->>'role'='processor')
+SELECT pg_temp.check_result('Admin sees each Processor''s switch (2 on, 3 off) and no Admin chosen (default)',
+  (SELECT (v->>'approvers_default')::boolean FROM panel_admin)
+  AND (SELECT string_agg((o->>'id')||'='||(o->>'selected'), ',' ORDER BY o->>'id') FROM panel_admin, jsonb_array_elements(v->'approver_options') o
+       WHERE o->>'id' IN ('17400000-0000-4000-8000-000000000002','17400000-0000-4000-8000-000000000003'))
+    ='17400000-0000-4000-8000-000000000002=true,17400000-0000-4000-8000-000000000003=false'
   AND (SELECT count(*) FROM panel_admin, jsonb_array_elements(v->'approvers') a
-       WHERE a->>'id' IN ('17400000-0000-4000-8000-000000000001','17400000-0000-4000-8000-000000000002','17400000-0000-4000-8000-000000000003'))=3);
+       WHERE a->>'id' IN ('17400000-0000-4000-8000-000000000001','17400000-0000-4000-8000-000000000002','17400000-0000-4000-8000-000000000003'))=2);
 
 SELECT set_config('request.jwt.claim.sub','17400000-0000-4000-8000-000000000004',true);
 SET LOCAL ROLE authenticated;
@@ -239,10 +270,10 @@ SELECT pg_temp.check_result('A Processor accepts: Scheduled -> Tech Conversate C
   AND (SELECT bool_and(status_source IS NULL) FROM public.leads WHERE job_id IN ('TC-A','TC-C','TC-D','TC-F'))
   AND EXISTS (SELECT 1 FROM public.activity_logs WHERE target_id='17400000-0000-4000-8000-0000000000a1' AND action='status_changed'
     AND details LIKE '%accepted the AI suggestion: TC-A to Tech Conversate Cx.%'));
-SELECT pg_temp.check_result('Approval alerts close when the lead moves on; reject closes the Job delayed flag; lead unchanged',
+SELECT pg_temp.check_result('Approval alerts close when the lead moves on; a problem can be marked wrong; lead unchanged',
   pg_temp.open_alerts('TC-A','ai_conversate_suggestion')=0 AND pg_temp.open_alerts('TC-C','ai_job_suggestion')=0
   AND pg_temp.open_alerts('TC-D','ai_job_suggestion')=0 AND pg_temp.open_alerts('TC-F','ai_payment_suggestion')=0
-  AND pg_temp.open_alerts('TC-E','ai_job_delayed')=0 AND (pg_temp.lastlog('TC-E')).review='rejected'
+  AND (pg_temp.lastlog('TC-E')).review='rejected'
   AND (SELECT status FROM public.leads WHERE job_id='TC-E')='scheduled');
 SELECT pg_temp.check_result('Retry works on a Tech Conversate Cx job',
   (SELECT q.state='pending' FROM marshmallow_private.job_start_queue q WHERE q.lead_id='17400000-0000-4000-8000-0000000000a1'));
@@ -295,7 +326,7 @@ SET LOCAL ROLE service_role;
 SELECT pg_temp.check_result('Mode On checks finish',
   pg_temp.finish('TC-I','{"decision":"checked","reason":"Both talked.","tech_quote":"Spoke with India, set for 2pm","customer_quote":"Yes the tech texted me","blocked":false}')
   AND pg_temp.finish('TC-J','{"decision":"checked","reason":"Tech arrived.","started_quote":"Arrived at Juliet","started_side":"technician","blocked":false}')
-  AND pg_temp.finish('TC-K','{"decision":"checked","reason":"Here after rain.","started_quote":"He is here now","started_side":"customer","blocked":true,"block_side":"customer","block_quote":"Too much rain, can he come later","block_kind":"emergency"}'));
+  AND pg_temp.finish('TC-K','{"decision":"checked","reason":"Here after rain.","started_quote":"He is here now","started_side":"customer","blocked":true,"block_side":"customer","block_quote":"Too much rain, can he come later"}'));
 RESET ROLE;
 SELECT pg_temp.check_result('On: both sides talked -> Tech Conversate Cx with the AI marker, audited, alert to approvers; schedule unchanged',
   (SELECT status='tech_conversate_cx' AND status_source='ai' AND scheduled_time_start=time '09:00' AND customer_schedule_requirements='Agreed window'
@@ -313,8 +344,7 @@ SELECT pg_temp.check_result('On: work started after a reported problem waits for
   AND pg_temp.q('TC-K')->>'decision'='started' AND (pg_temp.q('TC-K')->>'after_problem')::boolean
   AND pg_temp.q('TC-K')->>'reason' LIKE 'Work started after the problem was reported.%'
   AND (SELECT bool_and(n.message LIKE '%A problem was reported before it. Approval needed%') FROM public.notifications n
-       JOIN public.leads l ON l.id=n.lead_id WHERE l.job_id='TC-K' AND n.kind='ai_job_suggestion')
-  AND pg_temp.open_alerts('TC-K','ai_job_delayed')=0);
+       JOIN public.leads l ON l.id=n.lead_id WHERE l.job_id='TC-K' AND n.kind='ai_job_suggestion'));
 
 -- Explain on the AI's Tech Conversate Cx move (Admin and Processor).
 SELECT set_config('request.jwt.claim.sub','17400000-0000-4000-8000-000000000003',true);

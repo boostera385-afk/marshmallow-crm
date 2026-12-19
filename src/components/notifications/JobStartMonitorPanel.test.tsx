@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -186,7 +186,7 @@ describe("AI approvers (manager request 2026-12-10)", () => {
     expect(await screen.findByText("Only the technician said they talked (60%). Check and move it to Tech Conversate Cx if right.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Move to/ })).not.toBeInTheDocument();
     expect(screen.getByText("Waiting for the AI approver (Ibraheem) to move it to Tech Conversate Cx.")).toBeInTheDocument();
-    expect(screen.getByText(/AI approvals:/)).toHaveTextContent("AI approvals: Ibraheem (all Admins and all Processors).");
+    expect(screen.getByText(/AI approvals:/)).toHaveTextContent("AI approvals: Ibraheem (all Admins and the Processors switched on).");
     // Retry is not an approval: it stays available.
     expect(screen.getAllByRole("button", { name: "Check again" }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("group", { name: "AI approvers" })).not.toBeInTheDocument();
@@ -199,9 +199,9 @@ describe("AI approvers (manager request 2026-12-10)", () => {
     const { invalidate } = mount(); expand();
     const group = await screen.findByRole("group", { name: "AI approvers" });
     expect(group).toHaveTextContent("Jawad Processor");
-    // 20261231002900: every Processor always approves; only Admins are chosen.
-    expect(screen.getByRole("checkbox", { name: /Jawad Processor/ })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /Jawad Processor/ })).toBeDisabled();
+    // 20261231002900: Admins are ticked; each Processor has an on/off switch.
+    expect(screen.getByRole("switch", { name: "AI pop-ups for Jawad Processor" })).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: /Jawad Processor/ })).toBeNull();
     const save = screen.getByRole("button", { name: "Save approvers" });
     expect(save).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox", { name: /Ibraheem/ }));
@@ -212,6 +212,28 @@ describe("AI approvers (manager request 2026-12-10)", () => {
     await waitFor(() => expect(state.approvers).toHaveBeenCalledWith({ approverIds: [ibraheem, kashif], reason: "Trial: approvals by the manager only" }));
     expect(state.success).toHaveBeenCalledWith("AI approvers saved");
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["job-start-monitor"] });
+  });
+
+  it("Admin switches one Processor on and another off; only the switched-on Processors are sent with the Admins", async () => {
+    state.role = "admin";
+    const sara = "17200000-0000-4000-8000-000000000004";
+    state.fetch.mockResolvedValue({ ...status, can_configure: true, approver_options: [
+      { id: ibraheem, name: "Ibraheem", role: "admin", selected: true },
+      { id: kashif, name: "Kashif Testing", role: "admin", selected: false },
+      { id: jawad, name: "Jawad Processor", role: "processor", selected: true },
+      { id: sara, name: "Sara Processor", role: "processor", selected: false }] });
+    mount(); expand();
+    const jawadSwitch = await screen.findByRole("switch", { name: "AI pop-ups for Jawad Processor" });
+    expect(jawadSwitch).toBeChecked();
+    expect(within(screen.getByRole("group", { name: "Processor approvers" })).getAllByRole("switch")).toHaveLength(2);
+    expect(within(screen.getByRole("group", { name: "Admin approvers" })).getAllByRole("checkbox")).toHaveLength(2);
+    fireEvent.click(jawadSwitch);
+    fireEvent.click(screen.getByRole("switch", { name: "AI pop-ups for Sara Processor" }));
+    expect(jawadSwitch).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "AI pop-ups for Sara Processor" })).toBeChecked();
+    fireEvent.change(screen.getByLabelText("Reason for the approver change"), { target: { value: "Sara covers AI approvals this week" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save approvers" }));
+    await waitFor(() => expect(state.approvers).toHaveBeenCalledWith({ approverIds: [ibraheem, sara], reason: "Sara covers AI approvals this week" }));
   });
 
   it("Admin sees the server's refusal and the choice is kept for another try", async () => {
@@ -324,12 +346,12 @@ describe("check log, AI is wrong and the scorecard", () => {
 });
 
 // Manager's request (2026-12-19, 20261231002900): work started, emergencies, Tech Conversate Cx.
-describe("Tech Conversate Cx, work started and emergencies", () => {
+describe("Tech Conversate Cx and work started", () => {
   const started = { ...base, lead_id: "16500000-0000-4000-8000-0000000000b7", job_id: "SYN-S", status: "tech_conversate_cx",
     result: { decision: "started", score: 100, applied: false, mode: "on", reason: "Tech is on site.", started_quote: "I'm here at Jane's", started_side: "technician",
       tech_quote: null, customer_quote: null, block_quote: null, block_side: null } };
   const emergency = { ...blocked, lead_id: "16500000-0000-4000-8000-0000000000b8", job_id: "SYN-R",
-    result: { ...blocked.result, block_quote: "Family emergency, please postpone", block_kind: "emergency" } };
+    result: { ...blocked.result, block_quote: "Family emergency, please postpone" } };
   it("a work-started result on a Tech Conversate Cx job is approved to Job in Progress, quoting who said it", async () => {
     state.fetch.mockResolvedValue({ ...status, rows: [started], total: 1 });
     mount(); expand();
@@ -342,11 +364,12 @@ describe("Tech Conversate Cx, work started and emergencies", () => {
     await waitFor(() => expect(state.accept).toHaveBeenCalledWith(started.lead_id, 2, "job_in_progress"));
     expect(state.success).toHaveBeenCalledWith("SYN-S moved to Job in Progress");
   });
-  it("an emergency is labelled as such, moves nothing and can be marked wrong", async () => {
+  it("an emergency postponement is an ordinary problem: no special flag, moves nothing, can be marked wrong", async () => {
     state.fetch.mockResolvedValue({ ...status, rows: [emergency], total: 1 });
     mount(); expand();
-    expect(await screen.findByText(/^Job delayed: customer reported an emergency or delay/)).toBeInTheDocument();
-    expect(screen.getByText("Customer (emergency / delay):")).toBeInTheDocument();
+    expect(await screen.findByText("Customer reported a problem. Nothing was changed.")).toBeInTheDocument();
+    expect(screen.getByText("Customer (problem):")).toBeInTheDocument();
+    expect(screen.queryByText(/Job delayed/)).toBeNull();
     expect(screen.queryByRole("button", { name: /^Move to/ })).toBeNull();
     expect(screen.getByRole("button", { name: "AI is wrong" })).toBeInTheDocument();
   });

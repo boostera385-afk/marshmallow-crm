@@ -19,7 +19,7 @@ const job = (overrides: Partial<JobStartCheck> = {}): JobStartCheck => ({
 });
 const aiReply = (content: object) => vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(content) } }] }), { status: 200 }));
 const answer = (overrides: object = {}) => ({ analysis: "x", tech_confirms: true, tech_items: [1], customer_confirms: true, customer_items: [3], tech_completed: false, tech_completed_items: [],
-  work_started: false, started_items: [], blocked: false, block_items: [], block_kind: "none", reason: "Both confirmed.", ...overrides });
+  work_started: false, started_items: [], blocked: false, block_items: [], reason: "Both confirmed.", ...overrides });
 
 describe("transcript", () => {
   it("labels each person in their own chat and keeps our team separate", () => {
@@ -63,7 +63,7 @@ describe("assessJobStart", () => {
     const fetcher = aiReply(answer());
     const result = await assessJobStart(job(), "key", fetcher);
     expect(result).toEqual({ decision: "checked", reason: "Both confirmed.", ai_note: "Both confirmed.", tech_quote: "Talked to Alice, heading there now", customer_quote: "Yes he called me this morning", completed_quote: null,
-      started_quote: null, started_side: null, blocked: false, block_quote: null, block_side: null, block_kind: null,
+      started_quote: null, started_side: null, blocked: false, block_quote: null, block_side: null,
       claims: { tech_confirms: true, customer_confirms: true, tech_completed: false, work_started: false, blocked: false }, rejected: [], rules_version: 3, model: "gpt-4o-mini" });
     const body = JSON.parse(fetcher.mock.calls[0][1].body);
     expect(JSON.parse(body.messages[1].content).otherJobs).toEqual([{ job_id: "SYN-C", customer_name: "Carol" }]);
@@ -370,9 +370,9 @@ describe("trial review 2026-12-11", () => {
 });
 
 // Manager's request (2026-12-19, migration 20261231002900): a call is contact (Tech
-// Conversate Cx), not work. Job in Progress needs the work to have started; an
-// emergency or delay (rain, a death, illness) is flagged and nothing moves.
-describe("work started and emergencies (20261231002900)", () => {
+// Conversate Cx), not work. Job in Progress needs the work to have started. (An
+// emergency flag was proposed and dropped the same day: a problem moves nothing.)
+describe("work started (20261231002900)", () => {
   it.each([
     ["I'm here at Alice's", true],
     ["Arrived at Alice", true],
@@ -442,24 +442,21 @@ describe("work started and emergencies (20261231002900)", () => {
     expect(result.started_quote).toBeNull();
     expect(result.rejected).toEqual([{ claim: "work_started", why: "not_tied_to_this_job" }]);
   });
-  it("reports an emergency with its kind and the person's own words", async () => {
+  it("a postponement (e.g. a family emergency) is a plain problem with the person's own words, no extra kind", async () => {
     const result = await assessJobStart(job({ customer_messages: [text("customer", "Family emergency, please postpone", "2026-12-03T16:00:00Z")] }), "key",
-      aiReply(answer({ customer_confirms: false, customer_items: [], blocked: true, block_items: [2], block_kind: "emergency" })));
-    expect(result).toMatchObject({ blocked: true, block_quote: "Family emergency, please postpone", block_side: "customer", block_kind: "emergency" });
+      aiReply(answer({ customer_confirms: false, customer_items: [], blocked: true, block_items: [2] })));
+    expect(result).toMatchObject({ blocked: true, block_quote: "Family emergency, please postpone", block_side: "customer" });
+    expect(result).not.toHaveProperty("block_kind");
   });
-  it("an unknown problem kind is 'other'; no quote means no kind", async () => {
-    const other = await assessJobStart(job({ customer_messages: [text("customer", "Not today", "2026-12-03T16:00:00Z")] }), "key",
-      aiReply(answer({ customer_confirms: false, customer_items: [], blocked: true, block_items: [2], block_kind: "made_up" })));
-    expect(other.block_kind).toBe("other");
-    const unquoted = await assessJobStart(job(), "key", aiReply(answer({ blocked: true, block_items: [0], block_kind: "emergency" })));
-    expect(unquoted).toMatchObject({ block_quote: null, block_kind: null });
-  });
-  it("asks the AI for work_started, started_items and block_kind", async () => {
+  it("asks the AI for work_started and started_items, and no emergency kind", async () => {
     const fetcher = aiReply(answer());
     await assessJobStart(job(), "key", fetcher);
-    const schema = JSON.parse(fetcher.mock.calls[0][1].body).response_format.json_schema.schema;
-    expect(schema.required).toEqual(expect.arrayContaining(["work_started", "started_items", "block_kind"]));
-    expect(schema.properties.block_kind.enum).toEqual(["none", "no_answer", "declined", "customer_postponed", "emergency", "other"]);
+    const body = JSON.parse(fetcher.mock.calls[0][1].body);
+    const schema = body.response_format.json_schema.schema;
+    expect(schema.required).toEqual(expect.arrayContaining(["work_started", "started_items"]));
+    expect(schema.required).not.toContain("block_kind");
+    expect(schema.properties).not.toHaveProperty("block_kind");
+    expect(body.messages[0].content).not.toMatch(/emergency|funeral/i);
   });
   it("an answer with the wrong type for work_started is invalid", async () => {
     expect(await assessJobStart(job(), "key", aiReply(answer({ work_started: "yes" })))).toMatchObject({ decision: "unavailable" });

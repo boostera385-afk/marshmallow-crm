@@ -154,15 +154,11 @@ describe("AI is wrong from the pop-up", () => {
 });
 
 // Manager's request (2026-12-19, 20261231002900): Tech Conversate Cx approvals, work
-// started from Tech Conversate Cx, and the red "Job delayed" flag that moves nothing.
-describe("Tech Conversate Cx and Job delayed alerts", () => {
+// started from Tech Conversate Cx.
+describe("Tech Conversate Cx alerts", () => {
   const conversate: AiJobAlertItem = {
     ...suggestion, key: "ai_conversate_suggestion:lead-3", kind: "ai_conversate_suggestion", notificationIds: ["n5"], leadId: "lead-3", jobId: "MM-3",
     customerName: "Kim", message: "\"Kim\" (MM-3): only the customer says the technician contacted them. Check and move it to Tech Conversate Cx. Customer said: \"He called me\"",
-  };
-  const delayed: AiJobAlertItem = {
-    ...suggestion, key: "ai_job_delayed:lead-4", kind: "ai_job_delayed", notificationIds: ["n6"], leadId: "lead-4", jobId: "MM-4", customerName: "Lee",
-    message: "\"Lee\" (MM-4): the job may not go ahead as agreed. Nothing was moved. Customer said: \"Family emergency, please postpone\"",
   };
   it("a contact approval moves a Scheduled job to Tech Conversate Cx through the server", async () => {
     state.items = [conversate];
@@ -185,17 +181,6 @@ describe("Tech Conversate Cx and Job delayed alerts", () => {
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
     await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-1", undefined, "job_in_progress"));
-  });
-  it("a Job delayed flag is shown in red with the person's words and offers no move", () => {
-    state.items = [delayed];
-    mount();
-    const dialog = screen.getByRole("dialog", { name: "AI flag · Job delayed: Lee" });
-    expect(dialog).toHaveTextContent("Emergency or delay reported. Nothing was moved");
-    expect(dialog).toHaveTextContent("Customer said: \"Family emergency, please postpone\"");
-    expect(dialog.className).toContain("border-red-500/60");
-    expect(screen.queryByRole("button", { name: /Move to/ })).toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
-    expect(screen.getByRole("button", { name: "AI is wrong" })).toBeInTheDocument();
   });
   it("an AI move to Tech Conversate Cx is information only", () => {
     state.items = [{ ...conversate, key: "ai_tech_conversate:lead-3", kind: "ai_tech_conversate", leadStatus: "tech_conversate_cx",

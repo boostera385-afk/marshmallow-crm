@@ -2,8 +2,7 @@
 -- Migration : 20261231002900_tech_conversate_cx_status.sql
 -- Purpose   : New lead status "Tech Conversate Cx" between Scheduled and Job in
 --             Progress; AI Job in Progress rules split into "contact" and "work
---             started"; emergencies / delays flagged; every Processor approves
---             AI moves.
+--             started"; Admin chooses which Processors approve AI moves.
 --
 -- DEFECT / REQUEST (manager, 2026-12-19):
 --   * The AI moved a Scheduled job to Job in Progress as soon as the customer said
@@ -14,7 +13,9 @@
 --     (Tech Conversate Cx), and Job in Progress only when the work has started
 --     (technician arrived / on site / working).
 --   * Processors must get the same AI approvals as Admins (Tech Conversate Cx, Job
---     in Progress, Payment Pending), automatically, not as a chosen few.
+--     in Progress, Payment Pending); Admin switches each Processor on or off.
+--   (An "emergency / job delayed" flag was proposed and dropped on 2026-12-19: a
+--    reported problem still moves nothing and sends no alert, as before.)
 --
 -- WHAT
 --   1. leads.status is plain text (no enum / check): the new value
@@ -22,8 +23,9 @@
 --      so Admin, Processor, CS Admin and owning CS see it like Scheduled; OPR and
 --      OPR Admin keep only Urgent Job (unchanged). copilot_visible_statuses lists it.
 --   2. job_start_config.auto_tech_conversate (default true, used in mode On only).
---   3. ai_job_approvers(): the chosen Admins/Processors (empty = every Admin) PLUS
---      every Processor, always.
+--   3. ai_job_approvers(): the chosen Admins (none chosen = every Admin) PLUS the
+--      Processors switched on. Once only (approvers_processors_seeded_at), every
+--      current Processor is switched on; Admin turns each off or on afterwards.
 --   4. Eligibility / queue: Scheduled and Tech Conversate Cx (7 days after the
 --      appointment) and Job in Progress (14 days) are checked.
 --   5. job_start_started_wording(text): "arrived", "I'm here", "on site", "he is
@@ -35,16 +37,13 @@
 --        conversation (technician AND customer both confirm contact)
 --                                                   -> Tech Conversate Cx
 --        suggested (only one side confirms)        -> approval alert only
---        blocked (verified problem); block_kind 'emergency' (rain, death,
---          illness, car trouble, family emergency, "something came up")
---                                                   -> nothing moves, alert
---                                                      "[AI] Job delayed"
+--        blocked (verified problem)                -> nothing moves (unchanged)
 --      Mode On moves only the rules ticked automatic; otherwise the AI approvers
 --      get an approval alert. Trial moves nothing. Order is kept: a Job in Progress
 --      lead is only checked for a completion; a Tech Conversate Cx lead for work
 --      started or a completion.
 --   7. New alert kinds: ai_conversate_suggestion (approve Tech Conversate Cx),
---      ai_tech_conversate (AI moved it), ai_job_delayed (emergency / delay);
+--      ai_tech_conversate (AI moved it);
 --      ai_job_suggestion now means "approve Job in Progress (work started)".
 --      All close themselves when the lead leaves the statuses they apply to.
 --   8. job_start_monitor: status / retry / accept / reject / scorecard know the new
@@ -52,7 +51,7 @@
 --      'AI Tech Conversate Cx' log line. Accept targets: suggestion / conversation
 --      -> Tech Conversate Cx (from Scheduled); started -> Job in Progress (from
 --      Scheduled or Tech Conversate Cx); completed -> Payment Pending.
---   9. Check log: started_quote / started_quote_at / started_side / block_kind.
+--   9. Check log: started_quote / started_quote_at / started_side.
 --
 -- NOT CHANGED: Paid / Partial Paid / Cancelled are never set by AI; the agreed
 --   schedule is never written; urgent / payment / cancellation / quote approval
@@ -74,6 +73,9 @@
 --   copilot_visible_statuses of 20261013045711; then
 --   DROP FUNCTION IF EXISTS marshmallow_private.job_start_started_wording(text);
 --   ALTER TABLE marshmallow_private.job_start_config DROP COLUMN IF EXISTS auto_tech_conversate;
+--   (approver_ids keeps the switched-on Processors; under the 002500 rule a list
+--   with Processors and no Admin means those Processors only: remove them first
+--   with the panel, or UPDATE job_start_config SET approver_ids = '{}' WHERE id;)
 --   (the check-log columns can stay). Leads already in 'tech_conversate_cx' must be
 --   moved by a person (reviewed plan) before the CRM stops showing the status.
 -- =============================================================================
@@ -86,18 +88,31 @@ ALTER TABLE marshmallow_private.job_start_config
 ALTER TABLE marshmallow_private.job_start_check_log
   ADD COLUMN IF NOT EXISTS started_quote text,
   ADD COLUMN IF NOT EXISTS started_quote_at timestamptz,
-  ADD COLUMN IF NOT EXISTS started_side text,
-  ADD COLUMN IF NOT EXISTS block_kind text;
+  ADD COLUMN IF NOT EXISTS started_side text;
 
--- 2. Approvers: the chosen ones (empty = every Admin) and every Processor -------
+-- 2. Approvers: the chosen Admins (none = every Admin) and the Processors switched on
+ALTER TABLE marshmallow_private.job_start_config
+  ADD COLUMN IF NOT EXISTS approvers_processors_seeded_at timestamptz;
+CREATE OR REPLACE FUNCTION marshmallow_private.ai_job_chosen_admins(p_ids uuid[]) RETURNS uuid[]
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT coalesce(array_agg(DISTINCT ur.user_id), '{}'::uuid[]) FROM public.user_roles ur
+  WHERE ur.user_id = ANY (coalesce(p_ids, '{}'::uuid[])) AND ur.role::text = 'admin';
+$$;
+REVOKE ALL ON FUNCTION marshmallow_private.ai_job_chosen_admins(uuid[]) FROM PUBLIC, anon, authenticated;
 CREATE OR REPLACE FUNCTION marshmallow_private.ai_job_approvers() RETURNS uuid[]
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   SELECT ARRAY(SELECT DISTINCT u FROM unnest(
-    (CASE WHEN cardinality(chosen) > 0 THEN chosen ELSE marshmallow_private.users_with_roles(ARRAY['admin']) END)
-    || marshmallow_private.users_with_roles(ARRAY['processor'])) u WHERE u IS NOT NULL)
-  FROM (SELECT marshmallow_private.ai_job_approver_choice(
-    (SELECT c.approver_ids FROM marshmallow_private.job_start_config c WHERE c.id)) AS chosen) x;
+    (CASE WHEN cardinality(marshmallow_private.ai_job_chosen_admins(ids)) > 0 THEN marshmallow_private.ai_job_chosen_admins(ids)
+          ELSE marshmallow_private.users_with_roles(ARRAY['admin']) END)
+    || ARRAY(SELECT ur.user_id FROM public.user_roles ur WHERE ur.user_id = ANY (ids) AND ur.role::text = 'processor')) u WHERE u IS NOT NULL)
+  FROM (SELECT coalesce((SELECT c.approver_ids FROM marshmallow_private.job_start_config c WHERE c.id), '{}'::uuid[]) AS ids) x;
 $$;
+-- Once: switch every current Processor on (the manager's request). Re-running the
+-- migration never switches back on a Processor the Admin turned off.
+UPDATE marshmallow_private.job_start_config c
+  SET approver_ids = ARRAY(SELECT DISTINCT u FROM unnest(c.approver_ids || marshmallow_private.users_with_roles(ARRAY['processor'])) u WHERE u IS NOT NULL),
+      approvers_processors_seeded_at = now()
+  WHERE c.id AND c.approvers_processors_seeded_at IS NULL;
 REVOKE ALL ON FUNCTION marshmallow_private.ai_job_approvers() FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION marshmallow_private.close_ai_job_alerts_of_non_approvers() RETURNS integer
@@ -106,7 +121,7 @@ DECLARE n integer;
 BEGIN
   UPDATE public.notifications SET read = true, resolved_at = now()
   WHERE read = false AND kind IN ('ai_job_suggestion', 'ai_payment_suggestion', 'ai_payment_pending',
-      'ai_conversate_suggestion', 'ai_tech_conversate', 'ai_job_delayed')
+      'ai_conversate_suggestion', 'ai_tech_conversate')
     AND NOT user_id = ANY (marshmallow_private.ai_job_approvers());
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n;
@@ -226,7 +241,7 @@ BEGIN
   IF NEW.status IS DISTINCT FROM 'scheduled' THEN kinds := kinds || 'ai_conversate_suggestion'::text; END IF;
   IF NEW.status NOT IN ('scheduled', 'tech_conversate_cx') THEN kinds := kinds || 'ai_job_suggestion'::text; END IF;
   IF NEW.status NOT IN ('scheduled', 'tech_conversate_cx', 'job_in_progress') THEN
-    kinds := kinds || ARRAY['ai_payment_suggestion', 'ai_job_delayed']::text[]; END IF;
+    kinds := kinds || 'ai_payment_suggestion'::text; END IF;
   IF NEW.status IS DISTINCT FROM 'tech_conversate_cx' THEN kinds := kinds || 'ai_tech_conversate'::text; END IF;
   IF NEW.status IS DISTINCT FROM 'payment_pending' THEN kinds := kinds || 'ai_payment_pending'::text; END IF;
   IF cardinality(kinds) > 0 THEN PERFORM marshmallow_private.resolve_lead_alerts(NEW.id, kinds); END IF;
@@ -266,7 +281,6 @@ DECLARE
   started_side text := CASE WHEN r->>'started_side' IN ('technician', 'customer') THEN r->>'started_side' END;
   block_quote text := btrim(coalesce(r->>'block_quote', ''));
   block_side text := r->>'block_side';
-  block_kind text := CASE WHEN r->>'block_kind' IN ('no_answer', 'declined', 'customer_postponed', 'emergency', 'other') THEN r->>'block_kind' ELSE 'other' END;
   since timestamptz; evidence_since timestamptz; customer_since timestamptz;
   tech_at timestamptz; customer_at timestamptz; completed_at timestamptz; started_at timestamptz; block_at timestamptz;
   tech_ok boolean := false; customer_ok boolean := false; completed_ok boolean := false; started_ok boolean := false; block_ok boolean := false;
@@ -274,7 +288,7 @@ DECLARE
   rejected jsonb := CASE WHEN jsonb_typeof(r->'rejected') = 'array' THEN r->'rejected' ELSE '[]'::jsonb END;
   claims jsonb := CASE WHEN jsonb_typeof(r->'claims') = 'object' THEN r->'claims' ELSE '{}'::jsonb END;
   score integer := 0; outcome text; guard text; shown text; applied boolean := false;
-  previous text; previous_kind text; moved_to text; staff uuid[]; log_id bigint;
+  previous text; moved_to text; staff uuid[]; log_id bigint;
 BEGIN
   SELECT * INTO c FROM marshmallow_private.job_start_config WHERE id FOR UPDATE;
   SELECT * INTO l FROM public.leads WHERE id = (p_input->>'lead_id')::uuid FOR UPDATE;
@@ -288,7 +302,6 @@ BEGIN
     RAISE EXCEPTION 'Invalid assessment' USING errcode = '22023';
   END IF;
   previous := q.result->>'decision';
-  previous_kind := q.result->>'block_kind';
 
   IF decision = 'unavailable' THEN
     outcome := 'unavailable';
@@ -397,7 +410,7 @@ BEGIN
               WHEN after_problem THEN 'Work started after the problem was reported. ' ELSE '' END
       || coalesce(r->>'reason', '')), 500);
 
-  -- AI alerts go to the AI approvers (chosen / every Admin, and every Processor).
+  -- AI alerts go to the AI approvers (chosen / every Admin, and the Processors switched on).
   staff := marshmallow_private.ai_job_approvers();
   -- Each automatic move goes live on its own (mode On); after a reported problem a
   -- person always decides.
@@ -509,23 +522,10 @@ BEGIN
     PERFORM marshmallow_private.resolve_lead_alerts(l.id, ARRAY['ai_payment_suggestion']);
   END IF;
 
-  -- 20261231002900: an emergency or delay (rain, a death, illness, car trouble,
-  -- "something came up") is flagged for a person. Nothing moves.
-  IF outcome = 'blocked' AND block_kind = 'emergency' THEN
-    IF previous IS DISTINCT FROM outcome OR previous_kind IS DISTINCT FROM block_kind THEN
-      PERFORM marshmallow_private.notify_lead(staff, l.id, 'ai_job_delayed', '[AI] Job delayed: emergency',
-        format('"%s" (%s): the job may not go ahead as agreed. Nothing was moved; check with the %s and reschedule if needed. %s said: "%s"',
-          l.customer_name, l.job_id, CASE WHEN block_side = 'technician' THEN 'technician' ELSE 'customer' END,
-          CASE WHEN block_side = 'technician' THEN 'Technician' ELSE 'Customer' END, left(block_quote, 150)), NULL);
-    END IF;
-  ELSIF outcome <> 'unavailable' THEN
-    PERFORM marshmallow_private.resolve_lead_alerts(l.id, ARRAY['ai_job_delayed']);
-  END IF;
-
   -- Every check is kept; the queue holds only the latest.
   INSERT INTO marshmallow_private.job_start_check_log(lead_id, generation, mode, rules_version, model, status_at_check, decision, score,
     applied, moved_to, after_problem, reason, ai_note, tech_quote, tech_quote_at, customer_quote, completed_quote, completed_quote_at,
-    started_quote, started_quote_at, started_side, block_quote, block_quote_at, block_side, block_kind, claims, rejected)
+    started_quote, started_quote_at, started_side, block_quote, block_quote_at, block_side, claims, rejected)
   VALUES (l.id, q.generation, c.mode, CASE WHEN r->>'rules_version' ~ '^[0-9]{1,6}$' THEN (r->>'rules_version')::integer END,
     left(r->>'model', 100), l.status::text, outcome, score, applied, moved_to,
     after_problem, shown, left(r->>'ai_note', 500),
@@ -534,7 +534,6 @@ BEGIN
     CASE WHEN completed_ok THEN left(completed_quote, 300) END, completed_at,
     CASE WHEN started_ok THEN left(started_quote, 300) END, started_at, CASE WHEN started_ok THEN started_side END,
     CASE WHEN block_at IS NOT NULL THEN left(block_quote, 300) END, block_at, CASE WHEN block_at IS NOT NULL THEN block_side END,
-    CASE WHEN block_at IS NOT NULL THEN block_kind END,
     claims, rejected)
   RETURNING id INTO log_id;
 
@@ -549,8 +548,7 @@ BEGIN
       'started_side', CASE WHEN started_ok THEN started_side END,
       'moved_to', moved_to,
       'block_quote', CASE WHEN block_at IS NOT NULL THEN left(block_quote, 300) END,
-      'block_side', CASE WHEN block_at IS NOT NULL THEN block_side END,
-      'block_kind', CASE WHEN block_at IS NOT NULL THEN block_kind END),
+      'block_side', CASE WHEN block_at IS NOT NULL THEN block_side END),
     state = CASE WHEN outcome = 'unavailable' AND q.attempts < 5 THEN 'pending' ELSE 'checked' END,
     available_at = now() + make_interval(secs => least(3600, 60 * power(2, least(q.attempts, 5)))::integer)
   WHERE lead_id = l.id;
@@ -649,12 +647,12 @@ BEGIN
       'auto_tech_conversate', c.auto_tech_conversate,
       'auto_job_in_progress', c.auto_job_in_progress, 'auto_payment_pending', c.auto_payment_pending,
       'can_approve', auth.uid() = ANY (marshmallow_private.ai_job_approvers()),
-      'approvers_default', cardinality(marshmallow_private.ai_job_approver_choice(c.approver_ids)) = 0,
+      'approvers_default', cardinality(marshmallow_private.ai_job_chosen_admins(c.approver_ids)) = 0,
       'approvers', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', coalesce(p.full_name, 'Unknown user')) ORDER BY p.full_name, p.id), '[]'::jsonb)
         FROM public.profiles p WHERE p.id = ANY (marshmallow_private.ai_job_approvers())),
-      -- 20261231002900: every Processor always approves; Admins are chosen (none = all).
+      -- 20261231002900: Admins are chosen (none = all); each Processor is on or off.
       'approver_options', CASE WHEN who = 'admin' THEN (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', coalesce(p.full_name, 'Unknown user'),
-          'role', o.role, 'selected', o.role = 'processor' OR p.id = ANY (marshmallow_private.ai_job_approver_choice(c.approver_ids))) ORDER BY o.role, p.full_name, p.id), '[]'::jsonb)
+          'role', o.role, 'selected', p.id = ANY (marshmallow_private.ai_job_approver_choice(c.approver_ids))) ORDER BY o.role, p.full_name, p.id), '[]'::jsonb)
         FROM (SELECT ur.user_id, min(ur.role::text) AS role FROM public.user_roles ur WHERE ur.role::text IN ('admin', 'processor') GROUP BY ur.user_id) o
         JOIN public.profiles p ON p.id = o.user_id) END,
       'total', (SELECT count(*) FROM visible),
@@ -718,8 +716,8 @@ BEGIN
     RETURN jsonb_build_object('saved', true);
   END IF;
 
-  -- Admin chooses which Admins get the AI alerts (empty = every Admin). Every
-  -- Processor always does (20261231002900).
+  -- Admin chooses which Admins get the AI alerts (none = every Admin) and switches
+  -- each Processor on or off (20261231002900).
   IF a = 'approvers' THEN
     IF who <> 'admin' THEN RAISE EXCEPTION 'Admin only' USING errcode = '42501'; END IF;
     IF length(reason) NOT BETWEEN 10 AND 2000 THEN RAISE EXCEPTION 'Enter a reason (10–2000 characters)' USING errcode = '22023'; END IF;
@@ -737,7 +735,8 @@ BEGIN
       VALUES (auth.uid(), name, 'job_start_monitor_approvers', 'configuration', NULL,
         'AI approvers: ' || coalesce((SELECT string_agg(coalesce(p.full_name, p.id::text), ', ' ORDER BY p.full_name)
           FROM public.profiles p WHERE p.id = ANY (marshmallow_private.ai_job_approvers())), 'none')
-        || CASE WHEN jsonb_array_length(p_input->'approverIds') = 0 THEN ' (default: all Admins and all Processors)' ELSE ' (and all Processors)' END || '. ' || reason);
+        || CASE WHEN NOT EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.role::text = 'admin' AND ur.user_id IN
+             (SELECT e.id::uuid FROM jsonb_array_elements_text(p_input->'approverIds') e(id))) THEN ' (all Admins)' ELSE '' END || '. ' || reason);
     RETURN jsonb_build_object('saved', true);
   END IF;
 
@@ -773,7 +772,7 @@ BEGIN
       WHERE id = coalesce(CASE WHEN q.result->>'log_id' ~ '^[0-9]{1,18}$' THEN (q.result->>'log_id')::bigint END,
         (SELECT x.id FROM marshmallow_private.job_start_check_log x WHERE x.lead_id = l.id ORDER BY x.checked_at DESC, x.id DESC LIMIT 1));
     PERFORM marshmallow_private.resolve_lead_alerts(l.id, ARRAY['ai_job_suggestion', 'ai_payment_suggestion', 'ai_payment_pending',
-      'ai_conversate_suggestion', 'ai_tech_conversate', 'ai_job_delayed']);
+      'ai_conversate_suggestion', 'ai_tech_conversate']);
     INSERT INTO public.activity_logs(user_id, user_name, action, target_type, target_id, details)
       VALUES (auth.uid(), name, 'job_start_monitor_reject', 'lead', l.id::text, jsonb_build_object(
         'target_name', l.job_id, 'job_id', l.job_id, 'decision', q.result->>'decision',

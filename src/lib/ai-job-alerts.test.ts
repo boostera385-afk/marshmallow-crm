@@ -52,18 +52,20 @@ describe("Tech Conversate Cx and Job delayed alerts", () => {
     ["ai_conversate_suggestion", "job_in_progress", null],
     ["ai_job_suggestion", "tech_conversate_cx", "job_in_progress"],
     ["ai_payment_suggestion", "tech_conversate_cx", "payment_pending"],
-    ["ai_tech_conversate", "tech_conversate_cx", null], ["ai_job_delayed", "scheduled", null], ["ai_job_delayed", "tech_conversate_cx", null],
+    ["ai_tech_conversate", "tech_conversate_cx", null], ["ai_tech_conversate", "scheduled", null],
   ] as const)("%s on a %s lead -> %s", (kind, leadStatus, target) => {
     expect(suggestionTarget({ kind, leadId: "lead-1", leadStatus })).toBe(target);
   });
   it("only the three approval kinds ask a person to move the job", () => {
     expect(AI_JOB_ALERT_KINDS.filter(isApprovalAlert)).toEqual(["ai_job_suggestion", "ai_payment_suggestion", "ai_conversate_suggestion"]);
   });
-  it("keeps the new kinds in the pop-up cards", () => {
+  it("keeps the new kinds in the pop-up cards; a stray 'Job delayed' row (dropped idea) is never shown", () => {
     const items = buildAiJobAlertItems([
-      alert("d", "ai_job_delayed", "lead-1", "2026-12-19T10:00:00Z"), alert("e", "ai_conversate_suggestion", "lead-1", "2026-12-19T11:00:00Z"),
+      alert("d", "ai_tech_conversate", "lead-1", "2026-12-19T10:00:00Z"), alert("e", "ai_conversate_suggestion", "lead-1", "2026-12-19T11:00:00Z"),
+      alert("f", "ai_job_delayed", "lead-1", "2026-12-19T12:00:00Z"),
     ], [lead]);
-    expect(items.map((item) => item.kind)).toEqual(["ai_conversate_suggestion", "ai_job_delayed"]);
-    expect(isAlertOfKind({ kind: "ai_job_delayed" }, "ai_job_delayed")).toBe(true);
+    expect(items.map((item) => item.kind)).toEqual(["ai_conversate_suggestion", "ai_tech_conversate"]);
+    expect(AI_JOB_ALERT_KINDS).not.toContain("ai_job_delayed");
+    expect(isAlertOfKind({ kind: "ai_tech_conversate" }, "ai_tech_conversate")).toBe(true);
   });
 });

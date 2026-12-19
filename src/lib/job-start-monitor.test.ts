@@ -48,7 +48,7 @@ it("an old 'customer confirmed' result (before 2026-12-19) is labelled as the ol
 });
 
 // Manager's request (2026-12-19, 20261231002900).
-it("describes both-sides contact, work started and an emergency in plain words", () => {
+it("describes both-sides contact, work started and a problem in plain words", () => {
   const both = { decision: "conversation" as const, score: 100, applied: true, tech_quote: "Talked to her", customer_quote: "He called me" };
   expect(jobStartSummary({ status: "tech_conversate_cx", status_source: "ai", result: both }))
     .toBe("Technician and customer both said they talked. AI moved it to Tech Conversate Cx.");
@@ -61,10 +61,9 @@ it("describes both-sides contact, work started and an emergency in plain words",
     .toBe("Customer said the work has started. AI moved it to Job in Progress.");
   expect(jobStartSummary({ status: "scheduled", status_source: null, result: { ...started, after_problem: true } }))
     .toContain("after a problem was reported. Not moved");
-  const emergency = { decision: "blocked" as const, score: 0, applied: false, block_side: "customer" as const, block_kind: "emergency" as const, block_quote: "Funeral today" };
-  expect(jobStartSummary({ status: "scheduled", status_source: null, result: emergency }))
-    .toBe("Job delayed: customer reported an emergency or delay (weather, illness, a death…). Nothing was changed — check and reschedule if needed.");
-  expect(jobStartSummary({ status: "scheduled", status_source: null, result: { ...emergency, block_kind: "no_answer" } })).toBe("Customer reported a problem. Nothing was changed.");
+  // A postponement for an emergency is an ordinary problem: nothing changes, no special flag.
+  const problem = { decision: "blocked" as const, score: 0, applied: false, block_side: "customer" as const, block_quote: "Funeral today, please postpone" };
+  expect(jobStartSummary({ status: "scheduled", status_source: null, result: problem })).toBe("Customer reported a problem. Nothing was changed.");
   expect(jobStartSummary({ status: "tech_conversate_cx", status_source: null, result: { decision: "not_yet" as const, score: 0, applied: false } }))
     .toBe("They have talked. Nobody has said the work started yet.");
 });

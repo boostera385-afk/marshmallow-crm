@@ -1,6 +1,6 @@
 # AI Job in Progress (2026-12-04)
 
-## Tech Conversate Cx, work started, emergencies, Processors approve (2026-12-19, awaiting application)
+## Tech Conversate Cx, work started, Processors approve (2026-12-19)
 **Not applied yet.** Migration `supabase/migrations/20261231002900_tech_conversate_cx_status.sql`,
 Edge Functions `job-start-monitor` (rules version 3) and `processor-board-daily` /
 `processor-board` (shared `PROCESSOR_ACTIVE`), `google-sheets-sync` (status label), CRM and Donut 1.8.2.
@@ -13,16 +13,19 @@ started (rain, a death in the family, another emergency), yet the AI had moved t
 | Only **one side** says it (60%) | No move. `ai_conversate_suggestion` approval: Move to Tech Conversate Cx |
 | The technician or the customer says the **work has started** ("arrived", "I'm here", "on site", "he is here", "working on it") | Scheduled or Tech Conversate Cx -> **Job in Progress** (automatic when ticked), else `ai_job_suggestion` approval |
 | The technician says the job is **completed** | -> Payment Pending (unchanged; now also from Tech Conversate Cx) |
-| An **emergency or delay** (rain / weather, a death / funeral, illness / hospital, accident, car trouble, family emergency, "something came up") | Nothing moves. Red **"[AI] Job delayed: emergency"** pop-up (`ai_job_delayed`) |
+| A problem (no answer, no-show, cancel, postpone, incl. rain or an emergency) | Nothing moves, no alert (unchanged). A red "Job delayed" flag was proposed and **dropped** on 2026-12-19 |
 | A call, "on my way", a time agreed, a plan, a question | Never work started |
 | Work started after a reported problem ("rain stopped, I'm here") | Never automatic: approval, "A problem was reported before it." |
 
 - **Order:** Scheduled -> Tech Conversate Cx -> Job in Progress -> Payment Pending. A Job in Progress
   lead is only checked for a completion; a Tech Conversate Cx lead for work started or a completion.
   Tech Conversate Cx is checked for 7 days after the appointment (like Scheduled).
-- **Approvers:** every Processor always, plus the chosen Admins (none chosen = every Admin). They get
-  every AI pop-up (Tech Conversate Cx, Job in Progress, Payment Pending, Job delayed) and can Accept
-  or mark "AI is wrong". Settings stay Admin-only (mode, automatic rules, scorecard).
+- **Approvers:** the chosen Admins (none ticked = every Admin) plus the **Processors switched on**
+  (Notifications > AI Job in Progress > AI approvers: one on/off switch per Processor, Admin only,
+  with a reason, audited). Once, when the migration was applied, every Processor then existing was
+  switched on; a Processor added later starts off. Approvers get every AI pop-up (Tech Conversate
+  Cx, Job in Progress, Payment Pending) and can Accept or mark "AI is wrong"; a switched-off
+  Processor still sees the panel but gets no pop-up and cannot accept. Settings stay Admin-only.
 - **Status access:** Admin, Processor and CS Admin can set Tech Conversate Cx by hand (same as Job in
   Progress). Visible to every role that sees Scheduled (RLS is exclusion-based, unchanged); OPR and
   OPR Admin keep only Urgent Job. No database status allowlist exists for these statuses (unchanged).
@@ -40,7 +43,7 @@ started (rain, a death in the family, another emergency), yet the AI had moved t
   the CRM (Vercel); users install Donut 1.8.2 and reload Quo/CRM tabs. Old worker + new SQL: no
   started / both-sides claims arrive, so only completions and one-side suggestions happen (nothing
   wrong moves). New worker + old SQL: extra fields are ignored and the old rules apply.
-- **Verify:** `node scripts/test-job-start-db.mjs <PGlite dir>` runs 165-174 (174: 38 checks, migration
+- **Verify:** `node scripts/test-job-start-db.mjs <PGlite dir>` runs 165-174 (174: 45 checks, migration
   applied twice); `src/lib/job-start.test.ts` (wording parity, worker), `job-start-monitor.test.ts`,
   `ai-job-alerts.test.ts`, `AiJobStatusPopup.test.tsx`, `JobStartMonitorPanel.test.tsx`,
   `extension-lead-status.test.ts`. Not verified locally: the real AI on production chats, deployed

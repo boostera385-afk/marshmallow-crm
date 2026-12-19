@@ -12,12 +12,10 @@ import type { ActiveAlert } from "@/lib/active-alerts";
  *                        and moves it to Payment Pending;
  *   ai_payment_pending - the technician said the job is completed; AI moved it to
  *                        Payment Pending;
- *   ai_job_delayed     - an emergency or delay (rain, a death, illness, car trouble);
- *                        nothing moved, a person checks and reschedules if needed.
  * The server closes them itself when the lead moves on.
  */
 export const AI_JOB_ALERT_KINDS = ["ai_job_suggestion", "ai_payment_suggestion", "ai_payment_pending",
-  "ai_conversate_suggestion", "ai_tech_conversate", "ai_job_delayed"] as const;
+  "ai_conversate_suggestion", "ai_tech_conversate"] as const;
 export type AiJobAlertKind = typeof AI_JOB_ALERT_KINDS[number];
 
 export interface AiJobAlertLead {

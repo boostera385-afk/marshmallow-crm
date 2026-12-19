@@ -9,7 +9,7 @@
 // (20261231002900): technician AND customer confirm contact -> Tech Conversate Cx,
 // only one side -> suggestion for a person, work started (arrived / on site /
 // working) -> Job in Progress, technician says completed -> Payment Pending, a
-// verified problem -> nothing moves (an emergency or delay is flagged). AI never
+// verified problem -> nothing moves. AI never
 // decides the status by itself.
 import { isOnlyQuestion } from "./schedule-confirmation.ts";
 import { phoneKey } from "./processor-job-status.ts";
@@ -32,9 +32,6 @@ export interface JobStartCheck {
   tech_messages: JobStartMessage[]; customer_messages: JobStartMessage[];
 }
 export type JobStartClaim = "tech_confirms" | "customer_confirms" | "tech_completed" | "work_started" | "blocked";
-/** What kind of problem stops the job (20261231002900). 'emergency' is flagged to the AI approvers. */
-export const JOB_START_BLOCK_KINDS = ["no_answer", "declined", "customer_postponed", "emergency", "other"] as const;
-export type JobStartBlockKind = typeof JOB_START_BLOCK_KINDS[number];
 export interface JobStartResult {
   decision: "checked" | "unavailable";
   /** One sentence for the office that agrees with what was counted. */
@@ -46,7 +43,7 @@ export interface JobStartResult {
   completed_quote?: string | null;
   /** Someone's own words saying the work has started (verified again in SQL, 20261231002900). */
   started_quote?: string | null; started_side?: JobStartSide | null;
-  blocked?: boolean; block_quote?: string | null; block_side?: JobStartSide | null; block_kind?: JobStartBlockKind | null;
+  blocked?: boolean; block_quote?: string | null; block_side?: JobStartSide | null;
   /** Technician problems only: whether that part of his chat names this job. */
   block_about?: "this_job" | "unknown";
   /** What the AI claimed, and the claims the rules did not count (with why), for the check log. */
@@ -309,7 +306,7 @@ ITEMS are numbered (id). chat=technician_chat or customer_chat. In technician_ch
 2. customer_confirms: true when the customer says the technician called, texted or contacted them, came, arrived, is there, is working, or finished. A yes/"he did" to our team ASKING "did the technician contact/visit you?" counts. Never a confirmation: a bare ok/okay/"ok thx"/"okay, great"/thanks/sure/"will do" (even right after our question), a reply to our own announcement ("my guy will be there today and will call you"), and words about deliveries, parts or anyone else arriving (Amazon, the store, a package). customer_items: ids of those from=customer items in customer_chat.
 3. tech_completed: true when the technician, about THIS job, says the work is done, finished or completed (e.g. "job done", "finished at Mary's", "all set"), or says he sent our cut / our share (it is paid after the job). Not completed: the job done by another company or someone else, "almost done", "done for today, coming back tomorrow", "will finish tomorrow", waiting for parts, a question, our team asking "is it done?", the customer's words. tech_completed_items: ids of those from=technician items in technician_chat.
 4. work_started: true when the work on THIS job has actually started: the technician says he arrived, is at the job / on site, "I'm here", started or is working on it; or the customer says the technician is here, arrived, came or is working. A call, a text, "on my way", "heading there", a time agreed, or a plan ("will start at 3", "going tomorrow") is NOT work started. started_items: ids of those from=technician (technician_chat, about=this_job) or from=customer (customer_chat) items.
-5. blocked: true when the LATEST word from the technician or the customer says the job is not going ahead as agreed: the technician cannot reach the customer (no answer), declines or cannot do the job; the customer says the technician never called or did not show up; the customer cancels, postpones, reschedules or puts the job on hold; or an emergency or delay: rain, storm, snow or bad weather, a death or funeral, illness or hospital, an accident or the car broke down, a family emergency, "something came up", "can't make it today". A problem that was solved later (e.g. "no answer" then "talked to her, going at 3", or "rain stopped, I'm here") is not blocked. block_items: ids of the from=technician or from=customer items that show it. block_kind: "no_answer", "declined", "customer_postponed", "emergency" (weather, death, illness, accident, car trouble, family emergency, something came up) or "other"; "none" when not blocked.
+5. blocked: true when the LATEST word from the technician or the customer says the job is not going ahead: the technician cannot reach the customer (no answer), declines or cannot do the job; the customer says the technician never called or did not show up, or the customer cancels, postpones, reschedules or puts the job on hold. A problem that was solved later (e.g. "no answer" then "talked to her, going at 3") is not blocked. block_items: ids of the from=technician or from=customer items that show it.
 
 Not a confirmation: the customer's first enquiry or questions about price, payment, availability or the service; scheduling talk before the visit that does not say the technician reached them; plans or promises ("I will call her", "going tomorrow"), questions ("did he call?"), negations ("haven't talked to him", "couldn't reach her"), a plain ok/yes to the job details or our offer, our team's words, call summaries. Judge meaning in context; other languages, slang and typos count. Never cite an item you were not sure is about JOB.
 analysis comes first: one or two sentences on what the technician and the customer said about this job. reason: one short sentence for the office team.
@@ -333,7 +330,7 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
         response_format: { type: "json_schema", json_schema: { name: "job_start", strict: true, schema: {
           type: "object", additionalProperties: false,
           required: ["analysis", "tech_confirms", "tech_items", "customer_confirms", "customer_items", "tech_completed", "tech_completed_items",
-            "work_started", "started_items", "blocked", "block_items", "block_kind", "reason"],
+            "work_started", "started_items", "blocked", "block_items", "reason"],
           properties: {
             analysis: { type: "string" },
             tech_confirms: { type: "boolean" }, tech_items: { type: "array", items: { type: "integer" } },
@@ -341,7 +338,6 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
             tech_completed: { type: "boolean" }, tech_completed_items: { type: "array", items: { type: "integer" } },
             work_started: { type: "boolean" }, started_items: { type: "array", items: { type: "integer" } },
             blocked: { type: "boolean" }, block_items: { type: "array", items: { type: "integer" } },
-            block_kind: { type: "string", enum: ["none", ...JOB_START_BLOCK_KINDS] },
             reason: { type: "string" },
           },
         } } },
@@ -382,9 +378,6 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
       if (startedQuote) startedSide = "technician";
       else { startedQuote = resolveQuote(transcript, content.started_items, "customer", workStarted); startedSide = startedQuote ? "customer" : null; }
     }
-    const blockKind: JobStartBlockKind | null = content.blocked
-      ? (JOB_START_BLOCK_KINDS as readonly string[]).includes(String(content.block_kind)) ? content.block_kind as JobStartBlockKind : "other"
-      : null;
     let blockQuote: string | null = null, blockSide: JobStartSide | null = null, blockAbout: "this_job" | "unknown" | null = null;
     if (content.blocked) {
       // The technician's own words first, then the customer's. A technician line
@@ -411,7 +404,7 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
     return { decision: "checked", reason: (notes.length ? notes.join(" ") : aiNote ?? "Checked.").slice(0, 480), ai_note: aiNote,
       tech_quote: techQuote, customer_quote: customerQuote, completed_quote: completedQuote,
       started_quote: startedQuote, started_side: startedSide,
-      blocked: content.blocked, block_quote: blockQuote, block_side: blockSide, block_kind: blockQuote ? blockKind : null,
+      blocked: content.blocked, block_quote: blockQuote, block_side: blockSide,
       ...(blockAbout ? { block_about: blockAbout } : {}),
       claims: { tech_confirms: content.tech_confirms, customer_confirms: content.customer_confirms, tech_completed: content.tech_completed,
         work_started: content.work_started === true, blocked: content.blocked },
