@@ -1,9 +1,34 @@
 # AI Job in Progress (2026-12-04)
 
 ## Tech Conversate Cx, work started, Processors approve (2026-12-19)
-**Not applied yet.** Migration `supabase/migrations/20261231002900_tech_conversate_cx_status.sql`,
-Edge Functions `job-start-monitor` (rules version 3) and `processor-board-daily` /
-`processor-board` (shared `PROCESSOR_ACTIVE`), `google-sheets-sync` (status label), CRM and Donut 1.8.2.
+**Backend applied/deployed 2026-12-19.** Migration
+`supabase/migrations/20261231002900_tech_conversate_cx_status.sql` applied to production
+`kxiqholnmhkwhdkhtopp` after migration-history comparison and a dry run confirmed it was the
+only pending migration. Edge Functions deployed: `job-start-monitor` v12 (rules version 3),
+`processor-board-daily` v24 / `processor-board` v36 (shared `PROCESSOR_ACTIVE`), and
+`google-sheets-sync` v51 (status label). Existing JWT gateway settings preserved.
+Read-only verification: all **8/8 Processors selected and effective approvers**, all 3 Admins
+effective through the unchanged default (none selected), mode still **Trial**, configuration
+`changed_at` unchanged, existing five-minute cron active. Client finish access and anonymous
+monitor access denied; calls, rain and emergencies do not count as work started.
+Unauthenticated POSTs to all four deployed functions returned 401.
+Read-only RPC checks under `authenticated` with existing user claims: Admin status returns
+8/8 enabled Processor options; Processor status allows approval but denies configuration
+and hides approver options. These are database role checks, not signed-in browser tests.
+PR #135 was merged by the repository owner at 10:15:55 UTC; main validation and the Vercel
+deployment status passed. Donut 1.8.2 still requires manual installation and CRM/Quo tab
+reloads. Signed-in browser workflow and real AI judgement were not verified.
+Isolated SQL harnesses 165–174 passed (including 45 checks in 174; migration applied twice).
+No write-based harness was run against production.
+An excluded CS Admin's read-only monitor request was refused with SQLSTATE 42501.
+
+Efficiency review: UI/hooks/cache, database/RLS, realtime, background jobs and Donut reuse
+the existing reads, queue, batches, cadence and shared authority; no new poll, channel,
+job, index or attachment download was introduced. API/check-log payloads add bounded
+work-start evidence and the existing status response includes Processor selections.
+Storage/bandwidth includes the added check-log fields and already-packaged Donut release.
+No production usage or billing before/after measurement was made; no savings are claimed.
+
 Manager's request: a call is not work. Many jobs where the customer said "he called me" never
 started (rain, a death in the family, another emergency), yet the AI had moved them to Job in Progress.
 
