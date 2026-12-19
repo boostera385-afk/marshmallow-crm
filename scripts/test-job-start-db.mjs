@@ -45,7 +45,11 @@ try {
     // approvers harness again on the new functions (171 predates approvers), then 173.
     "supabase/migrations/20261231002800_ai_job_check_log_and_noise_fixes.sql",
     "supabase/migrations/20261231002800_ai_job_check_log_and_noise_fixes.sql",
-    "supabase/tests/172_ai_job_approvers.sql", "supabase/tests/173_ai_job_check_log.sql"]) {
+    "supabase/tests/172_ai_job_approvers.sql", "supabase/tests/173_ai_job_check_log.sql",
+    // Tech Conversate Cx, work started, emergencies, Processors approve (twice), then 174.
+    "supabase/migrations/20261231002900_tech_conversate_cx_status.sql",
+    "supabase/migrations/20261231002900_tech_conversate_cx_status.sql",
+    "supabase/tests/174_tech_conversate_cx.sql"]) {
     if (file.includes("/migrations/")) { await db.exec(await sql(file)); continue; }
     const results = await db.exec(await sql(file));
     const checks = results.flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");

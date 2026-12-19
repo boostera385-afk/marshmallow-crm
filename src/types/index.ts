@@ -24,6 +24,7 @@ export type LeadStatus =
   | 'waiting_customer_response'
   | 'need_tech'
   | 'scheduled'
+  | 'tech_conversate_cx'
   | 'job_in_progress'
   | 'needs_reschedule'
   | 'job_done'
@@ -51,6 +52,7 @@ export const LEAD_STATUS_CONFIG: Record<LeadStatus, { label: string }> = {
   waiting_customer_response: { label: 'Waiting Customer Response' },
   need_tech: { label: 'Need Tech' },
   scheduled: { label: 'Scheduled' },
+  tech_conversate_cx: { label: 'Tech Conversate Cx' },
   job_in_progress: { label: 'Job in Progress' },
   needs_reschedule: { label: 'Needs Reschedule' },
   job_done: { label: 'Job Done' },

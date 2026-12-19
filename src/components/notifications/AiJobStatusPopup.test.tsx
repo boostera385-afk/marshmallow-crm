@@ -10,13 +10,15 @@ const state = vi.hoisted(() => ({
   eligible: true, items: [] as AiJobAlertItem[], markRead: vi.fn(), refresh: vi.fn(), accept: vi.fn(), reject: vi.fn(), success: vi.fn(), error: vi.fn(), navigate: vi.fn(),
 }));
 vi.mock("@/hooks/useAiJobAlerts", () => ({ useAiJobAlerts: () => ({ eligible: state.eligible, items: state.items, markRead: state.markRead, refresh: state.refresh }) }));
-vi.mock("@/lib/job-start-monitor", () => ({ acceptJobStartSuggestion: state.accept, rejectJobStartResult: state.reject }));
+vi.mock("@/lib/job-start-monitor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/job-start-monitor")>()), acceptJobStartSuggestion: state.accept, rejectJobStartResult: state.reject,
+}));
 vi.mock("sonner", () => ({ toast: { success: state.success, error: state.error } }));
 vi.mock("react-router-dom", async (importOriginal) => ({ ...(await importOriginal<typeof import("react-router-dom")>()), useNavigate: () => state.navigate }));
 
 const suggestion: AiJobAlertItem = {
   key: "ai_job_suggestion:lead-1", kind: "ai_job_suggestion", notificationIds: ["n1", "n2"], leadId: "lead-1",
-  message: "\"Jane\" (MM-1): the technician says he reached the customer. Technician said: \"Talked to Jane\"", createdAt: "2026-12-09T10:00:00Z",
+  message: "\"Jane\" (MM-1): the work has started. Approval needed: check and move it to Job in Progress. Technician said: \"I'm here at Jane's\"", createdAt: "2026-12-09T10:00:00Z",
   jobId: "MM-1", customerName: "Jane", techName: "Sam", serviceType: "AC Repair", leadStatus: "scheduled",
 };
 const payment: AiJobAlertItem = {
@@ -41,11 +43,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AI job status pop-up", () => {
-  it("shows a technician-only suggestion with the AI tag and the technician's words, ahead of the Job in Progress reminder", () => {
+  it("shows a work-started approval with the AI tag and the technician's words, ahead of the Job in Progress reminder", () => {
     mount();
-    const dialog = screen.getByRole("dialog", { name: "AI suggestion · Job in Progress: Jane" });
+    const dialog = screen.getByRole("dialog", { name: "AI approval · Job in Progress: Jane" });
     expect(dialog).toHaveTextContent("AI");
-    expect(dialog).toHaveTextContent("Technician said: \"Talked to Jane\"");
+    expect(dialog).toHaveTextContent("The work has started. Check it and approve");
+    expect(dialog).toHaveTextContent("Technician said: \"I'm here at Jane's\"");
     expect(screen.queryByText("Job in Progress reminder")).toBeNull();
   });
   it("moves the job through the server and closes the card only after it saved", async () => {
@@ -147,5 +150,44 @@ describe("AI is wrong from the pop-up", () => {
     state.items = [payment];
     mount();
     expect(screen.getByRole("button", { name: "AI is wrong" })).toBeEnabled();
+  });
+});
+
+// Manager's request (2026-12-19, 20261231002900): Tech Conversate Cx approvals, work
+// started from Tech Conversate Cx.
+describe("Tech Conversate Cx alerts", () => {
+  const conversate: AiJobAlertItem = {
+    ...suggestion, key: "ai_conversate_suggestion:lead-3", kind: "ai_conversate_suggestion", notificationIds: ["n5"], leadId: "lead-3", jobId: "MM-3",
+    customerName: "Kim", message: "\"Kim\" (MM-3): only the customer says the technician contacted them. Check and move it to Tech Conversate Cx. Customer said: \"He called me\"",
+  };
+  it("a contact approval moves a Scheduled job to Tech Conversate Cx through the server", async () => {
+    state.items = [conversate];
+    mount();
+    const dialog = screen.getByRole("dialog", { name: "AI approval · Tech Conversate Cx: Kim" });
+    expect(dialog).toHaveTextContent("Customer said: \"He called me\"");
+    expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Move to Tech Conversate Cx" }));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-3", undefined, "tech_conversate_cx"));
+    expect(state.success).toHaveBeenCalledWith("MM-3 moved to Tech Conversate Cx");
+  });
+  it("no Tech Conversate Cx move once the job left Scheduled", () => {
+    state.items = [{ ...conversate, leadStatus: "tech_conversate_cx" }];
+    mount();
+    expect(screen.queryByRole("button", { name: /Move to/ })).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("status has changed");
+  });
+  it("a work-started approval still moves a Tech Conversate Cx job to Job in Progress", async () => {
+    state.items = [{ ...suggestion, leadStatus: "tech_conversate_cx" }];
+    mount();
+    fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-1", undefined, "job_in_progress"));
+  });
+  it("an AI move to Tech Conversate Cx is information only", () => {
+    state.items = [{ ...conversate, key: "ai_tech_conversate:lead-3", kind: "ai_tech_conversate", leadStatus: "tech_conversate_cx",
+      message: "AI moved \"Kim\" (MM-3) to Tech Conversate Cx: the technician and the customer both say they talked." }];
+    mount();
+    expect(screen.getByRole("dialog", { name: "AI moved to Tech Conversate Cx: Kim" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move to/ })).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

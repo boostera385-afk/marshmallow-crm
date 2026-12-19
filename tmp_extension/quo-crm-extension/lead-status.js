@@ -17,6 +17,7 @@ globalThis.DonutLeadStatus = (() => {
     waiting_customer_response: "Waiting Customer Response",
     need_tech: "Need Tech",
     scheduled: "Scheduled",
+    tech_conversate_cx: "Tech Conversate Cx",
     job_in_progress: "Job in Progress",
     needs_reschedule: "Needs Reschedule",
     job_done: "Job Done",
@@ -36,7 +37,7 @@ globalThis.DonutLeadStatus = (() => {
     urgent: ["urgent_job", "need_tech"],
     quote: ["pending_to_send", "quote_updated", "needs_quote", "tech_making_quote", "quote_change"],
     waiting: ["quote_sent_waiting", "quote_sent_need_follow_up", "post_visit_quote_sent_waiting", "waiting_customer_response", "waiting_complete_details", "post_visit_confirmation", "activate_customer"],
-    scheduled: ["scheduled", "needs_reschedule"],
+    scheduled: ["scheduled", "tech_conversate_cx", "needs_reschedule"],
     progress: ["job_in_progress"],
     payment: ["payment_pending", "payment_requested", "partial_paid"],
     done: ["job_done", "paid"],
@@ -44,7 +45,8 @@ globalThis.DonutLeadStatus = (() => {
   };
 
   const AI_TITLES = {
-    job_in_progress: "Set by AI: the customer confirmed the technician contacted them",
+    tech_conversate_cx: "Set by AI: the technician and the customer both said they talked",
+    job_in_progress: "Set by AI: the work has started (arrived, on site or working)",
     payment_pending: "Set by AI: the technician said the job is completed",
   };
 

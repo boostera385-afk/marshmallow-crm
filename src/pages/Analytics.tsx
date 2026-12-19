@@ -318,7 +318,7 @@ const Analytics = () => {
   const funnelData = useMemo(() => {
     const total = leads.length;
     const engaged = leads.filter(l => !["needs_quote", "waiting_complete_details"].includes(l.status)).length;
-    const scheduled = leads.filter(l => ["scheduled", "job_in_progress", "job_done", "paid", "partial_paid"].includes(l.status)).length;
+    const scheduled = leads.filter(l => ["scheduled", "tech_conversate_cx", "job_in_progress", "job_done", "paid", "partial_paid"].includes(l.status)).length;
     const completed = leads.filter(l => ["job_done", "paid", "partial_paid"].includes(l.status)).length;
 
     return [
@@ -382,7 +382,7 @@ const Analytics = () => {
           if (!["needs_quote", "waiting_complete_details"].includes(lead.status)) {
             current.engaged += 1;
           }
-          if (["scheduled", "job_in_progress", "job_done", "paid", "partial_paid"].includes(lead.status)) {
+          if (["scheduled", "tech_conversate_cx", "job_in_progress", "job_done", "paid", "partial_paid"].includes(lead.status)) {
             current.scheduled += 1;
           }
           if (["job_done", "paid", "partial_paid"].includes(lead.status)) {

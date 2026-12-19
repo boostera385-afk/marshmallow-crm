@@ -5,12 +5,14 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUpRight, CheckCircle2, Sparkles, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAiJobAlerts } from "@/hooks/useAiJobAlerts";
-import { acceptJobStartSuggestion, rejectJobStartResult } from "@/lib/job-start-monitor";
-import { suggestionTarget, type AiJobAlertItem } from "@/lib/ai-job-alerts";
+import { acceptJobStartSuggestion, JOB_START_TARGET_LABELS, rejectJobStartResult } from "@/lib/job-start-monitor";
+import { isApprovalAlert, suggestionTarget, type AiJobAlertItem } from "@/lib/ai-job-alerts";
 import { useNotificationPopupSlot } from "./popup-slot";
 
 const COPY: Record<AiJobAlertItem["kind"], { label: string; heading: string }> = {
-  ai_job_suggestion: { label: "AI suggestion · Job in Progress", heading: "Check it and move it to Job in Progress if right" },
+  ai_conversate_suggestion: { label: "AI approval · Tech Conversate Cx", heading: "Technician and customer talked. Check it and approve" },
+  ai_tech_conversate: { label: "AI moved to Tech Conversate Cx", heading: "Technician and customer both say they talked" },
+  ai_job_suggestion: { label: "AI approval · Job in Progress", heading: "The work has started. Check it and approve" },
   ai_payment_suggestion: { label: "AI approval · Payment Pending", heading: "Technician says the job is completed. Check it and approve" },
   ai_payment_pending: { label: "AI moved to Payment Pending", heading: "Technician says the job is completed" },
 };
@@ -26,9 +28,10 @@ function AiTag() {
 }
 
 /**
- * AI Job in Progress pop-up (Admin and Processor): a technician-only suggestion to
- * check and move, or a job the AI moved to Payment Pending. One card at a time,
- * newest first. Moving is still a person's decision, checked again by the server.
+ * AI Job in Progress pop-up (AI approvers: chosen Admins and the Processors switched
+ * on): an approval to check and move (Tech Conversate Cx, Job in Progress, Payment
+ * Pending) or a job the AI moved. One card at a time, newest
+ * first. Moving is still a person's decision, checked again by the server.
  */
 export default function AiJobStatusPopup() {
   const { eligible, items, markRead, refresh } = useAiJobAlerts();
@@ -43,7 +46,7 @@ export default function AiJobStatusPopup() {
   const copy = COPY[item.kind];
   const target = suggestionTarget(item);
   const canMove = target !== null;
-  const targetLabel = target === "payment_pending" ? "Payment Pending" : "Job in Progress";
+  const targetLabel = target ? JOB_START_TARGET_LABELS[target] : "";
   const dismiss = () => { void markRead(item.notificationIds); };
   const dismissAll = () => { void markRead(items.flatMap((each) => each.notificationIds)); };
   const openLead = () => {
@@ -110,7 +113,7 @@ export default function AiJobStatusPopup() {
             <div className="h-1.5 w-full bg-gradient-to-r from-violet-400 via-fuchsia-500 to-indigo-400" />
             <div className="flex items-start gap-4 p-6">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-600 ring-2 ring-violet-400/30 dark:text-violet-300">
-                {item.kind !== "ai_job_suggestion" ? <CheckCircle2 className="h-6 w-6" aria-hidden="true" /> : <Sparkles className="h-6 w-6" aria-hidden="true" />}
+                {isApprovalAlert(item.kind) ? <Sparkles className="h-6 w-6" aria-hidden="true" /> : <CheckCircle2 className="h-6 w-6" aria-hidden="true" />}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -127,7 +130,7 @@ export default function AiJobStatusPopup() {
                     {[item.techName ? `Technician: ${item.techName}` : null, item.serviceType].filter(Boolean).join(" · ")}
                   </p>
                 )}
-                {item.kind !== "ai_payment_pending" && !canMove && item.leadStatus && (
+                {isApprovalAlert(item.kind) && !canMove && item.leadStatus && (
                   <p role="status" className="mt-2 text-xs text-muted-foreground">This job's status has changed. Nothing to move.</p>
                 )}
                 <div className="mt-4 flex flex-wrap items-center gap-2.5">

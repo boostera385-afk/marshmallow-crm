@@ -48,7 +48,7 @@ afterEach(cleanup);
 
 it("marks a Job in Progress the AI set, without reading anything until opened", () => {
   renderBadge({ id: LEAD, status: "job_in_progress", status_source: "ai" });
-  expect(screen.getAllByRole("button", { name: /Set by AI: the customer confirmed/ })[0]).toHaveTextContent("AI");
+  expect(screen.getAllByRole("button", { name: /Set by AI: the work has started/ })[0]).toHaveTextContent("AI");
   expect(state.explain).not.toHaveBeenCalled();
 });
 
@@ -76,7 +76,7 @@ it("Processor: tapping opens the AI decision with the move, the quotes and when;
   expect(screen.getByText("On site now")).toBeInTheDocument();
   expect(screen.getByText(/AI decision · Job in Progress/)).toBeInTheDocument();
   expect(screen.getByText("Scheduled")).toBeInTheDocument();
-  expect(screen.getByText(/The customer confirmed the technician contacted them/)).toBeInTheDocument();
+  expect(screen.getByText(/The technician or the customer said the work has started/)).toBeInTheDocument();
   expect(screen.getByText(/Moved .* by AI Job in Progress · agreed schedule unchanged/)).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Open AI Job in Progress/ })).toHaveAttribute("href", "/notifications");
   expect(state.explain).toHaveBeenCalledTimes(1);
@@ -116,7 +116,7 @@ it("a failed read keeps the short reason and says details are unavailable, not t
   fireEvent.click(screen.getAllByRole("button", { name: /Show AI decision details/ })[0]);
   // The hook retries once before giving up.
   expect(await screen.findByText(/Details are unavailable right now/, undefined, { timeout: 4000 })).toBeInTheDocument();
-  expect(screen.getByText(/The customer confirmed the technician contacted them/)).toBeInTheDocument();
+  expect(screen.getByText(/The technician or the customer said the work has started/)).toBeInTheDocument();
 });
 
 it("says so when the server has no AI log line for this status", async () => {
@@ -136,6 +136,6 @@ it("shows an unusual log line as written instead of dropping it", async () => {
 it("without a lead id it shows the short reason and reads nothing", async () => {
   renderBadge({ status: "job_in_progress", status_source: "ai" });
   fireEvent.click(screen.getAllByRole("button", { name: /Show AI decision details/ })[0]);
-  expect(await screen.findByText(/The customer confirmed the technician contacted them/)).toBeInTheDocument();
+  expect(await screen.findByText(/The technician or the customer said the work has started/)).toBeInTheDocument();
   expect(state.explain).not.toHaveBeenCalled();
 });

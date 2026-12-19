@@ -1,17 +1,21 @@
 import type { ActiveAlert } from "@/lib/active-alerts";
 
 /**
- * AI Job in Progress alerts (migration 20261231001900), sent only to the AI approvers
- * (20261231002500; default: every Admin):
- *   ai_job_suggestion  - only the technician confirmed contact; a person checks and
- *                        moves the job to Job in Progress;
+ * AI Job in Progress alerts, sent only to the AI approvers (the chosen Admins, or
+ * every Admin, and every Processor since 20261231002900):
+ *   ai_conversate_suggestion - contact confirmed by one side (or both, not automatic);
+ *                        a person checks and moves the job to Tech Conversate Cx;
+ *   ai_tech_conversate - both sides said they talked; AI moved it to Tech Conversate Cx;
+ *   ai_job_suggestion  - the work has started (arrived / on site / working); a person
+ *                        checks and moves the job to Job in Progress;
+ *   ai_payment_suggestion - the technician said the job is completed; a person checks
+ *                        and moves it to Payment Pending;
  *   ai_payment_pending - the technician said the job is completed; AI moved it to
- *                        Payment Pending.
- *   ai_payment_suggestion - Trial (20261231002300): the technician said the job is
- *                        completed; a person checks and moves it to Payment Pending.
+ *                        Payment Pending;
  * The server closes them itself when the lead moves on.
  */
-export const AI_JOB_ALERT_KINDS = ["ai_job_suggestion", "ai_payment_suggestion", "ai_payment_pending"] as const;
+export const AI_JOB_ALERT_KINDS = ["ai_job_suggestion", "ai_payment_suggestion", "ai_payment_pending",
+  "ai_conversate_suggestion", "ai_tech_conversate"] as const;
 export type AiJobAlertKind = typeof AI_JOB_ALERT_KINDS[number];
 
 export interface AiJobAlertLead {
@@ -34,7 +38,7 @@ export interface AiJobAlertItem {
   customerName: string;
   techName: string | null;
   serviceType: string | null;
-  /** The lead's status now; a suggestion can only be accepted while it is Scheduled. */
+  /** The lead's status now; a suggestion can only be accepted from the statuses it applies to. */
   leadStatus: string | null;
 }
 
@@ -61,17 +65,24 @@ export function buildAiJobAlertItems(alerts: ActiveAlert[], leads: AiJobAlertLea
   return [...items.values()];
 }
 
-export type AiMoveTarget = "job_in_progress" | "payment_pending";
+export type AiMoveTarget = "tech_conversate_cx" | "job_in_progress" | "payment_pending";
 
 /**
- * Where a person can move the lead from this alert, or null: a Job in Progress
- * suggestion while the lead is Scheduled; a Payment Pending approval while it is
- * Scheduled or Job in Progress. The server checks it again.
+ * Where a person can move the lead from this alert, or null: a Tech Conversate Cx
+ * approval while the lead is Scheduled; a Job in Progress approval while it is
+ * Scheduled or Tech Conversate Cx; a Payment Pending approval while it is Scheduled,
+ * Tech Conversate Cx or Job in Progress. Information alerts (AI moved it, job
+ * delayed) move nothing. The server checks it again.
  */
 export function suggestionTarget(item: Pick<AiJobAlertItem, "kind" | "leadId" | "leadStatus">): AiMoveTarget | null {
   if (!item.leadId) return null;
-  if (item.kind === "ai_job_suggestion" && item.leadStatus === "scheduled") return "job_in_progress";
-  if (item.kind === "ai_payment_suggestion" && (item.leadStatus === "scheduled" || item.leadStatus === "job_in_progress")) return "payment_pending";
+  const status = item.leadStatus ?? "";
+  if (item.kind === "ai_conversate_suggestion" && status === "scheduled") return "tech_conversate_cx";
+  if (item.kind === "ai_job_suggestion" && ["scheduled", "tech_conversate_cx"].includes(status)) return "job_in_progress";
+  if (item.kind === "ai_payment_suggestion" && ["scheduled", "tech_conversate_cx", "job_in_progress"].includes(status)) return "payment_pending";
   return null;
 }
+/** Alerts that ask a person to approve a move (the others only inform). */
+export const isApprovalAlert = (kind: AiJobAlertKind) =>
+  kind === "ai_conversate_suggestion" || kind === "ai_job_suggestion" || kind === "ai_payment_suggestion";
 export const canMoveSuggestion = (item: Pick<AiJobAlertItem, "kind" | "leadId" | "leadStatus">) => suggestionTarget(item) !== null;

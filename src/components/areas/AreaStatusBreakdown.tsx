@@ -19,6 +19,7 @@ const STATUS_BAR_COLORS: Record<string, string> = {
   cancelled: "hsl(0, 84%, 60%)",
   urgent_job: "hsl(0, 84%, 55%)",
   scheduled: "hsl(189, 94%, 43%)",
+  tech_conversate_cx: "hsl(173, 80%, 40%)",
   job_in_progress: "hsl(199, 89%, 48%)",
   needs_quote: "hsl(263, 70%, 58%)",
   payment_pending: "hsl(85, 78%, 42%)",
