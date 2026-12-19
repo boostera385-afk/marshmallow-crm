@@ -11,7 +11,7 @@ import { formatDateTime } from "@/lib/date-time-format";
 import AiStatusBadge from "@/components/leads/AiStatusBadge";
 import {
   acceptJobStartSuggestion, canRejectJobStart, configureJobStartMonitor, fetchJobStartScorecard, jobStartAcceptTarget, fetchJobStartMonitor,
-  jobStartSummary, rejectJobStartResult, retryJobStartCheck, saveJobStartApprovers, type JobStartMode, type JobStartRow, type JobStartStatus,
+  JOB_START_TARGET_LABELS, jobStartSummary, rejectJobStartResult, retryJobStartCheck, saveJobStartApprovers, type JobStartMode, type JobStartRow, type JobStartStatus,
 } from "@/lib/job-start-monitor";
 
 const PAGE = 20;
@@ -22,8 +22,13 @@ const MODE_LABELS: Record<JobStartMode, string> = {
   on: "On — the automatic moves ticked below happen by themselves; everything else waits for an AI approver",
 };
 const DECISION_LABELS: Record<string, string> = {
-  completed: "Technician said completed", confirmed: "Customer confirmed", suggested: "Technician only (suggestion)",
+  completed: "Technician said completed", started: "Work started", conversation: "Both sides talked",
+  confirmed: "Customer confirmed (old rule)", suggested: "One side only (suggestion)",
   blocked: "Problem reported", not_yet: "Nothing yet", needs_review: "Check the chats", unavailable: "AI unavailable",
+};
+const GATE_LABELS: Record<string, string> = {
+  payment_pending: "Automatic Payment Pending", job_in_progress: "Automatic Job in Progress (work started)",
+  tech_conversate_cx: "Automatic Tech Conversate Cx (both sides talked)",
 };
 const statusLabel = (status: string | null) => status ? status.replace(/_/g, " ") : "no change yet";
 
@@ -41,7 +46,7 @@ function JobRow({ job, refresh, canApprove, approvers }: { job: JobStartRow; ref
   const target = jobStartAcceptTarget(job);
   const canAccept = target !== null;
   const canReject = canApprove && canRejectJobStart(job);
-  const targetLabel = target === "payment_pending" ? "Payment Pending" : "Job in Progress";
+  const targetLabel = target ? JOB_START_TARGET_LABELS[target] : "";
   const run = async (action: "accept" | "retry" | "reject") => {
     if (busy) return;
     setBusy(action);
@@ -70,13 +75,14 @@ function JobRow({ job, refresh, canApprove, approvers }: { job: JobStartRow; ref
     {r?.ai_note && r.ai_note !== r.reason && <p className="text-xs italic text-muted-foreground">AI's own note (not the result): {r.ai_note}</p>}
     {r?.tech_quote && <Quote who="Technician" text={r.tech_quote} />}
     {r?.customer_quote && <Quote who="Customer" text={r.customer_quote} />}
+    {r?.started_quote && <Quote who={r.started_side === "technician" ? "Technician (work started)" : "Customer (work started)"} text={r.started_quote} />}
     {r?.completed_quote && <Quote who="Technician (completed)" text={r.completed_quote} />}
-    {r?.block_quote && <Quote who={r.block_side === "technician" ? "Technician (problem)" : "Customer (problem)"} text={r.block_quote} />}
+    {r?.block_quote && <Quote who={`${r.block_side === "technician" ? "Technician" : "Customer"} (${r.block_kind === "emergency" ? "emergency / delay" : "problem"})`} text={r.block_quote} />}
     <p className="text-xs text-muted-foreground">Schedule: {job.scheduled_date ?? "not set"}{job.scheduled_time_start ? ` ${job.scheduled_time_start.slice(0, 5)}` : ""}{job.checked_at ? ` · Last AI check ${formatDateTime(job.checked_at)}` : ""}</p>
     <div className="flex flex-wrap gap-2">
       {canAccept && !canApprove && <p className="text-xs text-muted-foreground">Waiting for the AI approver ({approvers}) to move it to {targetLabel}.</p>}
       {canAccept && canApprove && <Button size="sm" disabled={busy !== null} onClick={() => { void run("accept"); }}>{busy === "accept" ? "Moving…" : `Move to ${targetLabel}`}</Button>}
-      {(job.status === "scheduled" || job.status === "job_in_progress") && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => { void run("retry"); }}>{busy === "retry" ? "Queuing…" : "Check again"}</Button>}
+      {["scheduled", "tech_conversate_cx", "job_in_progress"].includes(job.status) && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => { void run("retry"); }}>{busy === "retry" ? "Queuing…" : "Check again"}</Button>}
       {canReject && !rejecting && <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setRejecting(true)}>AI is wrong</Button>}
     </div>
     {rejecting && <div className="space-y-2 rounded-md border p-2">
@@ -120,12 +126,12 @@ function Scorecard() {
           </div>
           <ul className="space-y-1 text-sm">
             {data.gates.map((gate) => <li key={gate.rule}>
-              <strong>{gate.rule === "payment_pending" ? "Automatic Payment Pending" : "Automatic Job in Progress (customer confirmed)"}:</strong>{" "}
+              <strong>{GATE_LABELS[gate.rule]}:</strong>{" "}
               <span className={gate.ready ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{gate.ready ? "ready to turn on (your decision)" : "not ready"}</span>
               {` · ${gate.judged} judged, ${gate.wrong} wrong`}{gate.recall != null ? ` · caught ${Math.round(gate.recall * 100)}% of the office's moves` : ""}
               <span className="block text-xs text-muted-foreground">Needs: {gate.needs}</span>
             </li>)}
-            <li className="text-xs text-muted-foreground">Technician-only results always stay suggestions for a person.</li>
+            <li className="text-xs text-muted-foreground">Contact confirmed by only one side always stays a suggestion for a person.</li>
           </ul>
           {data.review.length > 0 && <div className="space-y-1">
             <p className="text-sm font-medium">Latest wrong and missed</p>
@@ -142,12 +148,13 @@ function Scorecard() {
 
 type ApproverOption = NonNullable<JobStartStatus["approver_options"]>[number];
 
-/** Admin only: who gets the AI pop-ups and may accept them. None ticked = every Admin. */
+/** Admin only: which Admins get the AI pop-ups and may accept them (none ticked = every Admin). Every Processor always does. */
 function ApproverEditor({ options, onSaved }: { options: ApproverOption[]; onSaved: () => void }) {
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
-  const selected = chosen ?? options.filter((option) => option.selected).map((option) => option.id);
+  // Only Admins are chosen; Processors always approve (20261231002900).
+  const selected = chosen ?? options.filter((option) => option.role === "admin" && option.selected).map((option) => option.id);
   const toggle = (id: string) => setChosen(selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id]);
   const save = async () => {
     if (saving || !chosen) return;
@@ -160,12 +167,15 @@ function ApproverEditor({ options, onSaved }: { options: ApproverOption[]; onSav
   };
   return <fieldset className="space-y-2 rounded-lg border p-3">
     <legend className="px-1 text-sm font-medium">AI approvers</legend>
-    <p className="text-xs text-muted-foreground">Only the people ticked get the AI pop-ups (Job in Progress, Payment Pending) and can accept them. Tick no one for every Admin.</p>
+    <p className="text-xs text-muted-foreground">Every Processor always gets the AI pop-ups (Tech Conversate Cx, Job in Progress, Payment Pending, Job delayed) and can accept them. Tick the Admins who should too; tick no Admin for every Admin.</p>
     <div className="grid gap-1 sm:grid-cols-2">
       {options.map((option) => <label key={option.id} className="flex items-center gap-2 text-sm">
-        <input type="checkbox" className="h-4 w-4" checked={selected.includes(option.id)} onChange={() => toggle(option.id)} />
-        {option.name} <span className="text-xs text-muted-foreground">{option.role === "admin" ? "Admin" : "Processor"}</span>
+        {option.role === "processor"
+          ? <input type="checkbox" className="h-4 w-4" checked disabled aria-describedby="job-start-processors-always" />
+          : <input type="checkbox" className="h-4 w-4" checked={selected.includes(option.id)} onChange={() => toggle(option.id)} />}
+        {option.name} <span className="text-xs text-muted-foreground">{option.role === "admin" ? "Admin" : "Processor (always)"}</span>
       </label>)}
+      <span id="job-start-processors-always" className="sr-only">Every Processor is always an AI approver.</span>
     </div>
     <Label htmlFor="job-start-approvers-reason">Reason for the approver change</Label>
     <Textarea id="job-start-approvers-reason" value={reason} maxLength={2000} onChange={(event) => setReason(event.target.value)} />
@@ -184,6 +194,7 @@ export default function JobStartMonitorPanel() {
   const [open, setOpen] = useState(false);
   const [offset, setOffset] = useState(0);
   const [mode, setMode] = useState<JobStartMode | null>(null);
+  const [autoTc, setAutoTc] = useState<boolean | null>(null);
   const [autoJip, setAutoJip] = useState<boolean | null>(null);
   const [autoPp, setAutoPp] = useState<boolean | null>(null);
   const [draftRevision, setDraftRevision] = useState<string | null>(null);
@@ -200,16 +211,16 @@ export default function JobStartMonitorPanel() {
     void client.invalidateQueries({ queryKey: ["leads"] });
     void client.invalidateQueries({ queryKey: ["lead"] });
   };
-  const discard = () => { setMode(null); setAutoJip(null); setAutoPp(null); setDraftRevision(null); setReason(""); };
+  const discard = () => { setMode(null); setAutoTc(null); setAutoJip(null); setAutoPp(null); setDraftRevision(null); setReason(""); };
   const startDraft = () => setDraftRevision((previous) => previous ?? query.data?.changed_at ?? null);
-  const dirty = mode !== null || autoJip !== null || autoPp !== null;
+  const dirty = mode !== null || autoTc !== null || autoJip !== null || autoPp !== null;
   const save = async () => {
     if (!query.data || saving || !dirty) return;
     setSaving(true);
     try {
       // Only the automatic moves the Admin changed are sent; the server keeps the rest.
       await configureJobStartMonitor({ mode: mode ?? query.data.mode, reason, expectedChangedAt: draftRevision ?? query.data.changed_at,
-        ...(autoJip === null ? {} : { autoJobInProgress: autoJip }), ...(autoPp === null ? {} : { autoPaymentPending: autoPp }) });
+        ...(autoTc === null ? {} : { autoTechConversate: autoTc }), ...(autoJip === null ? {} : { autoJobInProgress: autoJip }), ...(autoPp === null ? {} : { autoPaymentPending: autoPp }) });
       discard(); refresh(); toast.success("AI Job in Progress setting saved");
     } catch (error) { toast.error(error instanceof Error ? error.message : "Could not save the setting"); }
     finally { setSaving(false); }
@@ -218,12 +229,12 @@ export default function JobStartMonitorPanel() {
   return <details className="rounded-xl border bg-card p-4" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer font-semibold">AI Job in Progress</summary>
     <div className="mt-4 space-y-4">
-      <p className="text-sm text-muted-foreground">For <strong>Scheduled</strong> and <strong>Job in Progress</strong> jobs once the appointment time has passed. AI reads the technician's chat and the customer's chat in Quo (texts and calls). When the <strong>customer</strong> confirms the technician contacted them (called, came, is working), the job moves to <strong>Job in Progress</strong> with an <strong>AI</strong> marker. When only the technician confirms (60%), the <strong>AI approvers</strong> get an <strong>AI suggestion</strong> pop-up to check and move it (it is also listed here). When the <strong>technician</strong> says the job is <strong>completed</strong>, the job moves to <strong>Payment Pending</strong> with an <strong>AI</strong> marker (Job in Progress jobs are checked for this for 14 days). A problem from either side (no answer, no-show, cancel, reschedule) changes nothing. The agreed schedule never changes.</p>
+      <p className="text-sm text-muted-foreground">For <strong>Scheduled</strong>, <strong>Tech Conversate Cx</strong> and <strong>Job in Progress</strong> jobs once the appointment time has passed. AI reads the technician's chat and the customer's chat in Quo (texts and calls). When the <strong>technician and the customer both</strong> say they talked, the job moves to <strong>Tech Conversate Cx</strong>; when only one side says it (60%), the <strong>AI approvers</strong> get an approval pop-up. When the technician or the customer says the <strong>work has started</strong> (arrived, on site, working), the job moves to <strong>Job in Progress</strong> — a call or "on my way" is not enough. When the <strong>technician</strong> says the job is <strong>completed</strong>, it moves to <strong>Payment Pending</strong> (Job in Progress jobs are checked for this for 14 days). A problem (no answer, no-show, cancel, reschedule) changes nothing; an <strong>emergency or delay</strong> (rain, a death, illness, car trouble) raises a red <strong>Job delayed</strong> pop-up. Moves made by AI carry an <strong>AI</strong> marker. The agreed schedule never changes.</p>
       {query.isError ? <p role="alert" className="text-sm text-destructive">{query.error.message} <Button variant="outline" size="sm" onClick={refresh}>Retry</Button></p>
         : !data ? <p role="status">Loading…</p> : <>
           <p className="text-sm">Setting: <strong>{MODE_LABELS[data.mode]}</strong> · {data.daily_checks}/{data.daily_limit} AI checks today</p>
-          {data.mode === "on" && <p className="text-sm">Automatic: Job in Progress <strong>{data.auto_job_in_progress ? "yes" : "no (approval)"}</strong> · Payment Pending <strong>{data.auto_payment_pending ? "yes" : "no (approval)"}</strong>. A completion said after a reported problem always waits for approval.</p>}
-          <p className="text-sm">AI approvals: <strong>{approverNames(data)}</strong>{data.approvers_default ? " (all Admins)" : ""}. Only they get the AI pop-ups and can move a job from an AI suggestion. Anyone allowed can still change a status by hand.</p>
+          {data.mode === "on" && <p className="text-sm">Automatic: Tech Conversate Cx <strong>{data.auto_tech_conversate ? "yes" : "no (approval)"}</strong> · Job in Progress <strong>{data.auto_job_in_progress ? "yes" : "no (approval)"}</strong> · Payment Pending <strong>{data.auto_payment_pending ? "yes" : "no (approval)"}</strong>. Work started or a completion said after a reported problem always waits for approval.</p>}
+          <p className="text-sm">AI approvals: <strong>{approverNames(data)}</strong>{data.approvers_default ? " (all Admins and all Processors)" : " (and all Processors)"}. Only they get the AI pop-ups and can move a job from an AI suggestion. Anyone allowed can still change a status by hand.</p>
           {data.ingestion_paused && <p role="status" className="text-sm text-destructive">Quo ingestion is paused. No checks or status changes run.</p>}
           {data.cooldown_until && Date.parse(data.cooldown_until) > Date.now() && <p role="status" className="text-sm">AI provider cooldown until {formatDateTime(data.cooldown_until)}.</p>}
           {data.can_configure && <div className="space-y-2 rounded-lg border p-3">
@@ -234,8 +245,10 @@ export default function JobStartMonitorPanel() {
             </select>
             <fieldset className="space-y-1">
               <legend className="text-sm font-medium">Automatic in mode On</legend>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={autoTc ?? data.auto_tech_conversate}
+                onChange={(event) => { startDraft(); setAutoTc(event.target.checked); }} />Tech Conversate Cx when the technician and the customer both say they talked</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={autoJip ?? data.auto_job_in_progress}
-                onChange={(event) => { startDraft(); setAutoJip(event.target.checked); }} />Job in Progress when the customer confirms</label>
+                onChange={(event) => { startDraft(); setAutoJip(event.target.checked); }} />Job in Progress when the work has started (arrived, on site, working)</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={autoPp ?? data.auto_payment_pending}
                 onChange={(event) => { startDraft(); setAutoPp(event.target.checked); }} />Payment Pending when the technician says completed</label>
               <p className="text-xs text-muted-foreground">Unticked moves send an approval to the AI approvers instead. Check AI accuracy below before ticking one.</p>

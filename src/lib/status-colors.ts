@@ -140,7 +140,7 @@ const TONES = {
   },
 } satisfies Record<string, StatusTone>;
 
-// 25 statuses: a few related ones share a colour, so a status is never shown by colour alone.
+// 26 statuses: a few related ones share a colour, so a status is never shown by colour alone.
 const STATUS_TONE: Record<LeadStatus, keyof typeof TONES> = {
   urgent_job: "red",
   scammed: "darkRed",
@@ -158,6 +158,9 @@ const STATUS_TONE: Record<LeadStatus, keyof typeof TONES> = {
   post_visit_confirmation: "teal",
   need_tech: "indigo",
   scheduled: "cyan",
+  // Tech and customer have talked; work not started yet (2026-12-19). Shares teal with
+  // Post Visit Confirmation; the label always tells them apart.
+  tech_conversate_cx: "teal",
   job_in_progress: "sky",
   needs_reschedule: "brown",
   payment_pending: "lime",

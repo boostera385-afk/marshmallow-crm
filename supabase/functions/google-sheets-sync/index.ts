@@ -37,6 +37,7 @@ const STATUS_LABELS: Record<string, string> = {
   waiting_customer_response: "Waiting Customer Response",
   need_tech: "Need Tech",
   scheduled: "Scheduled",
+  tech_conversate_cx: "Tech Conversate Cx",
   job_in_progress: "Job in Progress",
   needs_reschedule: "Needs Reschedule",
   job_done: "Job Done",

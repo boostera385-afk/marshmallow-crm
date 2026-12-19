@@ -1,7 +1,7 @@
 {
   "name": "Donut",
-  "version": "1.8.1",
-  "releasedAt": "2026-12-10T14:00:52.543Z",
-  "summary": "Report issue: renews an expired sign-in and retries once; Log out only signs out this browser",
-  "sourceSha256": "f562ce367fca779ca3d3c041640ec4b1d35296db7af3e7a0181bd1a2e6c5d8e1"
+  "version": "1.8.2",
+  "releasedAt": "2026-12-19T09:06:24.498Z",
+  "summary": "Report list shows the new Tech Conversate Cx status (technician and customer have talked) with the AI tag; Job in Progress AI tag now means the work has started.",
+  "sourceSha256": "5e3d25f2b9283b40fd4157d3313939136231dd257596317303a3d26f01557f82"
 }

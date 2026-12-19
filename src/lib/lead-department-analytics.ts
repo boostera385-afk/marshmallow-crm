@@ -55,7 +55,7 @@ const STATUS_STAGE: Record<string, Stage> = {
   needs_quote: "quoting", need_quote: "quoting", tech_making_quote: "quoting", quote_change: "quoting",
   quote_sent_waiting: "quoting", quote_sent_need_follow_up: "quoting", post_visit_quote_sent_waiting: "quoting",
   pending_to_send: "quoting", quote_pending_to_send: "quoting", quote_updated: "quoting",
-  scheduled: "booked", urgent_job: "booked", job_in_progress: "booked", needs_reschedule: "booked",
+  scheduled: "booked", tech_conversate_cx: "booked", urgent_job: "booked", job_in_progress: "booked", needs_reschedule: "booked",
   need_tech: "booked", post_visit_confirmation: "booked",
   job_done: "job_done", payment_pending: "job_done", payment_requested: "job_done",
   paid: "paid", partial_paid: "paid",

@@ -19,7 +19,7 @@ describe("Donut lead status labels and AI tag match the CRM", () => {
   it.each([
     ["job_in_progress", "status-badge--progress"], ["payment_pending", "status-badge--payment"], ["partial_paid", "status-badge--payment"],
     ["paid", "status-badge--done"], ["urgent_job", "status-badge--urgent"], ["cancelled", "status-badge--cancelled"],
-    ["scheduled", "status-badge--scheduled"], ["something_new", "status-badge--default"],
+    ["scheduled", "status-badge--scheduled"], ["tech_conversate_cx", "status-badge--scheduled"], ["something_new", "status-badge--default"],
   ])("colours %s with %s", (status, badge) => {
     expect(donut.badgeClass(status)).toBe(badge);
   });
@@ -30,7 +30,8 @@ describe("Donut lead status labels and AI tag match the CRM", () => {
     expect(donut.label("new_status_x")).toBe("New Status X");
   });
   it.each([
-    ["job_in_progress", "ai"], ["payment_pending", "ai"], ["job_in_progress", null], ["payment_pending", null], ["paid", "ai"], ["scheduled", "ai"],
+    ["job_in_progress", "ai"], ["payment_pending", "ai"], ["tech_conversate_cx", "ai"], ["tech_conversate_cx", null],
+    ["job_in_progress", null], ["payment_pending", null], ["paid", "ai"], ["scheduled", "ai"],
   ])("AI tag text for %s set by %s is the CRM's", (status, source) => {
     expect(donut.aiTitle({ status, statusSource: source })).toBe(aiStatusTitle({ status, status_source: source }));
   });
@@ -48,20 +49,22 @@ describe("Donut report list", () => {
     run(history);
   }
 
-  it("shows Job in Progress and Payment Pending by name, with the AI tag only on AI-set statuses", () => {
+  it("shows Job in Progress, Payment Pending and Tech Conversate Cx by name, with the AI tag only on AI-set statuses", () => {
     renderHistory([
       { customerName: "Ann", status: "job_in_progress", statusSource: "ai", jobId: "LD-1", createdAt: "2026-12-09" },
       { customerName: "Ben", status: "payment_pending", statusSource: null, jobId: "LD-2", createdAt: "2026-12-09" },
       { customerName: "Cat", status: "partial_paid", statusSource: null, jobId: "LD-3", createdAt: "2026-12-09" },
+      { customerName: "Dan", status: "tech_conversate_cx", statusSource: "ai", jobId: "LD-5", createdAt: "2026-12-19" },
     ]);
     const items = [...document.querySelectorAll("li.history-item")];
-    expect(items.map((li) => li.querySelector(".status-badge")!.textContent)).toEqual(["Job in Progress", "Payment Pending", "Partial Paid"]);
+    expect(items.map((li) => li.querySelector(".status-badge")!.textContent)).toEqual(["Job in Progress", "Payment Pending", "Partial Paid", "Tech Conversate Cx"]);
     const tag = items[0].querySelector(".ai-status-tag")!;
     expect(tag.textContent).toBe("AI");
-    expect(tag.getAttribute("title")).toBe("Set by AI: the customer confirmed the technician contacted them");
+    expect(tag.getAttribute("title")).toBe("Set by AI: the work has started (arrived, on site or working)");
     expect(tag.getAttribute("aria-label")).toBe(tag.getAttribute("title"));
     expect(items[1].querySelector(".ai-status-tag")).toBeNull();
     expect(items[2].querySelector(".ai-status-tag")).toBeNull();
+    expect(items[3].querySelector(".ai-status-tag")!.getAttribute("title")).toBe("Set by AI: the technician and the customer both said they talked");
   });
 
   it("escapes lead text", () => {

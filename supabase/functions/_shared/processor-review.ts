@@ -1,6 +1,6 @@
 import { phoneKey } from "./processor-job-status.ts";
 
-export const PROCESSOR_ACTIVE = ["scheduled", "job_in_progress", "payment_pending", "payment_requested", "job_done"];
+export const PROCESSOR_ACTIVE = ["scheduled", "tech_conversate_cx", "job_in_progress", "payment_pending", "payment_requested", "job_done"];
 // Off the board: payment recorded (in full or part), cancelled or scammed.
 export const PROCESSOR_TERMINAL = ["paid", "partial_paid", "cancelled", "scammed", "done", "completed"];
 export function processorWorkflowMessage(status: string): string | null {

@@ -1,5 +1,53 @@
 # AI Job in Progress (2026-12-04)
 
+## Tech Conversate Cx, work started, emergencies, Processors approve (2026-12-19, awaiting application)
+**Not applied yet.** Migration `supabase/migrations/20261231002900_tech_conversate_cx_status.sql`,
+Edge Functions `job-start-monitor` (rules version 3) and `processor-board-daily` /
+`processor-board` (shared `PROCESSOR_ACTIVE`), `google-sheets-sync` (status label), CRM and Donut 1.8.2.
+Manager's request: a call is not work. Many jobs where the customer said "he called me" never
+started (rain, a death in the family, another emergency), yet the AI had moved them to Job in Progress.
+
+| What the chats show | Result |
+| --- | --- |
+| The **technician and the customer both** say they talked | Scheduled -> **Tech Conversate Cx** (teal; automatic in mode On when ticked), AI marker, `ai_tech_conversate` alert |
+| Only **one side** says it (60%) | No move. `ai_conversate_suggestion` approval: Move to Tech Conversate Cx |
+| The technician or the customer says the **work has started** ("arrived", "I'm here", "on site", "he is here", "working on it") | Scheduled or Tech Conversate Cx -> **Job in Progress** (automatic when ticked), else `ai_job_suggestion` approval |
+| The technician says the job is **completed** | -> Payment Pending (unchanged; now also from Tech Conversate Cx) |
+| An **emergency or delay** (rain / weather, a death / funeral, illness / hospital, accident, car trouble, family emergency, "something came up") | Nothing moves. Red **"[AI] Job delayed: emergency"** pop-up (`ai_job_delayed`) |
+| A call, "on my way", a time agreed, a plan, a question | Never work started |
+| Work started after a reported problem ("rain stopped, I'm here") | Never automatic: approval, "A problem was reported before it." |
+
+- **Order:** Scheduled -> Tech Conversate Cx -> Job in Progress -> Payment Pending. A Job in Progress
+  lead is only checked for a completion; a Tech Conversate Cx lead for work started or a completion.
+  Tech Conversate Cx is checked for 7 days after the appointment (like Scheduled).
+- **Approvers:** every Processor always, plus the chosen Admins (none chosen = every Admin). They get
+  every AI pop-up (Tech Conversate Cx, Job in Progress, Payment Pending, Job delayed) and can Accept
+  or mark "AI is wrong". Settings stay Admin-only (mode, automatic rules, scorecard).
+- **Status access:** Admin, Processor and CS Admin can set Tech Conversate Cx by hand (same as Job in
+  Progress). Visible to every role that sees Scheduled (RLS is exclusion-based, unchanged); OPR and
+  OPR Admin keep only Urgent Job. No database status allowlist exists for these statuses (unchanged).
+- "Work started" wording is checked three times: the AI (`work_started`), the worker (`isStartedWording`)
+  and SQL (`marshmallow_private.job_start_started_wording`), kept equal by a test. The quote must be
+  that person's own words from the appointment day on; a technician line must be about this job.
+- **Old results:** decision `confirmed` (pre-2026-12-19 "customer confirmed") can only be accepted to
+  Tech Conversate Cx now. Jobs the AI already moved to Job in Progress keep their AI marker; their
+  hover card quotes the real words. No data is changed by the migration.
+- Mode is unchanged by the migration (Trial / On as set). New automatic rule `auto_tech_conversate`
+  defaults to yes (used only in mode On). Scorecard gates: Tech Conversate Cx (both sides talked)
+  >= 15 judged, 0 wrong; Job in Progress (work started) >= 15 judged, 0 wrong.
+- **Apply / deploy** (each a separate approval): `supabase migration list`; apply `20261231002900`;
+  deploy `job-start-monitor`, `processor-board-daily`, `processor-board`, `google-sheets-sync`; merge
+  the CRM (Vercel); users install Donut 1.8.2 and reload Quo/CRM tabs. Old worker + new SQL: no
+  started / both-sides claims arrive, so only completions and one-side suggestions happen (nothing
+  wrong moves). New worker + old SQL: extra fields are ignored and the old rules apply.
+- **Verify:** `node scripts/test-job-start-db.mjs <PGlite dir>` runs 165-174 (174: 38 checks, migration
+  applied twice); `src/lib/job-start.test.ts` (wording parity, worker), `job-start-monitor.test.ts`,
+  `ai-job-alerts.test.ts`, `AiJobStatusPopup.test.tsx`, `JobStartMonitorPanel.test.tsx`,
+  `extension-lead-status.test.ts`. Not verified locally: the real AI on production chats, deployed
+  RLS, cron and Edge Functions.
+- **Rollback:** see the migration footer. Mode Off at any time. Leads already in Tech Conversate Cx
+  must be moved by a person (reviewed plan) before the CRM stops showing the status.
+
 ## Trial review fixes: check log, accuracy score, noise (2026-12-11, applied)
 **Applied 2026-12-11:** migration `20261231002800` pushed (`supabase migration list`
 showed it as the only pending one), verified read-only (log table with RLS, judge

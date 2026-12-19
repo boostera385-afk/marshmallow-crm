@@ -32,18 +32,41 @@ it("rejects an unexpected status payload", async () => {
 
 it("summarises accepted and pending suggestions differently", () => {
   const result = { decision: "suggested" as const, score: 60, applied: false, customer_quote: "Yes he called" };
-  expect(jobStartSummary({ status: "scheduled", status_source: null, result })).toBe("Only the customer confirmed (60%). Check and move it if right.");
-  expect(jobStartSummary({ status: "job_in_progress", status_source: null, result: { ...result, accepted_by: "Sam" } })).toBe("Accepted by Sam. Job in Progress.");
+  expect(jobStartSummary({ status: "scheduled", status_source: null, result }))
+    .toBe("Only the customer said the technician contacted them (60%). Check and move it to Tech Conversate Cx if right.");
+  expect(jobStartSummary({ status: "scheduled", status_source: null, result: { ...result, customer_quote: null, tech_quote: "Talked to her" } }))
+    .toBe("Only the technician said they talked (60%). Check and move it to Tech Conversate Cx if right.");
+  expect(jobStartSummary({ status: "tech_conversate_cx", status_source: null, result: { ...result, accepted_by: "Sam" } })).toBe("Accepted by Sam. Tech Conversate Cx.");
   expect(jobStartSummary({ status: "scheduled", status_source: null, result: null })).toBe("Not checked yet.");
 });
 
-it("customer-only confirmation is described as the customer's, not both sides", () => {
+it("an old 'customer confirmed' result (before 2026-12-19) is labelled as the old rule", () => {
   const result = { decision: "confirmed" as const, score: 100, applied: true, customer_quote: "Yes he came", tech_quote: null };
-  expect(jobStartSummary({ status: "job_in_progress", status_source: "ai", result })).toBe("Customer confirmed. AI moved the job to Job in Progress.");
+  expect(jobStartSummary({ status: "job_in_progress", status_source: "ai", result })).toBe("Customer confirmed contact (old rule). AI moved the job to Job in Progress.");
   expect(jobStartSummary({ status: "scheduled", status_source: null, result: { ...result, applied: false } }))
-    .toBe("Customer confirmed. Trial: not moved — check and move it if right.");
-  expect(jobStartSummary({ status: "job_in_progress", status_source: "ai", result: { ...result, tech_quote: "On my way" } }))
-    .toBe("Technician and customer both confirmed. AI moved the job to Job in Progress.");
+    .toBe("Customer confirmed contact (old rule). Check and move it to Tech Conversate Cx if right.");
+});
+
+// Manager's request (2026-12-19, 20261231002900).
+it("describes both-sides contact, work started and an emergency in plain words", () => {
+  const both = { decision: "conversation" as const, score: 100, applied: true, tech_quote: "Talked to her", customer_quote: "He called me" };
+  expect(jobStartSummary({ status: "tech_conversate_cx", status_source: "ai", result: both }))
+    .toBe("Technician and customer both said they talked. AI moved it to Tech Conversate Cx.");
+  expect(jobStartSummary({ status: "scheduled", status_source: null, result: { ...both, applied: false, mode: "trial" } }))
+    .toBe("Technician and customer both said they talked. Trial: not moved — move it to Tech Conversate Cx if right.");
+  const started = { decision: "started" as const, score: 100, applied: false, mode: "on" as const, started_quote: "I'm here", started_side: "technician" as const };
+  expect(jobStartSummary({ status: "tech_conversate_cx", status_source: null, result: started }))
+    .toBe("Technician said the work has started. Waiting for approval — check it and move it to Job in Progress if right.");
+  expect(jobStartSummary({ status: "job_in_progress", status_source: "ai", result: { ...started, applied: true, started_side: "customer" } }))
+    .toBe("Customer said the work has started. AI moved it to Job in Progress.");
+  expect(jobStartSummary({ status: "scheduled", status_source: null, result: { ...started, after_problem: true } }))
+    .toContain("after a problem was reported. Not moved");
+  const emergency = { decision: "blocked" as const, score: 0, applied: false, block_side: "customer" as const, block_kind: "emergency" as const, block_quote: "Funeral today" };
+  expect(jobStartSummary({ status: "scheduled", status_source: null, result: emergency }))
+    .toBe("Job delayed: customer reported an emergency or delay (weather, illness, a death…). Nothing was changed — check and reschedule if needed.");
+  expect(jobStartSummary({ status: "scheduled", status_source: null, result: { ...emergency, block_kind: "no_answer" } })).toBe("Customer reported a problem. Nothing was changed.");
+  expect(jobStartSummary({ status: "tech_conversate_cx", status_source: null, result: { decision: "not_yet" as const, score: 0, applied: false } }))
+    .toBe("They have talked. Nobody has said the work started yet.");
 });
 
 it("accepts from the pop-up without a revision (the server checks the current suggestion)", async () => {
@@ -109,14 +132,16 @@ describe("fetchAiStatusExplanation", () => {
   });
 });
 
-describe("Trial approvals (20261231002300)", () => {
+describe("approval targets (20261231002300; Tech Conversate Cx 20261231002900)", () => {
   const job = (decision: string, status: string, extra: object = {}) => ({ status, eligible: true,
     result: { decision, score: 100, applied: false, ...extra } as never });
   it.each([
-    ["suggested", "scheduled", "job_in_progress"], ["confirmed", "scheduled", "job_in_progress"],
-    ["completed", "scheduled", "payment_pending"], ["completed", "job_in_progress", "payment_pending"],
+    ["suggested", "scheduled", "tech_conversate_cx"], ["conversation", "scheduled", "tech_conversate_cx"], ["confirmed", "scheduled", "tech_conversate_cx"],
+    ["suggested", "tech_conversate_cx", null], ["conversation", "job_in_progress", null],
+    ["started", "scheduled", "job_in_progress"], ["started", "tech_conversate_cx", "job_in_progress"], ["started", "job_in_progress", null],
+    ["completed", "scheduled", "payment_pending"], ["completed", "tech_conversate_cx", "payment_pending"], ["completed", "job_in_progress", "payment_pending"],
     ["confirmed", "job_in_progress", null], ["completed", "payment_pending", null], ["completed", "paid", null],
-    ["not_yet", "scheduled", null], ["blocked", "job_in_progress", null],
+    ["not_yet", "scheduled", null], ["blocked", "job_in_progress", null], ["blocked", "scheduled", null],
   ])("%s on a %s job -> %s", (decision, status, target) => {
     expect(jobStartAcceptTarget(job(decision, status))).toBe(target);
   });

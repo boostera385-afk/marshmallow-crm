@@ -1,6 +1,11 @@
-/** Statuses the AI Job in Progress check can set, with what it saw (20261231001900). */
+/**
+ * Statuses the AI Job in Progress check can set, with what it saw (20261231001900;
+ * Tech Conversate Cx and "work started" since 20261231002900). Jobs the AI moved to Job in
+ * Progress before 2026-12-19 were moved on contact; their hover card quotes the real words.
+ */
 const AI_TITLES: Record<string, string> = {
-  job_in_progress: "Set by AI: the customer confirmed the technician contacted them",
+  tech_conversate_cx: "Set by AI: the technician and the customer both said they talked",
+  job_in_progress: "Set by AI: the work has started (arrived, on site or working)",
   payment_pending: "Set by AI: the technician said the job is completed",
 };
 
@@ -11,7 +16,8 @@ export function aiStatusTitle(lead: { status?: string | null; status_source?: st
 
 /** Short "why" for each status the AI can set, shown to every role. */
 export const AI_STATUS_REASONS: Record<string, string> = {
-  job_in_progress: "The customer confirmed the technician contacted them.",
+  tech_conversate_cx: "The technician and the customer both said they talked.",
+  job_in_progress: "The technician or the customer said the work has started.",
   payment_pending: "The technician said the job is completed.",
 };
 
