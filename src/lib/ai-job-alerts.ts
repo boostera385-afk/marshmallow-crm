@@ -40,6 +40,8 @@ export interface AiJobAlertItem {
   serviceType: string | null;
   /** The lead's status now; a suggestion can only be accepted from the statuses it applies to. */
   leadStatus: string | null;
+  /** The exact saved check this alert describes. Historical alerts lack it. */
+  reviewToken?: string | null;
 }
 
 export const isAiJobAlertKind = (kind: string | null | undefined): kind is AiJobAlertKind =>
@@ -60,6 +62,7 @@ export function buildAiJobAlertItems(alerts: ActiveAlert[], leads: AiJobAlertLea
       key, kind: alert.kind, notificationIds: [alert.id], leadId: alert.lead_id, message: alert.message, createdAt: alert.created_at,
       jobId: lead?.job_id ?? null, customerName: lead?.customer_name || "Lead", techName: lead?.tech_name ?? null,
       serviceType: lead?.service_type ?? null, leadStatus: lead?.status ?? null,
+      reviewToken: alert.entity_id ?? null,
     });
   }
   return [...items.values()];

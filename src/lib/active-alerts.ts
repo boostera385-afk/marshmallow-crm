@@ -20,6 +20,7 @@ export interface ActiveAlert {
   created_at: string;
   read: boolean;
   kind: string | null;
+  entity_id?: string | null;
 }
 
 export const PER_KIND_LIMIT = 100;
@@ -43,7 +44,7 @@ async function runBatch(userId: string, batch: Batch) {
   const kinds = [...new Set(batch.waiters.map((waiter) => waiter.kind))];
   const { data, error } = await supabase
     .from("notifications")
-    .select("id, title, message, lead_id, created_at, read, kind")
+    .select("id, title, message, lead_id, created_at, read, kind, entity_id")
     .eq("user_id", userId)
     .eq("read", false)
     .in("kind", kinds)

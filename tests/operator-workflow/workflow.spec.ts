@@ -301,6 +301,54 @@ async function mockSession(page: Page, role: "admin" | "processor" | "customer_s
   }, { id: USER_ID });
 }
 
+test("Job Start AI: a stale Trial approval refreshes and only the displayed check can move the job", async ({ page }) => {
+  await mockSession(page, "admin");
+  let token = REVISION_ID;
+  let approved = false;
+  const approvals: string[] = [];
+  await page.route("**/rest/v1/rpc/workflow_notifications", (route) => route.fulfill({ json: { rows: [], total: 0, unread_count: 0 } }));
+  await page.route("**/rest/v1/rpc/job_start_monitor", async (route) => {
+    const input = route.request().postDataJSON().p_input;
+    if (input.action === "accept") {
+      approvals.push(input.reviewToken);
+      if (approvals.length === 1) {
+        token = "00000000-0000-4000-8000-000000000005";
+        return route.fulfill({ status: 409, json: { code: "PT409", message: "This AI check changed. Refresh or check again before reviewing it." } });
+      }
+      approved = true;
+      return route.fulfill({ json: { saved: true, status: "job_in_progress" } });
+    }
+    return route.fulfill({ json: {
+      mode: "trial", changed_at: "2026-12-19T00:00:00Z", cooldown_until: null, daily_checks: 1, daily_limit: 300,
+      ingestion_paused: false, can_configure: true, can_approve: true, total: 1, auto_job_in_progress: true,
+      rows: [{
+        lead_id: JOB_ID, job_id: "SYN-PROGRESS", status: approved ? "job_in_progress" : "scheduled", status_source: null,
+        customer_name: "Synthetic Customer", service_type: "Plumbing", tech_name: "Synthetic Tech", scheduled_date: "2026-12-19",
+        scheduled_time_start: "10:00", eligible: true, state: "checked", generation: 1, checked_at: "2026-12-19T16:05:00Z",
+        result: { decision: "started", review_token: token, score: 100, mode: "trial", applied: false,
+          started_side: "customer", started_quote: token === REVISION_ID ? "Yes he is almost done" : "He is still working",
+          accepted_by: approved ? "Synthetic User" : null },
+      }],
+    } });
+  });
+  await page.goto("/notifications", { waitUntil: "domcontentloaded" });
+  await page.getByText("AI Job in Progress", { exact: true }).click();
+  await expect(page.getByLabel("Mode", { exact: true })).toHaveValue("trial");
+  await expect(page.getByRole("checkbox", { name: /Job in Progress when the work has started/ })).toBeChecked();
+  await expect(page.getByText("“Yes he is almost done”")).toBeVisible();
+  await expect(page.getByText(/Trial: not moved/)).toBeVisible();
+  expect(approvals).toEqual([]);
+  const move = page.getByRole("button", { name: "Move to Job in Progress" });
+  await move.click();
+  await expect(page.getByText("This AI check changed. Refresh or check again before reviewing it.", { exact: true })).toBeVisible();
+  await expect.poll(() => approvals).toEqual([REVISION_ID]);
+  await expect(page.getByText("“He is still working”")).toBeVisible();
+  await expect(move).toBeEnabled();
+  await move.click();
+  await expect(page.getByText(/Accepted by Synthetic User/)).toBeVisible();
+  expect(approvals).toEqual([REVISION_ID, token]);
+});
+
 test("Operator Todo: CS sees split customer quote but not internal technician shares", async ({ page }) => {
   await mockSession(page, "customer_service");
   const quoted = { ...savedLead, terms: "quoted", labor_amount: 200, material_amount: 60, for_you_amount: 777, for_us_amount: 888 };

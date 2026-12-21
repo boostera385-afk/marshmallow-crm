@@ -12,6 +12,7 @@ export const notificationSchema = z.object({
   event_kind: z.string().nullable().optional().catch(null),
   request_kind: z.enum(["cx", "tech"]).nullable(), request_id: z.string().uuid().nullable(), revision: z.number().nullable(),
   job_id: z.string().nullable(), action_required: z.boolean(),
+  ai_resolution: z.enum(["pending", "approved", "rejected", "superseded"]).optional(),
 });
 export type InboxNotification = z.infer<typeof notificationSchema>;
 export type InboxFilters = { view: "all" | "unread" | "action"; category: "all" | "cx" | "tech" | "schedule" | "other"; search: string; since?: string; until?: string };

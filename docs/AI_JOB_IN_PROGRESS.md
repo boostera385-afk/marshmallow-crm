@@ -1,5 +1,47 @@
 # AI Job in Progress (2026-12-04)
 
+## Verified evidence and Trial approvals (2026-12-21, pending rollout)
+
+- **Trial** still only suggests. Admins can select **On** and choose each automatic
+  move independently. One-sided contact always needs approval. Existing production
+  settings, lead statuses, appointment windows, and role gates are preserved.
+- A technician reaction, future call, office conversation, or preparation for an
+  estimate cannot prove customer contact. “Almost done” supports **Job in
+  Progress** only. A bare “Done” needs a direct, same-job completion question.
+  For mixed technician updates, the worker separates named job clauses; a newer
+  verified problem holds a move. The model still proposes evidence and SQL still
+  owns the transition.
+- Each new result records the saved Quo message ID, speaker side, timestamp and
+  cited words. The notification and panel send the check's token when accepting
+  or rejecting. New messages, a changed appointment or eligibility can require
+  a fresh check. History retains **Approved**, **Rejected**, or **Superseded**
+  even if someone read the alert first. Admin independent reviews require a note
+  and are separate from the workflow approval and status history.
+- The worker stays on the existing cron, rate limit and queue. Source verification
+  is by message ID; notification metadata is joined only on the existing page.
+  There are no new frontend requests, subscriptions or polls. The private log
+  stores bounded evidence and one indexed token per new check. Synthetic replay
+  and isolated SQL verify behaviour; no production accuracy, load or savings
+  estimate was made. The Donut status badge still reads committed CRM status and
+  provenance; Donut has no native approval or accuracy UI.
+
+After separate approval, compare the linked migration history with the repo and
+apply `supabase/migrations/20261231003000_job_start_verified_evidence.sql` on
+Marshmallow (`kxiqholnmhkwhdkhtopp`). This retires unbound approval alerts and
+requeues still-eligible old checks at the existing limits. Deploy `job-start-monitor`
+with the SQL change, then publish the CRM. Old worker builds cannot publish new
+checks once the migration is applied; close that rollout window promptly. Recheck
+Trial mode, approver access, and a signed-in approval against the live deployment
+before using automatic mode. Donut does not need a new ZIP. Rollback steps are
+in the migration footer; do not reopen unbound alerts.
+
+Local verification: `node scripts/test-job-start-db.mjs <PGlite directory>` applied
+the migration twice and passed all 21 checks in harness 175 after the older
+harnesses. The same 24 synthetic wording cases had six mismatches on rules v3
+and none on v4. The mocked Playwright `Job Start AI:` test exercised the Trial
+panel, refusal of a stale approval, and the subsequent approval of the refreshed
+check. No signed-in production workflow was exercised.
+
 ## Tech Conversate Cx, work started, Processors approve (2026-12-19)
 **Backend applied/deployed 2026-12-19.** Migration
 `supabase/migrations/20261231002900_tech_conversate_cx_status.sql` applied to production

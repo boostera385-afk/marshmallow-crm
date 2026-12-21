@@ -49,7 +49,8 @@ try {
     // Tech Conversate Cx, work started, emergencies, Processors approve (twice), then 174.
     "supabase/migrations/20261231002900_tech_conversate_cx_status.sql",
     "supabase/migrations/20261231002900_tech_conversate_cx_status.sql",
-    "supabase/tests/174_tech_conversate_cx.sql"]) {
+    "supabase/tests/174_tech_conversate_cx.sql", "supabase/migrations/20261231003000_job_start_verified_evidence.sql",
+    "supabase/migrations/20261231003000_job_start_verified_evidence.sql", "supabase/tests/175_job_start_verified_evidence.sql"]) {
     if (file.includes("/migrations/")) { await db.exec(await sql(file)); continue; }
     const results = await db.exec(await sql(file));
     const checks = results.flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");

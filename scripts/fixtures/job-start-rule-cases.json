@@ -1,4 +1,28 @@
 [
+  {
+   "id": "reaction-echoes-dispatch",
+   "note": "A Quo tapback quotes the office's words, not the technician's own confirmation.",
+   "job": { "customer_name": "Alice Sample" },
+   "tech": [["them", "👍 to “Alice Sample: Call the customer before arriving.”", "2026-12-20T10:00:00Z"]],
+   "expect": { "tech_contact": false, "work_started": false, "completed": false }
+  },
+  {
+   "id": "tech-future-office-call",
+   "note": "A technician talking about what happens after an office call did not confirm customer contact.",
+   "job": { "customer_name": "Alice Sample" },
+   "tech": [
+    ["us", "Any update on Alice Sample?", "2026-12-19T19:00:00Z"],
+    ["them", "When I finish with the call, I send them off.", "2026-12-19T19:01:00Z"]
+   ],
+   "expect": { "tech_contact": false, "work_started": false, "completed": false }
+  },
+  {
+   "id": "customer-near-completion",
+   "note": "Customer reports actual work, without saying that it is finished.",
+   "job": { "customer_name": "Alice Sample" },
+   "customer": [["them", "Yes he is almost done", "2026-12-19T19:00:00Z"]],
+   "expect": { "work_started": true, "completed": false }
+  },
  {
   "id": "done-venmo-if",
   "note": "A condition in another sentence no longer vetoes the completion (LD-K6M8FG)",
@@ -128,8 +152,8 @@
   ]
  },
  {
-  "id": "halfway",
-  "note": "Half done, coming back: contact yes, completed no (LD-49P8NF)",
+   "id": "halfway",
+   "note": "Half done with a return visit still needed is neither explicit contact nor completion.",
   "job": {
    "job_id": "SYN-1",
    "customer_name": "Alice Sample",
@@ -143,9 +167,9 @@
     }
    ]
   },
-  "expect": {
-   "completed": false,
-   "tech_contact": true
+   "expect": {
+    "completed": false,
+    "tech_contact": false
   },
   "tech_details": [
    "us",
@@ -161,8 +185,8 @@
   ]
  },
  {
-  "id": "working",
-  "note": "Working on it (LD-NL31OK)",
+   "id": "working",
+   "note": "Working on it is progress; it does not independently prove a conversation.",
   "job": {
    "job_id": "SYN-1",
    "customer_name": "Alice Sample",
@@ -176,8 +200,9 @@
     }
    ]
   },
-  "expect": {
-   "tech_contact": true,
+   "expect": {
+    "tech_contact": false,
+    "work_started": true,
    "completed": false
   },
   "tech_details": [
@@ -290,8 +315,8 @@
   ]
  },
  {
-  "id": "bare-completed-anchor",
-  "note": "A bare 'Completed' counts when the details message ties it to this job (LD-K974D9)",
+   "id": "bare-completed-anchor",
+   "note": "Dispatch details alone do not tell us what the bare 'Completed' is answering.",
   "job": {
    "job_id": "SYN-1",
    "customer_name": "Alice Sample",
@@ -305,8 +330,8 @@
     }
    ]
   },
-  "expect": {
-   "completed": true
+   "expect": {
+    "completed": false
   },
   "tech_details": [
    "us",

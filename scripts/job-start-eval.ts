@@ -5,17 +5,17 @@
 // Pure: no network, no database. Used by scripts/evaluate-job-start-rules.ts and
 // src/lib/job-start-eval.test.ts (the regression gate for rule changes).
 import {
-  buildJobStartTranscript, customerConfirms, techCompleted, techConfirms,
+  buildJobStartTranscript, customerConfirms, techCompleted, techConfirms, workStarted,
   type JobStartCheck, type JobStartMessage,
 } from "../supabase/functions/_shared/job-start";
 
 export type Line = [from: "us" | "them", text: string, at: string];
-export type Signal = "completed" | "tech_contact" | "customer_contact";
+export type Signal = "completed" | "tech_contact" | "customer_contact" | "work_started";
 export interface RuleCase {
   id: string;
   /** Why the case is here (the review finding it reproduces). */
   note: string;
-  job: Partial<Pick<JobStartCheck, "job_id" | "customer_name" | "address" | "customer_phone" | "other_jobs">> & { window_start?: string };
+  job: Partial<Pick<JobStartCheck, "job_id" | "customer_name" | "address" | "city" | "customer_phone" | "other_jobs">> & { window_start?: string };
   /** The office's details message, as the server adds it (may be older than the last events). */
   tech_details?: Line;
   tech?: Line[];
@@ -34,22 +34,23 @@ const message = (side: string, [from, text, at]: Line, n: number): JobStartMessa
 /** What the rules let through for one case. */
 export function ruleSignals(c: RuleCase): Record<Signal, boolean> {
   const transcript = buildJobStartTranscript({
-    job_id: c.job.job_id ?? "SYN-1", customer_name: c.job.customer_name ?? null, address: c.job.address ?? null,
+    job_id: c.job.job_id ?? "SYN-1", customer_name: c.job.customer_name ?? null, address: c.job.address ?? null, city: c.job.city,
     customer_phone: c.job.customer_phone ?? null, other_jobs: c.job.other_jobs ?? [], window_start: c.job.window_start ?? "2026-01-01T00:00:00Z",
     tech_details: c.tech_details ? message("details", c.tech_details, 0) : null,
     tech_messages: (c.tech ?? []).map((line, n) => message("tech", line, n)),
     customer_messages: (c.customer ?? []).map((line, n) => message("customer", line, n)),
   });
   return {
-    completed: transcript.some(techCompleted),
+    completed: transcript.some((item) => techCompleted(item, transcript)),
     tech_contact: transcript.some(techConfirms),
     customer_contact: transcript.some((item) => item.from === "customer" && customerConfirms(item, transcript)),
+    work_started: transcript.some(workStarted),
   };
 }
 
 const ratio = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 1000 : null);
 export function evaluateRules(cases: RuleCase[]): RuleReport {
-  const signals = Object.fromEntries((["completed", "tech_contact", "customer_contact"] as Signal[])
+  const signals = Object.fromEntries((["completed", "tech_contact", "customer_contact", "work_started"] as Signal[])
     .map((signal) => [signal, { tp: 0, fp: 0, fn: 0, tn: 0, precision: null, recall: null }])) as Record<Signal, SignalScore>;
   const failures: RuleReport["failures"] = [];
   for (const c of cases) {

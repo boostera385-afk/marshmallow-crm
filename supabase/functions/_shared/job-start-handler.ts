@@ -34,7 +34,7 @@ export function createJobStartHandler(deps: {
         if (result.provider_status === 429) limited = true;
         const finish = await db.rpc("finish_job_start_check", { p_input: {
           lead_id: job.lead_id, lease: job.lease, generation: job.generation, mode: batch.mode,
-          config_changed_at: batch.config_changed_at, result, provider_status: result.provider_status,
+          config_changed_at: batch.config_changed_at, job_context: job.job_context, result, provider_status: result.provider_status,
         } });
         if (finish.error) failed++;
         else if (finish.data !== true) stale++;
