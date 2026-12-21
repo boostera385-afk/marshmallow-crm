@@ -10,7 +10,7 @@ import { isApprovalAlert, suggestionTarget, type AiJobAlertItem } from "@/lib/ai
 import { useNotificationPopupSlot } from "./popup-slot";
 
 const COPY: Record<AiJobAlertItem["kind"], { label: string; heading: string }> = {
-  ai_conversate_suggestion: { label: "AI approval · Tech Conversate Cx", heading: "Technician and customer talked. Check it and approve" },
+  ai_conversate_suggestion: { label: "AI approval · Tech Conversate Cx", heading: "Contact was reported. Check the evidence before approving." },
   ai_tech_conversate: { label: "AI moved to Tech Conversate Cx", heading: "Technician and customer both say they talked" },
   ai_job_suggestion: { label: "AI approval · Job in Progress", heading: "The work has started. Check it and approve" },
   ai_payment_suggestion: { label: "AI approval · Payment Pending", heading: "Technician says the job is completed. Check it and approve" },
@@ -45,7 +45,7 @@ export default function AiJobStatusPopup() {
   const item = items[0];
   const copy = COPY[item.kind];
   const target = suggestionTarget(item);
-  const canMove = target !== null;
+  const canMove = target !== null && Boolean(item.reviewToken);
   const targetLabel = target ? JOB_START_TARGET_LABELS[target] : "";
   const dismiss = () => { void markRead(item.notificationIds); };
   const dismissAll = () => { void markRead(items.flatMap((each) => each.notificationIds)); };
@@ -54,11 +54,11 @@ export default function AiJobStatusPopup() {
     if (item.leadId) navigate(`/leads/${item.leadId}`);
   };
   const move = async () => {
-    if (moving || !item.leadId || !target) return;
+    if (moving || !item.leadId || !target || !item.reviewToken) return;
     setMoving(true);
     try {
       // The pop-up sends the target it showed; the server refuses a stale one.
-      await acceptJobStartSuggestion(item.leadId, undefined, target);
+      await acceptJobStartSuggestion(item.leadId, undefined, target, item.reviewToken);
       toast.success(`${item.jobId ?? item.customerName} moved to ${targetLabel}`);
       void client.invalidateQueries({ queryKey: ["leads"] });
       void client.invalidateQueries({ queryKey: ["lead"] });
@@ -77,10 +77,10 @@ export default function AiJobStatusPopup() {
   // The approver says the AI result is wrong (20261231002800): counted in the AI
   // accuracy score; the job's status is not changed.
   const reject = async () => {
-    if (rejecting || moving || !item.leadId) return;
+    if (rejecting || moving || !item.leadId || !item.reviewToken) return;
     setRejecting(true);
     try {
-      await rejectJobStartResult(item.leadId);
+      await rejectJobStartResult(item.leadId, { reviewToken: item.reviewToken });
       toast.success(`AI result for ${item.jobId ?? item.customerName} marked wrong. Fix the status by hand if needed.`);
       void client.invalidateQueries({ queryKey: ["job-start-monitor"] });
       void client.invalidateQueries({ queryKey: ["job-start-scorecard"] });
@@ -131,7 +131,9 @@ export default function AiJobStatusPopup() {
                   </p>
                 )}
                 {isApprovalAlert(item.kind) && !canMove && item.leadStatus && (
-                  <p role="status" className="mt-2 text-xs text-muted-foreground">This job's status has changed. Nothing to move.</p>
+                  <p role="status" className="mt-2 text-xs text-muted-foreground">{item.reviewToken
+                    ? "This job's status has changed. Nothing to move."
+                    : "This alert has no current check attached. Open the job or check again in AI Job in Progress."}</p>
                 )}
                 <div className="mt-4 flex flex-wrap items-center gap-2.5">
                   {canMove && (
@@ -146,7 +148,7 @@ export default function AiJobStatusPopup() {
                       Open lead <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   )}
-                  {item.leadId && (
+                  {item.leadId && item.reviewToken && (
                     <button type="button" disabled={moving || rejecting} onClick={() => { void reject(); }}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-background px-4 py-2 text-[13px] font-semibold text-destructive transition-colors hover:bg-muted disabled:opacity-60">
                       {rejecting ? "Saving…" : "AI is wrong"}

@@ -4,24 +4,25 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JobStartMonitorPanel from "./JobStartMonitorPanel";
 
-const state = vi.hoisted(() => ({ role: "processor", fetch: vi.fn(), configure: vi.fn(), accept: vi.fn(), retry: vi.fn(), approvers: vi.fn(), reject: vi.fn(), scorecard: vi.fn(), success: vi.fn(), error: vi.fn() }));
+const state = vi.hoisted(() => ({ role: "processor", fetch: vi.fn(), configure: vi.fn(), accept: vi.fn(), retry: vi.fn(), approvers: vi.fn(), reject: vi.fn(), audit: vi.fn(), scorecard: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: state.role, user: { id: "synthetic" } }) }));
 vi.mock("@/lib/job-start-monitor", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/job-start-monitor")>()),
   fetchJobStartMonitor: state.fetch, configureJobStartMonitor: state.configure,
   acceptJobStartSuggestion: state.accept, retryJobStartCheck: state.retry, saveJobStartApprovers: state.approvers,
-  rejectJobStartResult: state.reject, fetchJobStartScorecard: state.scorecard,
+  rejectJobStartResult: state.reject, fetchJobStartScorecard: state.scorecard, auditJobStartResult: state.audit,
 }));
 vi.mock("sonner", () => ({ toast: { success: state.success, error: state.error } }));
 
 const base = { status_source: null, customer_name: "Jane Sample", service_type: "AC Repair", tech_name: "Sam", scheduled_date: "2026-12-03",
   scheduled_time_start: "10:00:00", eligible: true, state: "checked", generation: 2, checked_at: "2026-12-03T16:00:00Z" };
+const review_token = "16500000-0000-4000-8000-0000000000ff";
 const suggested = { ...base, lead_id: "16500000-0000-4000-8000-0000000000c1", job_id: "SYN-C", status: "scheduled",
-  result: { decision: "suggested", score: 60, applied: false, reason: "Tech says he talked to her.", tech_quote: "Talked to Jane, heading there", customer_quote: null, block_quote: null, block_side: null } };
+  result: { review_token, decision: "suggested", score: 60, applied: false, reason: "Tech says he talked to her.", tech_quote: "Talked to Jane, heading there", customer_quote: null, block_quote: null, block_side: null } };
 const moved = { ...base, lead_id: "16500000-0000-4000-8000-0000000000a1", job_id: "SYN-A", status: "tech_conversate_cx", status_source: "ai",
-  result: { decision: "conversation", score: 100, applied: true, moved_to: "tech_conversate_cx", reason: "Both confirmed.", tech_quote: "On my way", customer_quote: "Yes he called", block_quote: null, block_side: null } };
+  result: { review_token, decision: "conversation", score: 100, applied: true, moved_to: "tech_conversate_cx", reason: "Both confirmed.", tech_quote: "Talked to Jane", customer_quote: "Yes he called", block_quote: null, block_side: null } };
 const blocked = { ...base, lead_id: "16500000-0000-4000-8000-0000000000d1", job_id: "SYN-D", status: "scheduled",
-  result: { decision: "blocked", score: 0, applied: false, reason: "No-show.", tech_quote: null, customer_quote: null, block_quote: "He never showed up", block_side: "customer" } };
+  result: { review_token, decision: "blocked", score: 0, applied: false, reason: "No-show.", tech_quote: null, customer_quote: null, block_quote: "He never showed up", block_side: "customer" } };
 const status = { mode: "on", changed_at: "2026-12-04T00:00:00Z", cooldown_until: null, daily_checks: 3, daily_limit: 300, ingestion_paused: false,
   can_configure: false, total: 3, rows: [suggested, moved, blocked],
   can_approve: true, approvers: [{ id: "17200000-0000-4000-8000-000000000001", name: "Ibraheem" }], approvers_default: true, approver_options: null };
@@ -36,7 +37,7 @@ function expand() { const details = screen.getByText("AI Job in Progress").close
 beforeEach(() => {
   state.role = "processor";
   state.fetch.mockReset().mockResolvedValue(status);
-  for (const fn of [state.configure, state.accept, state.retry, state.approvers, state.reject]) fn.mockReset().mockResolvedValue({ saved: true });
+  for (const fn of [state.configure, state.accept, state.retry, state.approvers, state.reject, state.audit]) fn.mockReset().mockResolvedValue({ saved: true });
   state.scorecard.mockReset();
   state.success.mockReset(); state.error.mockReset();
 });
@@ -60,7 +61,7 @@ it("reads nothing until expanded, then shows each outcome with the people's own 
   expect(screen.getByText("“He never showed up”")).toBeInTheDocument();
   expect(screen.getByLabelText(/Set by AI: the technician and the customer both said they talked/)).toHaveTextContent("AI");
   // The shown reason agrees with the result (20261231002800).
-  expect(screen.getByText("Score 60% · Tech says he talked to her.")).toBeInTheDocument();
+  expect(screen.getByText("Rule score 60% · Tech says he talked to her.")).toBeInTheDocument();
   // Only the suggestion can be accepted; a blocked or already moved job cannot.
   expect(screen.getAllByRole("button", { name: "Move to Tech Conversate Cx" })).toHaveLength(1);
   // Processor has no mode control.
@@ -70,10 +71,26 @@ it("reads nothing until expanded, then shows each outcome with the people's own 
 it("accepts a suggestion with the revision shown, then refreshes the board and leads", async () => {
   const { invalidate } = mount(); expand();
   fireEvent.click(await screen.findByRole("button", { name: "Move to Tech Conversate Cx" }));
-  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(suggested.lead_id, 2, "tech_conversate_cx"));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(suggested.lead_id, 2, "tech_conversate_cx", review_token));
   expect(state.success).toHaveBeenCalledWith("SYN-C moved to Tech Conversate Cx");
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["job-start-monitor"] });
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ["leads"] });
+});
+
+it("saves an Admin's independent review against the displayed check without accepting a move", async () => {
+  state.role = "admin";
+  state.fetch.mockResolvedValue({ ...status, rows: [suggested] });
+  mount(); expand();
+  const details = (await screen.findByText("Review AI accuracy")).closest("details")!;
+  details.open = true;
+  fireEvent.change(screen.getByLabelText("Verdict"), { target: { value: "wrong" } });
+  fireEvent.change(screen.getByLabelText("Evidence note"), { target: { value: "Only a dispatch reaction was present" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save independent review" }));
+  await waitFor(() => expect(state.audit).toHaveBeenCalledWith({
+    leadId: suggested.lead_id, reviewToken: review_token, verdict: "wrong", auditTarget: "tech_conversate_cx", note: "Only a dispatch reaction was present",
+  }));
+  expect(state.accept).not.toHaveBeenCalled();
+  expect(await screen.findByText("Independent review saved.")).toBeInTheDocument();
 });
 
 it("reports a refused accept (suggestion changed) and refreshes instead of claiming success", async () => {
@@ -121,16 +138,17 @@ it("in Trial, a both-sides-talked job is not moved and a person can move it to T
   expect(await screen.findByText("Technician and customer both said they talked. Trial: not moved — move it to Tech Conversate Cx if right.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Move to Tech Conversate Cx" }));
-  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2, "tech_conversate_cx"));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2, "tech_conversate_cx", review_token));
 });
 
-it("an old 'customer confirmed' result (before 2026-12-19) can only be moved to Tech Conversate Cx", async () => {
-  const old = { ...moved, status: "scheduled", status_source: null, result: { ...moved.result, decision: "confirmed", tech_quote: null, applied: false, moved_to: null, mode: "trial" } };
+it("a suggestion from the old rules must be checked again before it can move the job", async () => {
+  const old = { ...moved, status: "scheduled", status_source: null, result: { ...moved.result, review_token: null, decision: "confirmed", tech_quote: null, applied: false, moved_to: null, mode: "trial" } };
   state.fetch.mockResolvedValue({ ...status, mode: "trial", rows: [old], total: 1 });
   mount(); expand();
   expect(await screen.findByText("Customer confirmed contact (old rule). Check and move it to Tech Conversate Cx if right.")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Move to Tech Conversate Cx" }));
-  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(moved.lead_id, 2, "tech_conversate_cx"));
+  expect(screen.queryByRole("button", { name: "Move to Tech Conversate Cx" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await waitFor(() => expect(state.retry).toHaveBeenCalledWith(moved.lead_id));
 });
 
 it("shows a job the AI moved to Payment Pending with the technician's words, and nothing to accept", async () => {
@@ -154,7 +172,7 @@ it("shows a job the AI moved to Payment Pending with the technician's words, and
 
 it("Trial: a technician-says-completed result is approved to Payment Pending from the panel", async () => {
   const completed = { ...base, lead_id: "16500000-0000-4000-8000-0000000000e2", job_id: "SYN-G", status: "job_in_progress",
-    result: { decision: "completed", score: 100, applied: false, reason: "Tech says done.", tech_quote: null, customer_quote: null,
+    result: { review_token, decision: "completed", score: 100, applied: false, reason: "Tech says done.", tech_quote: null, customer_quote: null,
       completed_quote: "Jane job done", block_quote: null, block_side: null, mode: "trial" } };
   const accepted = { ...completed, lead_id: "16500000-0000-4000-8000-0000000000e3", job_id: "SYN-H",
     result: { ...completed.result, accepted_by: "Synthetic Processor" } };
@@ -166,7 +184,7 @@ it("Trial: a technician-says-completed result is approved to Payment Pending fro
   // Only the result not yet accepted can be approved.
   expect(screen.getAllByRole("button", { name: "Move to Payment Pending" })).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Move to Payment Pending" }));
-  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(completed.lead_id, 2, "payment_pending"));
+  await waitFor(() => expect(state.accept).toHaveBeenCalledWith(completed.lead_id, 2, "payment_pending", review_token));
   expect(state.success).toHaveBeenCalledWith("SYN-G moved to Payment Pending");
 });
 
@@ -253,12 +271,12 @@ describe("AI approvers (manager request 2026-12-10)", () => {
 
 // Trial review 2026-12-11 (20261231002800): measuring the AI and cutting noise.
 describe("check log, AI is wrong and the scorecard", () => {
-  it("shows the AI's own note apart from the counted reason", async () => {
+  it("shows the verified reason without contradictory free-text model commentary", async () => {
     state.fetch.mockResolvedValue({ ...status, rows: [{ ...suggested, result: { ...suggested.result,
       reason: "Not counted: the customer's words did not clearly show contact about this job.", ai_note: "Both confirmed." } }] });
     mount(); expand();
-    expect(await screen.findByText("Score 60% · Not counted: the customer's words did not clearly show contact about this job.")).toBeInTheDocument();
-    expect(screen.getByText("AI's own note (not the result): Both confirmed.")).toBeInTheDocument();
+    expect(await screen.findByText("Rule score 60% · Not counted: the customer's words did not clearly show contact about this job.")).toBeInTheDocument();
+    expect(screen.queryByText(/Both confirmed/)).not.toBeInTheDocument();
   });
   it("an AI approver marks a result wrong with a note; nothing else is changed", async () => {
     const { invalidate } = mount(); expand();
@@ -268,7 +286,7 @@ describe("check log, AI is wrong and the scorecard", () => {
     fireEvent.click(buttons[0]);
     fireEvent.change(screen.getByLabelText("What was wrong? (optional)"), { target: { value: "He never came" } });
     fireEvent.click(screen.getByRole("button", { name: "Mark AI result wrong" }));
-    await waitFor(() => expect(state.reject).toHaveBeenCalledWith(suggested.lead_id, { generation: 2, note: "He never came" }));
+    await waitFor(() => expect(state.reject).toHaveBeenCalledWith(suggested.lead_id, { generation: 2, note: "He never came", reviewToken: review_token }));
     expect(state.accept).not.toHaveBeenCalled();
     expect(state.success).toHaveBeenCalledWith(expect.stringContaining("marked wrong"));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["job-start-scorecard"] });
@@ -312,6 +330,7 @@ describe("check log, AI is wrong and the scorecard", () => {
     state.role = "admin";
     state.fetch.mockResolvedValue({ ...status, can_configure: true });
     state.scorecard.mockResolvedValue({ days: 14, checks: 49, unavailable: 0, shared_quotes: 1,
+      independent: [{ rule: "payment_pending", right_n: 4, wrong: 1, missed: 3 }],
       by_decision: [{ decision: "completed", total: 4, right_n: 4, wrong: 0, missed: 0, open: 0 }],
       gates: [{ rule: "payment_pending", judged: 4, right_n: 4, wrong: 0, missed: 3, recall: 0.57, ready: false, needs: "At least 20 judged." },
         { rule: "job_in_progress", judged: 0, right_n: 0, wrong: 0, ready: false, needs: "At least 15 judged." },
@@ -324,7 +343,7 @@ describe("check log, AI is wrong and the scorecard", () => {
     const details = summary.closest("details")!; details.open = true; fireEvent(details, new Event("toggle"));
     expect(await screen.findByText(/49 checks/)).toBeInTheDocument();
     expect(state.scorecard).toHaveBeenCalledWith(14);
-    expect(screen.getByText(/caught 57% of the office's moves/)).toBeInTheDocument();
+    expect(screen.getByText(/57% of reviewed completions caught/)).toBeInTheDocument();
     expect(screen.getAllByText("not ready")).toHaveLength(3);
     expect(screen.getByText(/Automatic Tech Conversate Cx \(both sides talked\):/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "SYN-E" })).toHaveAttribute("href", "/leads/16500000-0000-4000-8000-0000000000e1");
@@ -348,7 +367,7 @@ describe("check log, AI is wrong and the scorecard", () => {
 // Manager's request (2026-12-19, 20261231002900): work started, emergencies, Tech Conversate Cx.
 describe("Tech Conversate Cx and work started", () => {
   const started = { ...base, lead_id: "16500000-0000-4000-8000-0000000000b7", job_id: "SYN-S", status: "tech_conversate_cx",
-    result: { decision: "started", score: 100, applied: false, mode: "on", reason: "Tech is on site.", started_quote: "I'm here at Jane's", started_side: "technician",
+    result: { review_token, decision: "started", score: 100, applied: false, mode: "on", reason: "Tech is on site.", started_quote: "I'm here at Jane's", started_side: "technician",
       tech_quote: null, customer_quote: null, block_quote: null, block_side: null } };
   const emergency = { ...blocked, lead_id: "16500000-0000-4000-8000-0000000000b8", job_id: "SYN-R",
     result: { ...blocked.result, block_quote: "Family emergency, please postpone" } };
@@ -361,7 +380,7 @@ describe("Tech Conversate Cx and work started", () => {
     // A Tech Conversate Cx job can be checked again.
     expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
-    await waitFor(() => expect(state.accept).toHaveBeenCalledWith(started.lead_id, 2, "job_in_progress"));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith(started.lead_id, 2, "job_in_progress", review_token));
     expect(state.success).toHaveBeenCalledWith("SYN-S moved to Job in Progress");
   });
   it("an emergency postponement is an ordinary problem: no special flag, moves nothing, can be marked wrong", async () => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -11,8 +11,9 @@ import { backgroundInterval } from "@/lib/overload-guard";
 import { formatDateTime } from "@/lib/date-time-format";
 import AiStatusBadge from "@/components/leads/AiStatusBadge";
 import {
-  acceptJobStartSuggestion, canRejectJobStart, configureJobStartMonitor, fetchJobStartScorecard, jobStartAcceptTarget, fetchJobStartMonitor,
-  JOB_START_TARGET_LABELS, jobStartSummary, rejectJobStartResult, retryJobStartCheck, saveJobStartApprovers, type JobStartMode, type JobStartRow, type JobStartStatus,
+  acceptJobStartSuggestion, auditJobStartResult, canRejectJobStart, configureJobStartMonitor, fetchJobStartScorecard, jobStartAcceptTarget, fetchJobStartMonitor,
+  JOB_START_TARGET_LABELS, jobStartSummary, rejectJobStartResult, retryJobStartCheck, saveJobStartApprovers,
+  type JobStartAuditVerdict, type JobStartMode, type JobStartRow, type JobStartStatus, type JobStartTarget,
 } from "@/lib/job-start-monitor";
 
 const PAGE = 20;
@@ -33,31 +34,81 @@ const GATE_LABELS: Record<string, string> = {
 };
 const statusLabel = (status: string | null) => status ? status.replace(/_/g, " ") : "no change yet";
 
-function Quote({ who, text }: { who: string; text: string }) {
-  return <blockquote className="border-l-2 pl-2 text-sm"><span className="text-xs font-medium not-italic text-muted-foreground">{who}: </span><span className="italic">“{text}”</span></blockquote>;
+function Quote({ who, text, source }: { who: string; text: string; source?: { at?: string; via?: "text" | "call" } }) {
+  const excerpt = text.replace(/^\s*(?:customer\s+)?(?:name|number|address|phone|email):[^\r\n]+/gim, "")
+    .replace(/(?:\+1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}\b/g, "[phone hidden]").trim();
+  return <blockquote className="border-l-2 pl-2 text-sm"><span className="text-xs font-medium not-italic text-muted-foreground">{who}: </span><span className="italic">“{excerpt}”</span>
+    {source?.at && <span className="block text-xs text-muted-foreground">{source.via === "call" ? "Quo call" : "Quo text"} · {formatDateTime(source.at)}</span>}</blockquote>;
 }
 
 const approverNames = (data: Pick<JobStartStatus, "approvers">) => data.approvers.map((person) => person.name).join(", ") || "no one";
 
-function JobRow({ job, refresh, canApprove, approvers }: { job: JobStartRow; refresh: () => void; canApprove: boolean; approvers: string }) {
+function IndependentReview({ job, reviewToken, refresh }: { job: JobStartRow; reviewToken: string; refresh: () => void }) {
+  const [verdict, setVerdict] = useState<JobStartAuditVerdict>("missed");
+  const [target, setTarget] = useState<JobStartTarget>("job_in_progress");
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const decision = job.result?.decision;
+  const suggestedTarget = decision === "completed" ? "payment_pending" : decision === "started" ? "job_in_progress"
+    : decision === "suggested" || decision === "conversation" ? "tech_conversate_cx" : null;
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    const auditTarget = verdict === "missed" ? target : suggestedTarget;
+    if (saving || saved || !auditTarget || (verdict === "missed" && target === suggestedTarget) || note.trim().length < 5) return;
+    setSaving(true);
+    try {
+      await auditJobStartResult({ leadId: job.lead_id, reviewToken, verdict, auditTarget, note });
+      setSaved(true);
+      refresh();
+      toast.success("Independent review saved. The job status was not changed.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save the review.");
+    } finally { setSaving(false); }
+  };
+  if (saved || job.result?.audit_verdict) return <p className="text-xs text-muted-foreground">Independent review saved.</p>;
+  return <details className="rounded-md border p-2">
+    <summary className="cursor-pointer text-xs font-medium">Review AI accuracy</summary>
+    <form className="mt-2 space-y-2" onSubmit={(event) => { void save(event); }}>
+      <p className="text-xs text-muted-foreground">Review the chat evidence as it was at the check. This does not approve a move.</p>
+      <Label htmlFor={`job-audit-verdict-${job.lead_id}`}>Verdict</Label>
+      <select id={`job-audit-verdict-${job.lead_id}`} className={selectClass} value={verdict} onChange={(event) => setVerdict(event.target.value as JobStartAuditVerdict)}>
+        <option value="missed">A different move was missed</option>
+        {suggestedTarget && <><option value="right">Evidence supports the suggestion</option><option value="wrong">Evidence does not support the suggestion</option></>}
+      </select>
+      {verdict === "missed" && <>
+        <Label htmlFor={`job-audit-target-${job.lead_id}`}>Missed status</Label>
+        <select id={`job-audit-target-${job.lead_id}`} className={selectClass} value={target} onChange={(event) => setTarget(event.target.value as JobStartTarget)}>
+          {Object.entries(JOB_START_TARGET_LABELS).map(([value, label]) => <option key={value} value={value} disabled={value === suggestedTarget}>{label}</option>)}
+        </select>
+      </>}
+      <Label htmlFor={`job-audit-note-${job.lead_id}`}>Evidence note</Label>
+      <Textarea id={`job-audit-note-${job.lead_id}`} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} />
+      <Button size="sm" type="submit" disabled={saving || note.trim().length < 5 || (verdict === "missed" && target === suggestedTarget)}>{saving ? "Saving…" : "Save independent review"}</Button>
+    </form>
+  </details>;
+}
+
+function JobRow({ job, refresh, canApprove, approvers, canAudit }: { job: JobStartRow; refresh: () => void; canApprove: boolean; approvers: string; canAudit: boolean }) {
   const [busy, setBusy] = useState<"accept" | "retry" | "reject" | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [note, setNote] = useState("");
   const r = job.result;
   const target = jobStartAcceptTarget(job);
-  const canAccept = target !== null;
-  const canReject = canApprove && canRejectJobStart(job);
+  const reviewToken = r?.review_token;
+  const canAccept = target !== null && Boolean(reviewToken) && job.state === "checked";
+  const canReject = canApprove && Boolean(reviewToken) && job.state === "checked" && canRejectJobStart(job);
   const targetLabel = target ? JOB_START_TARGET_LABELS[target] : "";
   const run = async (action: "accept" | "retry" | "reject") => {
     if (busy) return;
     setBusy(action);
     try {
-      if (action === "accept" && target) { await acceptJobStartSuggestion(job.lead_id, job.generation, target); toast.success(`${job.job_id} moved to ${targetLabel}`); }
-      else if (action === "reject") {
-        await rejectJobStartResult(job.lead_id, { generation: job.generation, note });
+      if (action === "accept" && target && reviewToken) { await acceptJobStartSuggestion(job.lead_id, job.generation, target, reviewToken); toast.success(`${job.job_id} moved to ${targetLabel}`); }
+      else if (action === "reject" && reviewToken) {
+        await rejectJobStartResult(job.lead_id, { generation: job.generation, note, reviewToken });
         setRejecting(false); setNote(""); toast.success(`AI result for ${job.job_id} marked wrong. Fix the status by hand if needed.`);
       }
-      else { await retryJobStartCheck(job.lead_id); toast.success("Check queued"); }
+      else if (action === "retry") { await retryJobStartCheck(job.lead_id); toast.success("Check queued"); }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save. Retry.");
     } finally {
@@ -70,15 +121,14 @@ function JobRow({ job, refresh, canApprove, approvers }: { job: JobStartRow; ref
       <h3 className="text-sm font-semibold"><Link className="text-primary hover:underline" to={`/leads/${job.lead_id}`}>{job.job_id}</Link>{job.customer_name ? ` · ${job.customer_name}` : ""}</h3>
       <span className="flex items-center gap-1.5 text-xs text-muted-foreground">{job.status.replace(/_/g, " ")}<AiStatusBadge lead={{ id: job.lead_id, status: job.status, status_source: job.status_source }} />{job.tech_name ? ` · Tech: ${job.tech_name}` : ""}</span>
     </div>
-    <p className="text-sm">{jobStartSummary(job)}</p>
-    {r && r.decision !== "unavailable" && <p className="text-xs text-muted-foreground">Score {r.score}%{r.reason ? ` · ${r.reason}` : ""}</p>}
-    {/* The AI's own sentence can claim more than the rules counted: shown apart, never as the result. */}
-    {r?.ai_note && r.ai_note !== r.reason && <p className="text-xs italic text-muted-foreground">AI's own note (not the result): {r.ai_note}</p>}
-    {r?.tech_quote && <Quote who="Technician" text={r.tech_quote} />}
-    {r?.customer_quote && <Quote who="Customer" text={r.customer_quote} />}
-    {r?.started_quote && <Quote who={r.started_side === "technician" ? "Technician (work started)" : "Customer (work started)"} text={r.started_quote} />}
-    {r?.completed_quote && <Quote who="Technician (completed)" text={r.completed_quote} />}
-    {r?.block_quote && <Quote who={r.block_side === "technician" ? "Technician (problem)" : "Customer (problem)"} text={r.block_quote} />}
+    <p className="text-sm">{job.state === "checked" ? jobStartSummary(job) : "A fresh check is pending."}</p>
+    {r && reviewToken && r.decision !== "unavailable" && <p className="text-xs text-muted-foreground">Rule score {r.score}%{r.reason ? ` · ${r.reason}` : ""}</p>}
+    {r && !reviewToken && target && <p className="text-xs text-muted-foreground">Historical suggestion. Check again before moving this job.</p>}
+    {r?.tech_quote && <Quote who="Technician" text={r.tech_quote} source={r.evidence?.tech_confirms} />}
+    {r?.customer_quote && <Quote who="Customer" text={r.customer_quote} source={r.evidence?.customer_confirms} />}
+    {r?.started_quote && <Quote who={r.started_side === "technician" ? "Technician (work started)" : "Customer (work started)"} text={r.started_quote} source={r.evidence?.work_started} />}
+    {r?.completed_quote && <Quote who="Technician (completed)" text={r.completed_quote} source={r.evidence?.tech_completed} />}
+    {r?.block_quote && <Quote who={r.block_side === "technician" ? "Technician (problem)" : "Customer (problem)"} text={r.block_quote} source={r.evidence?.blocked} />}
     <p className="text-xs text-muted-foreground">Schedule: {job.scheduled_date ?? "not set"}{job.scheduled_time_start ? ` ${job.scheduled_time_start.slice(0, 5)}` : ""}{job.checked_at ? ` · Last AI check ${formatDateTime(job.checked_at)}` : ""}</p>
     <div className="flex flex-wrap gap-2">
       {canAccept && !canApprove && <p className="text-xs text-muted-foreground">Waiting for the AI approver ({approvers}) to move it to {targetLabel}.</p>}
@@ -86,7 +136,7 @@ function JobRow({ job, refresh, canApprove, approvers }: { job: JobStartRow; ref
       {["scheduled", "tech_conversate_cx", "job_in_progress"].includes(job.status) && <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => { void run("retry"); }}>{busy === "retry" ? "Queuing…" : "Check again"}</Button>}
       {canReject && !rejecting && <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setRejecting(true)}>AI is wrong</Button>}
     </div>
-    {rejecting && <div className="space-y-2 rounded-md border p-2">
+    {canReject && rejecting && <div className="space-y-2 rounded-md border p-2">
       <Label htmlFor={`job-start-reject-${job.lead_id}`}>What was wrong? (optional)</Label>
       <Textarea id={`job-start-reject-${job.lead_id}`} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} />
       <p className="text-xs text-muted-foreground">This only marks the AI result wrong for the accuracy score. It does not change the job's status.</p>
@@ -95,6 +145,7 @@ function JobRow({ job, refresh, canApprove, approvers }: { job: JobStartRow; ref
         <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => { setRejecting(false); setNote(""); }}>Cancel</Button>
       </div>
     </div>}
+    {canAudit && reviewToken && job.state === "checked" && <IndependentReview key={reviewToken} job={job} reviewToken={reviewToken} refresh={refresh} />}
   </article>;
 }
 
@@ -111,7 +162,7 @@ function Scorecard() {
   return <details className="rounded-lg border p-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer text-sm font-medium">AI accuracy (last {days} days)</summary>
     <div className="mt-3 space-y-3">
-      <p className="text-xs text-muted-foreground">Each check is judged by what happened next: the AI approver's Accept or "AI is wrong", otherwise the job's next status change by a person. "Missed" means the office moved the job and the AI had not called it.</p>
+      <p className="text-xs text-muted-foreground">The table shows workflow outcomes, including approvals and later status changes. Readiness below uses independent reviews of the current rules and the evidence available at the time.</p>
       {query.isError ? <p role="alert" className="text-sm text-destructive">{query.error.message} <Button variant="outline" size="sm" onClick={() => { void query.refetch(); }}>Retry</Button></p>
         : !data ? <p role="status">Loading…</p> : <>
           <p className="text-sm">{data.checks} checks · {data.unavailable} AI unavailable · {data.shared_quotes} technician messages refused for being about two jobs</p>
@@ -126,12 +177,21 @@ function Scorecard() {
             </table>
           </div>
           <ul className="space-y-1 text-sm">
-            {data.gates.map((gate) => <li key={gate.rule}>
+            {data.gates.map((gate) => {
+              const audited = data.independent?.find((entry) => entry.rule === gate.rule);
+              const judged = (audited?.right_n ?? 0) + (audited?.wrong ?? 0);
+              const denominator = (audited?.right_n ?? 0) + (audited?.missed ?? 0);
+              const recall = denominator ? (audited?.right_n ?? 0) / denominator : null;
+              const ready = Boolean(audited && !audited.wrong && judged >= (gate.rule === "payment_pending" ? 20 : 15)
+                && (gate.rule !== "payment_pending" || (recall !== null && recall >= 0.6)));
+              return <li key={gate.rule}>
               <strong>{GATE_LABELS[gate.rule]}:</strong>{" "}
-              <span className={gate.ready ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{gate.ready ? "ready to turn on (your decision)" : "not ready"}</span>
-              {` · ${gate.judged} judged, ${gate.wrong} wrong`}{gate.recall != null ? ` · caught ${Math.round(gate.recall * 100)}% of the office's moves` : ""}
+              <span className={ready ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{ready ? "ready to turn on (your decision)" : "not ready"}</span>
+              {` · ${judged} independently judged, ${audited?.wrong ?? 0} wrong, ${audited?.missed ?? 0} missed`}
+              {recall !== null && gate.rule === "payment_pending" ? ` · ${Math.round(recall * 100)}% of reviewed completions caught` : ""}
               <span className="block text-xs text-muted-foreground">Needs: {gate.needs}</span>
-            </li>)}
+              </li>;
+            })}
             <li className="text-xs text-muted-foreground">Contact confirmed by only one side always stays a suggestion for a person.</li>
           </ul>
           {data.review.length > 0 && <div className="space-y-1">
@@ -276,7 +336,7 @@ export default function JobStartMonitorPanel() {
           </div>}
           {data.can_configure && data.approver_options && <ApproverEditor options={data.approver_options} onSaved={refresh} />}
           {data.can_configure && <Scorecard />}
-          <div className="grid gap-3 lg:grid-cols-2">{data.rows.map((job) => <JobRow key={job.lead_id} job={job} refresh={refresh} canApprove={data.can_approve} approvers={approverNames(data)} />)}</div>
+          <div className="grid gap-3 lg:grid-cols-2">{data.rows.map((job) => <JobRow key={`${job.lead_id}:${job.result?.review_token ?? job.generation}`} job={job} refresh={refresh} canApprove={data.can_approve} approvers={approverNames(data)} canAudit={role === "admin"} />)}</div>
           {!data.rows.length && <p role="status" className="text-sm text-muted-foreground">No job has been checked yet.</p>}
           <nav aria-label="AI Job in Progress pages" className="flex items-center justify-center gap-3">
             <Button variant="outline" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Previous</Button>

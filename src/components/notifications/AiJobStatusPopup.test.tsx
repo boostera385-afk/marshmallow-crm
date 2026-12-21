@@ -19,7 +19,7 @@ vi.mock("react-router-dom", async (importOriginal) => ({ ...(await importOrigina
 const suggestion: AiJobAlertItem = {
   key: "ai_job_suggestion:lead-1", kind: "ai_job_suggestion", notificationIds: ["n1", "n2"], leadId: "lead-1",
   message: "\"Jane\" (MM-1): the work has started. Approval needed: check and move it to Job in Progress. Technician said: \"I'm here at Jane's\"", createdAt: "2026-12-09T10:00:00Z",
-  jobId: "MM-1", customerName: "Jane", techName: "Sam", serviceType: "AC Repair", leadStatus: "scheduled",
+  jobId: "MM-1", customerName: "Jane", techName: "Sam", serviceType: "AC Repair", leadStatus: "scheduled", reviewToken: "exact-check",
 };
 const payment: AiJobAlertItem = {
   ...suggestion, key: "ai_payment_pending:lead-2", kind: "ai_payment_pending", notificationIds: ["n3"], leadId: "lead-2", jobId: "MM-2", customerName: "Rob",
@@ -54,7 +54,7 @@ describe("AI job status pop-up", () => {
   it("moves the job through the server and closes the card only after it saved", async () => {
     const { invalidate } = mount();
     fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
-    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-1", undefined, "job_in_progress"));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-1", undefined, "job_in_progress", "exact-check"));
     expect(state.success).toHaveBeenCalledWith("MM-1 moved to Job in Progress");
     expect(state.markRead).toHaveBeenCalledWith(["n1", "n2"]);
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["leads"] });
@@ -108,7 +108,7 @@ describe("AI job status pop-up", () => {
     expect(dialog).toHaveTextContent("Technician said: \"Job done\"");
     expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Move to Payment Pending" }));
-    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-2", undefined, "payment_pending"));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-2", undefined, "payment_pending", "exact-check"));
     expect(state.success).toHaveBeenCalledWith("MM-2 moved to Payment Pending");
     expect(state.markRead).toHaveBeenCalledWith(["n3"]);
   });
@@ -131,7 +131,7 @@ describe("AI is wrong from the pop-up", () => {
   it("marks the AI result wrong, never moves the job, and closes the card only after it saved", async () => {
     const { invalidate } = mount();
     fireEvent.click(screen.getByRole("button", { name: "AI is wrong" }));
-    await waitFor(() => expect(state.reject).toHaveBeenCalledWith("lead-1"));
+    await waitFor(() => expect(state.reject).toHaveBeenCalledWith("lead-1", { reviewToken: "exact-check" }));
     expect(state.accept).not.toHaveBeenCalled();
     expect(state.success).toHaveBeenCalledWith(expect.stringContaining("MM-1 marked wrong"));
     expect(state.markRead).toHaveBeenCalledWith(["n1", "n2"]);
@@ -167,7 +167,7 @@ describe("Tech Conversate Cx alerts", () => {
     expect(dialog).toHaveTextContent("Customer said: \"He called me\"");
     expect(screen.queryByRole("button", { name: "Move to Job in Progress" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Move to Tech Conversate Cx" }));
-    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-3", undefined, "tech_conversate_cx"));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-3", undefined, "tech_conversate_cx", "exact-check"));
     expect(state.success).toHaveBeenCalledWith("MM-3 moved to Tech Conversate Cx");
   });
   it("no Tech Conversate Cx move once the job left Scheduled", () => {
@@ -180,7 +180,7 @@ describe("Tech Conversate Cx alerts", () => {
     state.items = [{ ...suggestion, leadStatus: "tech_conversate_cx" }];
     mount();
     fireEvent.click(screen.getByRole("button", { name: "Move to Job in Progress" }));
-    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-1", undefined, "job_in_progress"));
+    await waitFor(() => expect(state.accept).toHaveBeenCalledWith("lead-1", undefined, "job_in_progress", "exact-check"));
   });
   it("an AI move to Tech Conversate Cx is information only", () => {
     state.items = [{ ...conversate, key: "ai_tech_conversate:lead-3", kind: "ai_tech_conversate", leadStatus: "tech_conversate_cx",
@@ -190,4 +190,12 @@ describe("Tech Conversate Cx alerts", () => {
     expect(screen.queryByRole("button", { name: /Move to/ })).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
+});
+
+it("does not offer any review action on an unbound historical alert", () => {
+  state.items = [{ ...suggestion, reviewToken: null }];
+  mount();
+  expect(screen.getByRole("status")).toHaveTextContent("no current check attached");
+  expect(screen.queryByRole("button", { name: /Move to|AI is wrong/ })).toBeNull();
+  expect(state.accept).not.toHaveBeenCalled();
 });

@@ -19,6 +19,7 @@ import AiTrainingPanel from "@/components/notifications/AiTrainingPanel";
 import { DateInput } from "@/components/ui/date-input";
 
 const initial: InboxFilters = { view: "all", category: "all", search: "" };
+const AI_RESOLUTION_LABELS = { pending: "Awaiting approval", approved: "Approved", rejected: "Rejected", superseded: "Superseded" };
 export default function NotificationsPage() {
   const { role, user } = useAuth();
   const scope = `${user?.id}:${role}`;
@@ -83,7 +84,8 @@ export default function NotificationsPage() {
             <Icon aria-hidden className={`mt-0.5 h-4 w-4 shrink-0 ${tone.iconClass}`} /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className={`text-sm ${notification.read ? "font-medium" : "font-semibold"}`}>{!notification.read && <span aria-label="Unread">● </span>}{notification.title}</h2>
               {/* Text label so severity is not shown by colour alone; "Action required" already says "Needs action". */}
               {severity !== "info" && !(severity === "warning" && notification.action_required) && <span className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${tone.chipClass}`}>{tone.label}</span>}
-              {notification.action_required && <span className={`rounded-full border px-2 py-0.5 text-xs ${NOTIFICATION_SEVERITY_STYLES.warning.chipClass}`}>Action required</span>}</div>
+               {notification.action_required && <span className={`rounded-full border px-2 py-0.5 text-xs ${NOTIFICATION_SEVERITY_STYLES.warning.chipClass}`}>Action required</span>}
+               {notification.ai_resolution && <span className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground">{AI_RESOLUTION_LABELS[notification.ai_resolution]}</span>}</div>
               <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted-foreground">{notification.message}</p><p className="mt-2 text-xs text-muted-foreground">{notification.job_id && `${notification.job_id} · `}{formatDistanceToNow(new Date(notification.created_at), { addSuffix: true })}</p></div>
           </button>;
           })}</div>}

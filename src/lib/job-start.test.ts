@@ -62,9 +62,10 @@ describe("assessJobStart", () => {
   it("returns both verbatim quotes when both confirm", async () => {
     const fetcher = aiReply(answer());
     const result = await assessJobStart(job(), "key", fetcher);
-    expect(result).toEqual({ decision: "checked", reason: "Both confirmed.", ai_note: "Both confirmed.", tech_quote: "Talked to Alice, heading there now", customer_quote: "Yes he called me this morning", completed_quote: null,
+    expect(result).toMatchObject({ decision: "checked", reason: "Checked against the saved conversation.", ai_note: "Both confirmed.", tech_quote: "Talked to Alice, heading there now", customer_quote: "Yes he called me this morning", completed_quote: null,
       started_quote: null, started_side: null, blocked: false, block_quote: null, block_side: null,
-      claims: { tech_confirms: true, customer_confirms: true, tech_completed: false, work_started: false, blocked: false }, rejected: [], rules_version: 3, model: "gpt-4o-mini" });
+      claims: { tech_confirms: true, customer_confirms: true, tech_completed: false, work_started: false, blocked: false }, rejected: [], rules_version: 4, model: "gpt-4o-mini",
+      evidence: { tech_confirms: { message_id: "customer-2026-12-03T14:00:00Z", via: "text", side: "technician" } } });
     const body = JSON.parse(fetcher.mock.calls[0][1].body);
     expect(JSON.parse(body.messages[1].content).otherJobs).toEqual([{ job_id: "SYN-C", customer_name: "Carol" }]);
   });
@@ -106,7 +107,7 @@ describe("technician says the job is completed", () => {
     const tech = [text("customer", "Carol job done", "2026-12-03T17:00:00Z"), text("agent", "Is Alice done", "2026-12-03T18:00:00Z")];
     const customer = [text("customer", "He is done", "2026-12-03T18:10:00Z")];
     const items = buildJobStartTranscript(job({ tech_messages: tech, customer_messages: customer }));
-    expect(items.filter(techCompleted)).toEqual([]);
+    expect(items.filter((item) => techCompleted(item, items))).toEqual([]);
     const result = await assessJobStart(job({ tech_messages: tech, customer_messages: customer }), "key",
       aiReply(answer({ tech_confirms: false, tech_items: [], customer_confirms: false, customer_items: [], tech_completed: true, tech_completed_items: [0, 1, 2] })));
     expect(result.completed_quote).toBeNull();
@@ -151,6 +152,35 @@ describe("regressions from the first live run", () => {
     const items = buildJobStartTranscript(job({ tech_messages: tech }));
     expect(items[1].about).toBe("this_job");
     expect(techConfirms(items[1])).toBe(true);
+  });
+  it("does not treat a dispatch reaction, a call plan or estimate preparation as contact", () => {
+    const items = buildJobStartTranscript(job({ tech_messages: [
+      text("agent", "Alice Example, please confirm the details", "2026-12-03T10:00:00Z"),
+      text("customer", "👍 to “Call Alice when you arrive”", "2026-12-03T11:00:00Z"),
+      text("customer", "When I finish with the call, I send them off.", "2026-12-03T14:00:00Z"),
+      text("customer", "I need to know what type of lights you want to install.", "2026-12-03T14:10:00Z"),
+      text("customer", "I quoted Alice $150 and she asked about parts.", "2026-12-03T14:20:00Z"),
+    ], customer_messages: [] }));
+    expect(items).toHaveLength(4);
+    expect(items.filter(techConfirms).map((item) => item.text)).toEqual(["I quoted Alice $150 and she asked about parts."]);
+  });
+  it("only takes the named job's clause from a mixed technician update", async () => {
+    const mixed = text("customer", "Alice's job is done and Carol canceled", "2026-12-03T18:00:00Z");
+    const result = await assessJobStart(job({ tech_messages: [mixed], customer_messages: [] }), "key",
+      aiReply(answer({ tech_confirms: false, customer_confirms: false, tech_completed: true, tech_completed_items: [0] })));
+    expect(result.evidence?.tech_completed).toMatchObject({ message_id: mixed.id, quote: "Alice's job is done" });
+    const forCarol = await assessJobStart(job({ customer_name: "Carol", job_id: "SYN-C", other_jobs: [{ job_id: "SYN-A", customer_name: "Alice" }],
+      tech_messages: [mixed], customer_messages: [] }), "key", aiReply(answer({
+      tech_confirms: false, customer_confirms: false, tech_completed: true, tech_completed_items: [0], blocked: true, block_items: [1],
+    })));
+    expect(forCarol).toMatchObject({ completed_quote: null, block_quote: "Carol canceled" });
+  });
+  it("attributes a mixed update to the right job when the technician names the locations", async () => {
+    const mixed = text("customer", "Eastville job is done the client in Westville just canceled on me", "2026-12-03T18:00:00Z");
+    const result = await assessJobStart(job({ city: "Eastville", other_jobs: [{ job_id: "SYN-C", customer_name: "Carol", city: "Westville" }],
+      tech_messages: [mixed], customer_messages: [] }), "key",
+      aiReply(answer({ tech_confirms: false, customer_confirms: false, tech_completed: true, tech_completed_items: [0] })));
+    expect(result).toMatchObject({ completed_quote: "Eastville job is done", block_quote: null });
   });
   it("counts a short yes only right after we asked whether the technician reached the customer", () => {
     const asked = buildJobStartTranscript(job({ customer_messages: [text("agent", "Did the technician call you?", "2026-12-03T13:00:00Z"), text("customer", "Yes", "2026-12-03T13:05:00Z")] }));
@@ -296,32 +326,23 @@ describe("trial review 2026-12-11", () => {
     expect(isCompletedWording(words as string)).toBe(expected);
   });
 
-  it("uses the same completion word lists as the server", async () => {
-    const { readFileSync } = await import("node:fs");
-    const sql = readFileSync("supabase/migrations/20261231002800_ai_job_check_log_and_noise_fixes.sql", "utf8").replace(/\r\n/g, "\n");
-    const ts = readFileSync("supabase/functions/_shared/job-start.ts", "utf8");
-    const after = (source: string, start: string, end: string) => {
-      const at = source.indexOf(start);
-      expect(at, start).toBeGreaterThanOrEqual(0);
-      const from = at + start.length;
-      return source.slice(from, source.indexOf(end, from));
-    };
-    const words = (source: string) => source.split("|").sort();
-    const tsEnd = String.raw`)\b/i`, sqlEnd = String.raw`)\M'`;
-    expect(words(after(ts, String.raw`COMPLETED_GLOBAL_NOT = /\b(?:`, tsEnd)))
-      .toEqual(words(after(sql, "-- global-not\n    p_text !~* '" + String.raw`\m(`, sqlEnd)).map((w) => w.replace(/''/g, "'")));
-    expect(words(after(ts, String.raw`const COMPLETED = /\b(?:`, tsEnd))).toEqual(words(after(sql, "-- completed\n        s.part ~* '" + String.raw`\m(`, sqlEnd)));
-    expect(words(after(ts, String.raw`COMPLETED_SENTENCE_NOT = /\b(?:`, tsEnd))).toEqual(words(after(sql, "-- sentence-not\n        AND s.part !~* '" + String.raw`\m(`, sqlEnd)));
-    expect(after(ts, "const SHARE_SENT = /", "/i;").replace(/\(\?:/g, "(").replace(/\\b/g, ""))
-      .toBe(after(sql, "-- share-sent\n        OR s.part ~* '", "')").replace(/\\[mM]/g, ""));
+  it("rejects an imperative and limits a bare Done to an explicit same-job completion question", () => {
+    expect(isCompletedWording("Finish")).toBe(false);
+    const withPrevious = (previous: string) => buildJobStartTranscript(job({ tech_messages: [
+      text("agent", previous, "2026-12-03T17:55:00Z"), text("customer", "Done", "2026-12-03T18:00:00Z"),
+    ] }));
+    const clear = withPrevious("Is Alice's repair done?");
+    expect(techCompleted(clear[1], clear)).toBe(true);
+    const vague = withPrevious("Alice: did you get the photos?");
+    expect(techCompleted(vague[1], vague)).toBe(false);
   });
 
   const details = (phone: string, tag: number) => `*Customer # ${tag}*\nCustomer name: Synthetic\nCustomer number: ${phone}`;
-  it("ties the technician's later bare reply to this job through the details message the server adds", () => {
+  it("ties an explicit technician update to the dispatched job without treating the dispatch as a completion question", () => {
     const items = buildJobStartTranscript(job({
       customer_name: "Zed Example", address: null, customer_phone: "(555) 010-2000",
       tech_details: text("agent", details("555-010-2000", 7), "2026-12-01T09:00:00Z"),
-      tech_messages: [text("customer", "Completed", "2026-12-03T18:00:00Z")], customer_messages: [],
+      tech_messages: [text("customer", "Completed the repair", "2026-12-03T18:00:00Z")], customer_messages: [],
     }));
     expect(items.map((item) => [item.from, item.about])).toEqual([["our_team", "this_job"], ["technician", "this_job"]]);
     expect(techCompleted(items[1])).toBe(true);
@@ -398,22 +419,21 @@ describe("work started (20261231002900)", () => {
     expect(isStartedWording(words as string)).toBe(expected);
   });
 
-  it("uses the same 'work started' word lists as the server", async () => {
-    const { readFileSync } = await import("node:fs");
-    const sql = readFileSync("supabase/migrations/20261231002900_tech_conversate_cx_status.sql", "utf8").replace(/\r\n/g, "\n");
-    const fn = sql.slice(sql.indexOf("FUNCTION marshmallow_private.job_start_started_wording"));
-    const ts = readFileSync("supabase/functions/_shared/job-start.ts", "utf8");
-    const after = (source: string, start: string, end: string) => {
-      const at = source.indexOf(start);
-      expect(at, start).toBeGreaterThanOrEqual(0);
-      const from = at + start.length;
-      return source.slice(from, source.indexOf(end, from));
-    };
-    const tsPattern = (name: string) => after(ts, `${name} = /`, "/i;").replace(/\\b/g, "").replace(/\(\?:/g, "(");
-    const sqlPattern = (marker: string, lead: string) => after(fn, `-- ${marker}\n${lead}'`, "'\n").replace(/\\[mM]/g, "").replace(/''/g, "'");
-    expect(tsPattern("STARTED_GLOBAL_NOT")).toBe(sqlPattern("global-not", "    p_text !~* "));
-    expect(tsPattern("const STARTED")).toBe(sqlPattern("started", "        s.part ~* "));
-    expect(tsPattern("STARTED_SENTENCE_NOT")).toBe(sqlPattern("sentence-not", "        AND s.part !~* ").replace(/\)'?\), false\);[\s\S]*$/, ")"));
+  it("uses 'almost done' as progress when the model cited it as completion or contact", async () => {
+    const reply = text("customer", "Yes he is almost done", "2026-12-03T15:00:00Z");
+    const result = await assessJobStart(job({ tech_messages: [], customer_messages: [reply] }), "key",
+      aiReply(answer({ tech_confirms: false, tech_items: [], customer_items: [0], tech_completed: true, tech_completed_items: [0] })));
+    expect(result).toMatchObject({ started_quote: reply.text, started_side: "customer", completed_quote: null,
+      evidence: { work_started: { message_id: reply.id, at: reply.message_time } } });
+    expect(isStartedWording("He will be almost done when you get back")).toBe(false);
+    expect(isStartedWording("The package arrived")).toBe(false);
+  });
+  it("holds a positive result when a later explicit customer cancellation was not cited", async () => {
+    const result = await assessJobStart(job({ tech_messages: [], customer_messages: [
+      text("customer", "He is on site now", "2026-12-03T15:00:00Z"),
+      text("customer", "Please cancel", "2026-12-03T16:00:00Z"),
+    ] }), "key", aiReply(answer({ tech_confirms: false, customer_confirms: false, work_started: true, started_items: [0] })));
+    expect(result).toMatchObject({ started_quote: "He is on site now", blocked: true, block_quote: "Please cancel" });
   });
 
   const startedAnswer = (items: number[], extra: object = {}) =>

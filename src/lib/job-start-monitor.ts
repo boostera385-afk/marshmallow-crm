@@ -5,6 +5,7 @@ import type { Json } from "@/integrations/supabase/types";
 // AI Job in Progress (migrations 20261231001200, 20261231001300, 20261231001900, 20261231002500, 20261231002800 and
 // 20261231002900: Tech Conversate Cx, work started).
 const nullableText = z.string().nullable().optional();
+const evidence = z.object({ at: z.string(), side: z.enum(["technician", "customer"]), via: z.enum(["text", "call"]) });
 const result = z.object({
   // 'confirmed' is the pre-2026-12-19 "customer confirmed" result, still in old rows.
   decision: z.enum(["conversation", "started", "confirmed", "suggested", "completed", "not_yet", "blocked", "needs_review", "unavailable"]),
@@ -20,6 +21,9 @@ const result = z.object({
   // result whose lead has since left Scheduled / In Progress.
   ai_note: nullableText, after_problem: z.boolean().nullable().optional(),
   rejected_by: nullableText, rejected_at: nullableText, superseded_at: nullableText, superseded_by_status: nullableText,
+  review_token: z.string().uuid().nullable().optional(),
+  audit_verdict: z.enum(["right", "wrong", "missed"]).nullable().optional(),
+  evidence: z.record(z.string(), evidence).optional(),
 });
 const row = z.object({
   lead_id: z.string().uuid(), job_id: z.string(), status: z.string(), status_source: z.string().nullable(),
@@ -68,11 +72,10 @@ export const saveJobStartApprovers = async (input: { approverIds: string[]; reas
 export const retryJobStartCheck = async (leadId: string) => saved.parse(await call({ action: "retry", leadId }));
 /**
  * An AI approver moves a job as the AI result suggests (Tech Conversate Cx, Job in
- * Progress or Payment Pending). The panel sends the revision it showed; the pop-up
- * does not know it, and the server still requires a current, unapplied result.
+ * Progress or Payment Pending). Both entry points send the check they displayed.
  */
-export const acceptJobStartSuggestion = async (leadId: string, generation?: number, to?: JobStartTarget) =>
-  saved.parse(await call({ action: "accept", leadId, ...(generation === undefined ? {} : { generation }), ...(to ? { to } : {}) }));
+export const acceptJobStartSuggestion = async (leadId: string, generation?: number, to?: JobStartTarget, reviewToken?: string) =>
+  saved.parse(await call({ action: "accept", leadId, ...(generation === undefined ? {} : { generation }), ...(to ? { to } : {}), ...(reviewToken ? { reviewToken } : {}) }));
 export type JobStartTarget = "tech_conversate_cx" | "job_in_progress" | "payment_pending";
 export const JOB_START_TARGET_LABELS: Record<JobStartTarget, string> = {
   tech_conversate_cx: "Tech Conversate Cx", job_in_progress: "Job in Progress", payment_pending: "Payment Pending",
@@ -81,9 +84,15 @@ export const JOB_START_TARGET_LABELS: Record<JobStartTarget, string> = {
  * An AI approver marks the current AI result wrong (20261231002800). Changes no
  * lead; the scorecard counts it as a wrong result.
  */
-export const rejectJobStartResult = async (leadId: string, input: { generation?: number; note?: string } = {}) =>
+export const rejectJobStartResult = async (leadId: string, input: { generation?: number; note?: string; reviewToken?: string } = {}) =>
   saved.parse(await call({ action: "reject", leadId, ...(input.generation === undefined ? {} : { generation: input.generation }),
+    ...(input.reviewToken ? { reviewToken: input.reviewToken } : {}),
     ...(input.note?.trim() ? { note: input.note.trim() } : {}) }));
+
+export type JobStartAuditVerdict = "right" | "wrong" | "missed";
+export const auditJobStartResult = async (input: {
+  leadId: string; reviewToken: string; verdict: JobStartAuditVerdict; auditTarget: JobStartTarget; note: string;
+}) => saved.parse(await call({ action: "audit", ...input, note: input.note.trim() }));
 
 // How right the AI was (Admin, read-only, 20261231002800).
 const count = z.number().int();
@@ -94,6 +103,9 @@ const scorecard = z.object({
     rule: z.enum(["payment_pending", "job_in_progress", "tech_conversate_cx"]), judged: count, right_n: count, wrong: count,
     missed: count.optional(), recall: z.number().nullable().optional(), ready: z.boolean(), needs: z.string(),
   })),
+  independent: z.array(z.object({
+    rule: z.enum(["payment_pending", "job_in_progress", "tech_conversate_cx"]), right_n: count, wrong: count, missed: count,
+  })).optional(),
   review: z.array(z.object({
     lead_id: z.string().uuid(), job_id: z.string().nullable(), decision: z.string(), verdict: z.enum(["wrong", "missed"]),
     status_at_check: z.string(), outcome_status: z.string().nullable(), checked_at: z.string(),
