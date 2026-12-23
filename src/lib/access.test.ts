@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canAccessNavItem, canAddLeadViaExtension, canOpenAnalytics, canAddManualLead, canEditOthersProcessorNotes, canReactToProcessorNotes, canDeleteTechnicians, canSeeTechDetails, canViewLeadCoverageAnalytics, getDefaultNavAccess } from "@/lib/access";
+import { canAccessNavItem, canAddLeadViaExtension, canOpenAnalytics, canAddManualLead, canEditOthersProcessorNotes,
+  canWriteOprNotes, canReactToProcessorNotes, canDeleteTechnicians, canSeeTechDetails, canViewLeadCoverageAnalytics, getDefaultNavAccess } from "@/lib/access";
 import type { NavigationPermission } from "@/types";
 
 describe("cancellation request navigation access", () => {
@@ -220,6 +221,25 @@ describe("Edit Processor Notes grant", () => {
       expect(canEditOthersProcessorNotes(role, { can_edit_processor_notes: true })).toBe(false);
     }
     expect(canEditOthersProcessorNotes(null, { can_edit_processor_notes: true })).toBe(false);
+  });
+});
+
+describe("OPR Notes access", () => {
+  it("is on by default for both operator roles and off only when switched off", () => {
+    for (const role of ["opr", "opr_admin"] as const) {
+      expect(canWriteOprNotes(role, null)).toBe(true);
+      expect(canWriteOprNotes(role, {})).toBe(true);
+      expect(canWriteOprNotes(role, { can_write_opr_notes: true })).toBe(true);
+      expect(canWriteOprNotes(role, { can_write_opr_notes: false })).toBe(false);
+    }
+  });
+
+  it("always allows admin and processor, never CS roles", () => {
+    expect(canWriteOprNotes("admin", { can_write_opr_notes: false })).toBe(true);
+    expect(canWriteOprNotes("processor", { can_write_opr_notes: false })).toBe(true);
+    for (const role of ["customer_service", "cs_admin", null] as const) {
+      expect(canWriteOprNotes(role, { can_write_opr_notes: true })).toBe(false);
+    }
   });
 });
 

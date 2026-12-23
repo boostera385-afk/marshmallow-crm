@@ -39,7 +39,7 @@ import { cn } from "@/lib/utils";
 import { ALL_LEAD_STATUSES, STATUS_LABELS, ALL_NAV_ITEMS } from "@/lib/constants";
 import { adminApi } from "@/lib/admin-api";
 import { logActivity } from "@/lib/activity";
-import { canAccessCancellationRequests, canAccessNavItem, getDefaultNavAccess, getDefaultVisibleStatuses } from "@/lib/access";
+import { canAccessCancellationRequests, canAccessNavItem, getDefaultNavAccess, getDefaultVisibleStatuses, isOperatorRole } from "@/lib/access";
 import type { AppRole, LeadStatus } from "@/types";
 import MFAEnroll from "@/components/auth/MFAEnroll";
 import { motion } from "framer-motion";
@@ -108,6 +108,7 @@ interface SettingsUser {
   can_view_tech_report: boolean | null;
   can_add_manual_leads: boolean | null;
   can_edit_processor_notes: boolean | null;
+  can_write_opr_notes: boolean | null;
 }
 
 interface AccessCodeRow {
@@ -185,12 +186,17 @@ const Settings = () => {
               }[]
             | null;
         };
-        // Read separately so the user list still loads if the
-        // 20261220000000 migration has not been applied yet (the grant then
-        // reads as off, and switching it reports the database error).
-        const { data: notesGrants } = (await supabase.from("profiles").select("id, can_edit_processor_notes" as never)) as unknown as {
-          data: { id: string; can_edit_processor_notes: boolean | null }[] | null;
-        };
+        // Read separately so the user list still loads if the 20261220000000 or
+        // 20261231003100 migration has not been applied yet (each grant then
+        // reads as its default, and switching it reports the database error).
+        const [{ data: notesGrants }, { data: oprNotesGrants }] = (await Promise.all([
+          supabase.from("profiles").select("id, can_edit_processor_notes" as never),
+          supabase.from("profiles").select("id, can_write_opr_notes" as never),
+        ])) as unknown as [
+          { data: { id: string; can_edit_processor_notes: boolean | null }[] | null },
+          { data: { id: string; can_write_opr_notes: boolean | null }[] | null },
+        ];
+        const oprNotesByUserId = new Map((oprNotesGrants ?? []).map((row) => [row.id, row.can_write_opr_notes]));
         const notesGrantByUserId = new Map((notesGrants ?? []).map((row) => [row.id, row.can_edit_processor_notes]));
 
         return (profiles ?? [])
@@ -208,6 +214,7 @@ const Settings = () => {
               can_view_tech_report: profile.can_view_tech_report,
               can_add_manual_leads: profile.can_add_manual_leads,
               can_edit_processor_notes: notesGrantByUserId.get(profile.id) ?? false,
+              can_write_opr_notes: oprNotesByUserId.get(profile.id) ?? true,
             } as SettingsUser;
           })
           .filter((entry): entry is SettingsUser => entry !== null);
@@ -241,6 +248,7 @@ const Settings = () => {
             can_view_tech_report: false,
             can_add_manual_leads: manualLeadByUserId.get(profile.id) ?? false,
             can_edit_processor_notes: null,
+            can_write_opr_notes: null,
           } as SettingsUser;
         })
         .filter((entry): entry is SettingsUser => entry !== null);
@@ -739,6 +747,25 @@ const Settings = () => {
     onError: (error) => toast.error(`Failed to update Edit Processor Notes: ${error.message}`),
   });
 
+  // Admin-only, like the grant above. On by default; switched off, an Operator can
+  // read OPR Notes but not add, edit or delete them (enforced by lead_notes RLS).
+  const toggleCanWriteOprNotes = useMutation({
+    mutationFn: async ({ userId, allowed }: { userId: string; allowed: boolean }) => {
+      const { data, error } = await supabase.from("profiles")
+        .update({ can_write_opr_notes: allowed } as never).eq("id", userId).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Not permitted");
+      return { userId, allowed };
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(settingsUsersQueryKey, (old: SettingsUser[] | undefined) =>
+        old ? old.map((u) => (u.id === data.userId ? { ...u, can_write_opr_notes: data.allowed } : u)) : [],
+      );
+      toast.success(`OPR Notes ${data.allowed ? "granted" : "revoked"}`);
+    },
+    onError: (error) => toast.error(`Failed to update OPR Notes: ${error.message}`),
+  });
+
   // profiles UPDATE RLS is admin-only, so this goes through the SECURITY
   // DEFINER RPC that lets a CS Admin (with can_manage_users) grant the flag
   // to Customer Service users only.
@@ -844,6 +871,16 @@ const Settings = () => {
             checked={target.can_edit_processor_notes || false} disabled={!isAdmin || toggleCanEditProcessorNotes.isPending}
             onCheckedChange={(checked) => toggleCanEditProcessorNotes.mutate({ userId: target.id, allowed: checked })} />
         : <span className="text-xs text-muted-foreground">Processors only</span>,
+    },
+    {
+      key: "opr_notes", label: "OPR Notes",
+      searchTerms: ["Operator Notes", "Add OPR notes", "Edit OPR notes", "Notes thread"],
+      renderControl: (target) => isOperatorRole(target.role)
+        ? <Switch aria-label={`OPR Notes for ${target.full_name || "Unnamed user"}`}
+            title="Add OPR notes and edit their own. When off, the thread is view-only."
+            checked={target.can_write_opr_notes !== false} disabled={!isAdmin || toggleCanWriteOprNotes.isPending}
+            onCheckedChange={(checked) => toggleCanWriteOprNotes.mutate({ userId: target.id, allowed: checked })} />
+        : <span className="text-xs text-muted-foreground">{target.role === "processor" ? "Included with role" : "Operators only"}</span>,
     },
   ];
 

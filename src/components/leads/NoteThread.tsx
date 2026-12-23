@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import { canEditOthersProcessorNotes, canReactToProcessorNotes, isOperatorRole } from "@/lib/access";
+import { canEditOthersProcessorNotes, canReactToProcessorNotes, canWriteOprNotes, isOperatorRole } from "@/lib/access";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -90,9 +90,9 @@ export default function NoteThread({ leadId, noteType, label, profiles = {}, onN
     if (isAdmin) return true;
     if (noteType === "general") return true;
     if (noteType === "cs") return isCS || isCsAdmin;
-    if (noteType === "opr") return isProcessor || isOpr;
+    if (noteType === "opr") return canWriteOprNotes(role, profile);
     return isProcessor;
-  }, [isAdmin, isCS, isCsAdmin, isProcessor, isOpr, noteType]);
+  }, [isAdmin, isCS, isCsAdmin, isProcessor, role, profile, noteType]);
 
   const fetchNotes = useCallback(async () => {
     if (!canViewThread) {
@@ -677,7 +677,9 @@ export default function NoteThread({ leadId, noteType, label, profiles = {}, onN
         </div>
       ) : (
         <div className="border-t border-border/35 bg-[hsl(var(--background)/0.5)] px-4 py-2.5 text-[11px] text-muted-foreground dark:bg-[hsl(var(--background)/0.1)]">
-          This note thread is view-only for your role.
+          {noteType === "opr" && isOpr
+            ? "OPR Notes are view-only for you. Ask an Admin for access."
+            : "This note thread is view-only for your role."}
         </div>
       )}
 
