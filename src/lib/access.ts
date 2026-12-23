@@ -150,6 +150,21 @@ export function canEditOthersProcessorNotes(
 }
 
 /**
+ * Whether this user may add OPR notes and edit their own. Admin and Processor
+ * always may. OPR and OPR Admin may unless an Admin switches off
+ * `can_write_opr_notes` in Settings -> Feature Access: it is on by default, so
+ * only an explicit false denies. Switched off, the thread stays readable. The
+ * database enforces the same rule (public.can_write_opr_notes()).
+ */
+export function canWriteOprNotes(
+  role: AppRole | null | undefined,
+  profile?: { can_write_opr_notes?: boolean | null } | null,
+): boolean {
+  if (role === "admin" || role === "processor") return true;
+  return isOperatorRole(role) && profile?.can_write_opr_notes !== false;
+}
+
+/**
  * Who may give the single thumbs-up to another user's note in a lead's Processor
  * Notes thread. Mirrors the `lead_note_reactions` RLS policies (processor/admin).
  */

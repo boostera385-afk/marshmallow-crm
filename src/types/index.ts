@@ -80,6 +80,8 @@ export interface Profile {
   can_add_manual_leads?: boolean | null;
   /** Processor-only grant to edit other users' notes in the Processor Notes thread. */
   can_edit_processor_notes?: boolean | null;
+  /** Operators only: add OPR notes and edit their own. On unless explicitly false. */
+  can_write_opr_notes?: boolean | null;
 }
 
 export interface UserRole {
