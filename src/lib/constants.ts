@@ -223,6 +223,7 @@ const STATUS_CHANGE_ACCESS: Record<AppRole, LeadStatus[]> = {
     "payment_pending",
     "cancelled",
     "pending_to_send",
+    "quote_updated",
   ],
   // opr_admin has the same (read-only) lead access as opr.
   opr_admin: [],
