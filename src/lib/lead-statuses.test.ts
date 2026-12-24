@@ -36,3 +36,17 @@ describe("post-visit confirmation status", () => {
     }
   });
 });
+
+describe("quote updated status", () => {
+  it("can be set by Admin, Processor and CS Admin, who finish the quote after Quotes to Send", () => {
+    for (const role of ["admin", "processor", "cs_admin"] as const) {
+      expect(canChangeStatus(role, "quote_updated")).toBe(true);
+    }
+  });
+
+  it("cannot be set by CS, Operators or a missing role", () => {
+    for (const role of ["customer_service", "opr", "opr_admin", null]) {
+      expect(canChangeStatus(role, "quote_updated")).toBe(false);
+    }
+  });
+});
