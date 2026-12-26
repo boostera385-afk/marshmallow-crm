@@ -1,4 +1,5 @@
-﻿import { useMemo, useState, useEffect } from "react";
+﻿import { paymentActivityText } from "@/lib/payment-methods";
+import { useMemo, useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -101,6 +102,7 @@ const FIELD_LABELS: Record<string, string> = {
   for_us_amount: "For us amount",
   amount: "Amount",
   payment_amount: "Payment amount",
+  payment_method: "Payment method",
   payment_screenshot_url: "Payment screenshot",
 };
 
@@ -232,10 +234,8 @@ const ActivityLogs = () => {
       return `${actor} shared ${targetType} "${targetName}".`;
     }
 
-    if (action === "payment_recorded") {
-      const amount = parsed?.amount !== undefined && parsed?.amount !== null ? ` for $${parsed.amount}` : "";
-      return `${actor} recorded a payment${amount} on "${targetName}".`;
-    }
+    const paymentText = paymentActivityText(action, parsed);
+    if (paymentText) return `${actor} ${paymentText} on "${targetName}".`;
 
     if (action === "note_added") {
       return `${actor} added a note on "${targetName}".`;

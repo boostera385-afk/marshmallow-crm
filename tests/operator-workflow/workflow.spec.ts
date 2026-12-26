@@ -467,6 +467,7 @@ for (const surface of ["card", "detail"] as const) {
       const dialog = page.getByRole("dialog", { name: "Request Partial Paid Approval" });
       await expect(dialog).toBeVisible();
       await dialog.getByRole("spinbutton").fill("25.50");
+      await dialog.getByRole("radio", { name: "Venmo", exact: true }).click();
       await dialog.getByRole("textbox").fill("Deposit received");
       await dialog.getByRole("button", { name: "Send request" }).click();
       if (denied) {
@@ -481,7 +482,7 @@ for (const surface of ["card", "detail"] as const) {
       }
       expect(updates).toEqual([]); // Request/lead/audit changes belong to the transaction.
       expect(requests).toHaveLength(1);
-      expect(requests[0]).toMatchObject({ kind: "payment", action: "create", requestType: "partial_paid", amount: 25.5, comment: "Deposit received" });
+      expect(requests[0]).toMatchObject({ kind: "payment", action: "create", requestType: "partial_paid", amount: 25.5, paymentMethod: "venmo", comment: "Deposit received" });
     });
   }
 
@@ -521,10 +522,11 @@ for (const surface of ["card", "detail"] as const) {
       await expect(dialog.getByRole("radio", { name: "Partial Paid", exact: true })).toBeVisible();
       await dialog.getByRole("radio", { name: outcome === "paid" ? "Paid" : "Partial Paid", exact: true }).click();
       await dialog.getByRole("spinbutton").fill("40");
+      await dialog.getByRole("radio", { name: "Zelle", exact: true }).click();
       await dialog.getByRole("button", { name: outcome === "paid" ? "Confirm Paid" : "Confirm Partial Paid", exact: true }).click();
       await expect(dialog).not.toBeVisible();
       expect(calls).toHaveLength(1);
-      expect(calls[0]).toMatchObject({ kind: "payment", action: "direct", leadId: JOB_ID, requestType: outcome, amount: 40, expectedStatus: "urgent_job" });
+      expect(calls[0]).toMatchObject({ kind: "payment", action: "direct", leadId: JOB_ID, requestType: outcome, amount: 40, paymentMethod: "zelle", expectedStatus: "urgent_job" });
       expect(calls[0].operationId).toMatch(/^[0-9a-f-]{36}$/);
       expect(writes).toEqual([]);
     });
@@ -550,6 +552,7 @@ for (const surface of ["card", "detail"] as const) {
     await page.getByRole("option", { name: "Paid", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("spinbutton").fill("40");
+    await dialog.getByRole("radio", { name: "Zelle", exact: true }).click();
     await dialog.getByLabel("Payment Screenshot", { exact: true }).setInputFiles({
       name: "proof.png", mimeType: "image/png",
       buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/h1UAAAAASUVORK5CYII=", "base64"),

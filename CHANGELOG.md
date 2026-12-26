@@ -16,6 +16,10 @@ Format per entry:
 
 ## Unreleased
 <!-- Staged on main / preview but not yet Published to users. Move to a dated entry on Publish. -->
+- Payment method and visible paid amount (2026-12-26): Paid / Partial Paid now records how the
+  technician paid (Zelle, Venmo, Cash App or Other; record only, no money is sent). The amount and
+  method show on the lead card, lead page, drawer and payment queue. The paid amount is read-only
+  after saving. Migration `20261231003200_payment_method.sql` must be applied **before** publishing.
 - AI approvers (2026-12-10, manager request): AI Job in Progress alerts (Job in Progress
   suggestion, Payment Pending approval) go only to the chosen **AI approvers** (default: every
   Admin; Admin picks them in Notifications > AI Job in Progress, with a reason), and only they can

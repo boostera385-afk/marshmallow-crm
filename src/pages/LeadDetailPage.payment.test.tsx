@@ -88,7 +88,7 @@ const baseLead = {
 };
 const pendingRequest = {
   id: "req-1", lead_id: "lead-1", previous_status: "payment_pending", requested_by: "proc-1", requested_by_role: "processor",
-  request_type: "paid", amount: 200, screenshot_path: null, comment: null, status: "pending", requester_name: "Synthetic Processor",
+  request_type: "paid", amount: 200, payment_method: "venmo", screenshot_path: null, comment: null, status: "pending", requester_name: "Synthetic Processor",
 };
 
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
@@ -152,10 +152,33 @@ describe("Admin marks a lead Paid while a Processor's payment request is pending
 
     expect(screen.getByRole("dialog", { name: "Paid Confirmation" })).toBeInTheDocument();
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "350" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Cash App" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirm Paid" }));
     await flush();
 
     expect(state.calls).toHaveLength(1);
-    expect(state.calls[0]).toMatchObject({ fn: "direct", args: { amount: 350, requestType: "paid" } });
+    expect(state.calls[0]).toMatchObject({ fn: "direct", args: { amount: 350, paymentMethod: "cash_app", requestType: "paid" } });
+  });
+});
+
+describe("recorded payment on the lead page", () => {
+  it.each(["paid", "partial_paid"])("shows the saved amount and method read-only on a %s lead", async (status) => {
+    // `amount` is the legacy column; it must never stand in for the recorded payment.
+    state.lead = { ...baseLead, status, amount: 1, payment_amount: 350, payment_method: "zelle" };
+    await mount();
+    const box = screen.getByRole("group", { name: "Recorded payment" });
+    expect(box).toHaveTextContent("$350.00");
+    expect(box).toHaveTextContent("Zelle");
+    expect(within(box).queryByRole("spinbutton")).not.toBeInTheDocument();
+    expect(screen.queryByText("Amount ($)")).not.toBeInTheDocument();
+  });
+  it("says so when an old payment has no method, and shows nothing before payment", async () => {
+    state.lead = { ...baseLead, status: "paid", payment_amount: 90 };
+    await mount();
+    expect(screen.getByRole("group", { name: "Recorded payment" })).toHaveTextContent("Method not recorded");
+    cleanup();
+    state.lead = { ...baseLead, status: "payment_pending" };
+    await mount();
+    expect(screen.queryByRole("group", { name: "Recorded payment" })).not.toBeInTheDocument();
   });
 });

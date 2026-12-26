@@ -26,6 +26,8 @@ import {
   paymentRequestTypeTagClass,
   type LeadPaymentRequest,
 } from "@/lib/payment-requests";
+import { PaymentMethodPicker, PaymentMethodTag } from "@/components/payments/PaymentMethod";
+import type { PaymentMethod } from "@/lib/payment-methods";
 import { PAYMENT_PAGE_LEAD_COLUMNS, type PaymentPageLead } from "@/lib/request-page-leads";
 import { toast } from "sonner";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -75,6 +77,8 @@ export default function LeadPaymentRequests() {
   const [approvedSuggestions, setApprovedSuggestions] = useState<ApprovedSuggestion[]>([]);
   const reviewing = useRef(new Set<string>());
   const operations = useRef(new Map<string, string>());
+  // Admin's pick for older requests that were sent without a payment method.
+  const [chosenMethods, setChosenMethods] = useState<Record<string, PaymentMethod>>({});
   const [busyRequests, setBusyRequests] = useState<Set<string>>(new Set());
   const queryKey = useMemo(() => ["lead-payment-requests-page", user?.id, role] as const, [user?.id, role]);
   const scope = `${user?.id}:${role}`;
@@ -130,6 +134,7 @@ export default function LeadPaymentRequests() {
 
   useEffect(() => {
     setApprovedSuggestions([]);
+    setChosenMethods({});
     reviewing.current.clear();
     operations.current.clear();
     setBusyRequests(new Set());
@@ -150,6 +155,7 @@ export default function LeadPaymentRequests() {
         reviewerName: profile?.full_name || user.email || "Unknown user",
         reviewerRole: role,
         action,
+        paymentMethod: chosenMethods[row.id] ?? null,
         operationId,
       });
       if (currentScope.current !== scope) return false;
@@ -306,6 +312,7 @@ export default function LeadPaymentRequests() {
                       <div className="rounded-2xl border border-border/50 bg-muted/[0.16] p-3 text-sm">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Amount</p>
                         <p className="mt-1 text-lg font-semibold text-emerald-600">${Number(row.amount).toFixed(2)}</p>
+                        <PaymentMethodTag method={row.payment_method} className="mt-1" />
                         {row.comment && (
                           <>
                             <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Comment</p>
@@ -319,8 +326,15 @@ export default function LeadPaymentRequests() {
                     <div className="flex min-w-[220px] flex-col gap-2">
                       {canReview ? (
                         <>
+                          {!row.payment_method && (
+                            <PaymentMethodPicker
+                              value={chosenMethods[row.id] ?? null}
+                              onChange={(method) => setChosenMethods((prev) => ({ ...prev, [row.id]: method }))}
+                              disabled={busyRequests.has(row.id)}
+                            />
+                          )}
                           <Button
-                            disabled={busyRequests.has(row.id)}
+                            disabled={busyRequests.has(row.id) || !(row.payment_method ?? chosenMethods[row.id])}
                             className="gap-1.5"
                             onClick={() => handleApprove(row)}
                           >

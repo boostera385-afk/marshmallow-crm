@@ -15,10 +15,10 @@ vi.mock("@/lib/image-upload", () => ({ optimizeImageForUpload: async (file: File
 const ID = "00000000-0000-4000-8000-000000000001";
 const OP = "00000000-0000-4000-8000-000000000002";
 const lead = { id: ID, job_id: "MM-1", customer_name: "Synthetic", status: "job_done" } as never;
-const args = { lead, userId: ID, requesterRole: "processor" as const, amount: 25.5, operationId: OP };
+const args = { lead, userId: ID, requesterRole: "processor" as const, amount: 25.5, paymentMethod: "zelle" as const, operationId: OP };
 const request: LeadPaymentRequest = {
   id: ID, lead_id: ID, previous_status: "job_done", requested_by: ID, requested_by_role: "processor",
-  request_type: "paid", amount: 25.5, screenshot_path: null, comment: null, status: "pending",
+  request_type: "paid", amount: 25.5, payment_method: "zelle", screenshot_path: null, comment: null, status: "pending",
   reviewed_by: null, reviewed_at: null, review_note: null, created_at: "", updated_at: "",
 };
 const review = { request, lead, reviewerId: ID, reviewerRole: "admin" as const, action: "approved" as const, operationId: OP };
@@ -60,7 +60,7 @@ describe("atomic payment transport", () => {
     expect(result.saved).toBe(true);
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("workflow_requests", { p_input: {
       kind: "payment", action: "create", leadId: ID, operationId: OP, expectedStatus: "job_done",
-      requestType, amount: 25.5, screenshotPath: null, comment: "Deposit",
+      requestType, amount: 25.5, paymentMethod: "zelle", screenshotPath: null, comment: "Deposit",
     } });
     expect(mocks.from).not.toHaveBeenCalled();
   });
@@ -81,7 +81,7 @@ describe("atomic payment transport", () => {
   it.each(["paid", "partial_paid"] as const)("records direct %s with the same authenticated authority", async (requestType) => {
     await recordDirectPayment({ ...args, requesterRole: "admin", requestType });
     expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("workflow_requests", { p_input: expect.objectContaining({
-      action: "direct", requestType, expectedStatus: "job_done", operationId: OP,
+      action: "direct", requestType, paymentMethod: "zelle", expectedStatus: "job_done", operationId: OP,
     }) });
     expect(mocks.from).not.toHaveBeenCalled();
   });
@@ -128,6 +128,31 @@ describe("atomic payment transport", () => {
     await expect(createPaymentRequest(input)).rejects.toThrow("Connection lost");
     await createPaymentRequest(input);
     expect(mocks.rpc.mock.calls[0]).toEqual(mocks.rpc.mock.calls[1]);
+  });
+});
+
+describe("payment method", () => {
+  it.each([null, undefined, "", "cash"])("refuses %s before uploads or RPCs", async (paymentMethod) => {
+    const input = { ...args, requestType: "paid" as const, paymentMethod: paymentMethod as never, screenshotFile: new File(["p"], "p.png") };
+    await expect(createPaymentRequest(input)).rejects.toThrow("Choose how the technician paid");
+    await expect(recordDirectPayment({ ...input, requesterRole: "admin" })).rejects.toThrow("Choose how the technician paid");
+    expect(mocks.upload).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("needs the Admin's choice to approve an older request, and sends it", async () => {
+    const older = { ...review, request: { ...request, payment_method: null } };
+    await expect(reviewPaymentRequest(older)).rejects.toThrow("Choose how the technician paid");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    await reviewPaymentRequest({ ...older, paymentMethod: "cash_app" });
+    expect(mocks.rpc.mock.calls[0][1].p_input).toMatchObject({ decision: "approved", paymentMethod: "cash_app" });
+  });
+  it("can decline an older request without a method", async () => {
+    await reviewPaymentRequest({ ...review, action: "rejected", request: { ...request, payment_method: null } });
+    expect(mocks.rpc.mock.calls[0][1].p_input).not.toHaveProperty("paymentMethod");
+  });
+  it("never sends a replacement for the requester's saved method", async () => {
+    await reviewPaymentRequest({ ...review, paymentMethod: "venmo" });
+    expect(mocks.rpc.mock.calls[0][1].p_input).not.toHaveProperty("paymentMethod");
   });
 });
 

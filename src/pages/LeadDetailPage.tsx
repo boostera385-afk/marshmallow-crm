@@ -39,6 +39,8 @@ import {
 import { motion } from "framer-motion";
 import MultiDateTimePicker from "@/components/leads/MultiDateTimePicker";
 import { useDuplicatePhoneCheck } from "@/hooks/useDuplicatePhoneCheck";
+import { RecordedPaymentBox } from "@/components/payments/PaymentMethod";
+import { recordedPayment, type PaymentMethod } from "@/lib/payment-methods";
 import PaymentDialog from "@/components/leads/PaymentDialog";
 import ImageLightbox from "@/components/leads/ImageLightbox";
 import LeadPhotoActions from "@/components/leads/LeadPhotoActions";
@@ -69,7 +71,7 @@ import CancelledStatusBadge from "@/components/leads/CancelledStatusBadge";
 import NearbyUrgentLeads from "@/components/leads/NearbyUrgentLeads";
 import LeadTagControl from "@/components/leads/LeadTagControl";
 import { useNearbyUrgentLeads } from "@/hooks/useNearbyUrgentLeads";
-import { canSeeTechDetails } from "@/lib/access";
+import { canSeeTechDetails, isOperatorRole } from "@/lib/access";
 import CancellationRequestSheet from "@/components/leads/CancellationRequestSheet";
 import CancellationRequestPanel from "@/components/leads/CancellationRequestPanel";
 import QuoPhoneTrigger from "@/components/leads/QuoPhoneTrigger";
@@ -609,7 +611,8 @@ export default function LeadDetailPage() {
     }
   };
 
-  const handlePaymentConfirm = async (amount: number, screenshotFile: File | null, comment: string | undefined, operationId: string) => {
+  const payment = isOperatorRole(role) ? null : recordedPayment(originalLead);
+  const handlePaymentConfirm = async (amount: number, screenshotFile: File | null, comment: string | undefined, operationId: string, paymentMethod: PaymentMethod) => {
     if (paymentLoading) return;
     if (!leadId || !user || !originalLead) {
       toast.error("Save the lead first before recording payment");
@@ -625,7 +628,7 @@ export default function LeadDetailPage() {
         await reviewPaymentRequest({
           request: approvalRequest, lead: originalLead, reviewerId: user.id,
           reviewerName: profile?.full_name || user.email || "Unknown user", reviewerRole: role,
-          action: "approved", operationId,
+          action: "approved", operationId, paymentMethod,
         });
         toast.success(`Request approved: lead marked ${PAYMENT_REQUEST_TYPE_LABELS[approvalRequest.request_type]} ($${Number(approvalRequest.amount).toFixed(2)})`);
         setApprovalRequest(null);
@@ -643,6 +646,7 @@ export default function LeadDetailPage() {
           requesterRole: role,
           requestType: paymentRequestType,
           amount,
+          paymentMethod,
           comment,
           screenshotFile,
           operationId,
@@ -656,7 +660,7 @@ export default function LeadDetailPage() {
 
       await recordDirectPayment({
         lead: originalLead, userId: user.id, requesterRole: role, requestType: paymentRequestType,
-        amount, screenshotFile, operationId,
+        amount, paymentMethod, screenshotFile, operationId,
       });
 
       setPaymentOpen(false);
@@ -1008,9 +1012,6 @@ export default function LeadDetailPage() {
 
       const previousStatus = originalLead?.status;
       const updatePayload: Record<string, unknown> = { ...payload };
-      if (form.status === "paid" && form.amount) {
-        updatePayload.amount = parseAmount(form.amount);
-      }
       if (previousStatus !== savedStatus) {
         updatePayload.cs_tag = null;
       }
@@ -1928,18 +1929,7 @@ export default function LeadDetailPage() {
                 </div>
               )}
 
-              {form.status === "paid" && (
-                <div className="space-y-1.5">
-                  <Label className={labelClass}>Amount ($)</Label>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={form.amount}
-                    onChange={(e) => update("amount", e.target.value)}
-                    className={fieldClass}
-                  />
-                </div>
-              )}
+              {payment && <RecordedPaymentBox payment={payment} />}
             </CollapsibleContent>
           </Collapsible>
 
@@ -2084,7 +2074,7 @@ export default function LeadDetailPage() {
         requestType={paymentRequestType}
         allowTypeChoice={paymentTypeChoice}
         onRequestTypeChange={setPaymentRequestType}
-        approvalRequest={approvalRequest ? { amount: Number(approvalRequest.amount), requestType: approvalRequest.request_type, requesterName: approvalRequest.requester_name } : null}
+        approvalRequest={approvalRequest ? { amount: Number(approvalRequest.amount), paymentMethod: approvalRequest.payment_method, requestType: approvalRequest.request_type, requesterName: approvalRequest.requester_name } : null}
       />
 
       <CancellationRequestSheet
