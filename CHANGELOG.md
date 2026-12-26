@@ -25,7 +25,7 @@ Format per entry:
   and drawer, in search (`#5`, `#5 John`), the export and the activity log, and warns when the schedule
   changes afterwards. All technician messages now use one schedule wording, and the Reminder says
   today, tomorrow or the date. New jobs only. Migration `20261231003300_customer_series_number.sql`
-  must be applied **before** publishing.
+  applied to production 2026-12-26 (harness 186: 7 PASS).
 - AI approvers (2026-12-10, manager request): AI Job in Progress alerts (Job in Progress
   suggestion, Payment Pending approval) go only to the chosen **AI approvers** (default: every
   Admin; Admin picks them in Notifications > AI Job in Progress, with a reason), and only they can

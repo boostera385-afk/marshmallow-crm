@@ -2,7 +2,7 @@ import { Hash, TriangleAlert } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { formatCopiedSchedule, scheduleChangedSinceCopy } from "@/lib/tech-series";
+import { formatCopiedSchedule, readCopiedSchedule, scheduleChangedSinceCopy } from "@/lib/tech-series";
 import type { Lead } from "@/types";
 
 type SeriesLead = Pick<Lead, "status" | "scheduled_date" | "scheduled_time_start" | "scheduled_time_end" | "tech_series_number" | "tech_message_schedule">;
@@ -10,6 +10,7 @@ type SeriesLead = Pick<Lead, "status" | "scheduled_date" | "scheduled_time_start
 /** "Customer #5", plus a warning when the schedule changed after the message was copied. */
 export function TechSeriesTags({ lead }: { lead: SeriesLead }) {
   if (!lead.tech_series_number) return null;
+  const copied = readCopiedSchedule(lead.tech_message_schedule);
   return (
     <>
       <span
@@ -18,9 +19,9 @@ export function TechSeriesTags({ lead }: { lead: SeriesLead }) {
       >
         Customer <Hash className="-mr-0.5 h-2.5 w-2.5" strokeWidth={2.5} aria-hidden="true" /><span className="sr-only">#</span>{lead.tech_series_number}
       </span>
-      {scheduleChangedSinceCopy(lead) && (
+      {copied && scheduleChangedSinceCopy(lead) && (
         <span
-          title={`The technician message said: ${formatCopiedSchedule(lead.tech_message_schedule!)}`}
+          title={`The technician message said: ${formatCopiedSchedule(copied)}`}
           className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive"
         >
           <TriangleAlert className="h-3 w-3" aria-hidden="true" />
@@ -33,8 +34,8 @@ export function TechSeriesTags({ lead }: { lead: SeriesLead }) {
 
 /** Lead page and drawer: the schedule in the last copied technician message. */
 export function TechMessageSummary({ lead, className }: { lead: SeriesLead; className?: string }) {
-  if (!lead.tech_series_number || !lead.tech_message_schedule) return null;
-  const copied = lead.tech_message_schedule;
+  const copied = readCopiedSchedule(lead.tech_message_schedule);
+  if (!lead.tech_series_number || !copied) return null;
   return (
     <div className={cn("rounded-xl border border-border/60 bg-muted/20 px-3 py-2.5 text-[12px]", className)}>
       <div className="flex flex-wrap items-center gap-2"><TechSeriesTags lead={lead} /></div>

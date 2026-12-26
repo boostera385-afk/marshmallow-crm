@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { canSeeTechDetails } from "@/lib/access";
 import { formatTechnicianSchedule } from "@/lib/message-templates";
 import { isLocationOnlyOperator } from "@/lib/operator-privacy";
+import type { Json } from "@/integrations/supabase/types";
 import type { AppRole, Lead } from "@/types";
 
 /**
@@ -9,12 +10,19 @@ import type { AppRole, Lead } from "@/types";
  * their own count, so the number only means something with the technician's phone.
  * Server rules: supabase/migrations/20261231003300_customer_series_number.sql.
  */
-export interface TechMessageSchedule {
+export type TechMessageSchedule = {
   date: string | null;
   start: string | null;
   end: string | null;
   at: string;
   by_name: string | null;
+};
+
+/** The stored JSON as a schedule, or null when it is missing or not in the expected shape. */
+export function readCopiedSchedule(value: Json | null | undefined): TechMessageSchedule | null {
+  if (!value || typeof value !== "object" || Array.isArray(value) || typeof value.at !== "string") return null;
+  const text = (key: string) => (typeof value[key] === "string" ? (value[key] as string) : null);
+  return { date: text("date"), start: text("start"), end: text("end"), at: value.at, by_name: text("by_name") };
 }
 
 export interface TechSeriesSuggestion {
@@ -63,11 +71,11 @@ export const hasUnsavedMessageDetails = (current: SeriesLead, saved: SeriesLead)
   !sameSchedule(current, saved)
   || (current.tech_number ?? "").replace(/\D/g, "").slice(-10) !== (saved.tech_number ?? "").replace(/\D/g, "").slice(-10);
 
-const copiedSchedule = (copied: TechMessageSchedule): Schedule =>
+const copiedSchedule = (copied: Pick<TechMessageSchedule, "date" | "start" | "end">): Schedule =>
   ({ scheduled_date: copied.date, scheduled_time_start: copied.start, scheduled_time_end: copied.end } as Schedule);
 
 /** "MONDAY 9th November between 9:00am-11:00am", never "Today": it is read on later days. */
-export const formatCopiedSchedule = (copied: TechMessageSchedule) =>
+export const formatCopiedSchedule = (copied: Pick<TechMessageSchedule, "date" | "start" | "end">) =>
   formatTechnicianSchedule(copiedSchedule(copied), new Date(0));
 
 // Once the visit is over, a changed schedule no longer needs a new message.
@@ -75,8 +83,8 @@ const VISIT_OVER = new Set(["job_done", "payment_pending", "payment_requested", 
 
 /** The technician was given a different schedule from the one now on the lead. */
 export function scheduleChangedSinceCopy(lead: Schedule & Pick<Lead, "status" | "tech_message_schedule">): boolean {
-  const copied = lead.tech_message_schedule;
-  return Boolean(copied) && !VISIT_OVER.has(lead.status) && !sameSchedule(lead, copiedSchedule(copied!));
+  const copied = readCopiedSchedule(lead.tech_message_schedule);
+  return copied !== null && !VISIT_OVER.has(lead.status) && !sameSchedule(lead, copiedSchedule(copied));
 }
 
 /** "#5" or "#5 John"; null when the text is an ordinary search. */
@@ -96,26 +104,27 @@ export function techSeriesActivityText(action: string, details: Record<string, u
   if (action === "tech_series_cleared") return `changed the technician and cleared Customer #${number}`;
   if (action !== "tech_series_saved") return null;
   const previous = details?.previous_number;
-  const schedule = details?.schedule as TechMessageSchedule | undefined;
+  // The audit row stores only date, start and end.
+  const schedule = details?.schedule as Pick<TechMessageSchedule, "date" | "start" | "end"> | undefined;
   return `saved Customer #${number}${previous && previous !== number ? ` (was #${previous})` : ""}${schedule?.date ? ` for ${formatCopiedSchedule(schedule)}` : ""}`;
 }
 
 export async function fetchTechSeriesSuggestion(leadId: string): Promise<TechSeriesSuggestion> {
-  const { data, error } = await supabase.rpc("suggest_tech_series" as never, { p_lead_id: leadId } as never);
+  const { data, error } = await supabase.rpc("suggest_tech_series", { p_lead_id: leadId });
   if (error) throw new Error(error.message);
   return data as unknown as TechSeriesSuggestion;
 }
 
 /** Saves the number with the schedule that was just copied. The server refuses a stale schedule or technician. */
 export async function saveTechSeries(lead: SeriesLead, number: number): Promise<SavedTechSeries> {
-  const { data, error } = await supabase.rpc("save_tech_series" as never, {
+  const { data, error } = await supabase.rpc("save_tech_series", {
     p_lead_id: lead.id,
     p_number: number,
     p_tech_number: lead.tech_number,
     p_date: lead.scheduled_date || null,
     p_start: lead.scheduled_time_start || null,
     p_end: lead.scheduled_time_end || null,
-  } as never);
+  });
   if (error) throw new Error(error.message);
   return data as unknown as SavedTechSeries;
 }

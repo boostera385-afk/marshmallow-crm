@@ -1,4 +1,4 @@
-import type { TechMessageSchedule } from "@/lib/tech-series";
+import type { Json } from "@/integrations/supabase/types";
 import type { PaymentMethod } from "@/lib/payment-methods";
 export type AppRole = 'admin' | 'processor' | 'customer_service' | 'opr' | 'cs_admin' | 'opr_admin';
 
@@ -141,8 +141,8 @@ export interface Lead {
   tech_number: string | null;
   /** "Customer #" in this technician's chat; counted per technician. Written only by save_tech_series(). */
   tech_series_number?: number | null;
-  /** Saved schedule when the technician message was last copied. */
-  tech_message_schedule?: TechMessageSchedule | null;
+  /** Saved schedule when the technician message was last copied; read it with readCopiedSchedule(). */
+  tech_message_schedule?: Json | null;
   terms: 'free_estimate' | 'quoted' | 'diagnostic_service_call' | null;
   direction: 'incoming' | 'outgoing' | null;
   cs_tag?: CsTag | null;

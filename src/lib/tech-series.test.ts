@@ -33,6 +33,8 @@ describe("Customer # series", () => {
     expect(scheduleChangedSinceCopy(lead({ scheduled_date: null, scheduled_time_start: null, scheduled_time_end: null }))).toBe(true);
     expect(scheduleChangedSinceCopy(lead({ scheduled_date: "2026-11-10", status: "paid" }))).toBe(false);
     expect(scheduleChangedSinceCopy(lead({ scheduled_date: "2026-11-10", tech_message_schedule: null }))).toBe(false);
+    // A malformed stored value is ignored, never shown as a false warning or a crash.
+    for (const broken of ["x", [], {}, 5]) expect(scheduleChangedSinceCopy(lead({ scheduled_date: "2026-11-10", tech_message_schedule: broken }))).toBe(false);
   });
   it("describes saves and clears in the activity log", () => {
     expect(techSeriesActivityText("tech_series_saved", { series_number: 6, previous_number: 5, schedule: { date: "2026-11-09", start: "09:00", end: "11:00" } }))

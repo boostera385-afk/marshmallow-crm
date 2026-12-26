@@ -1799,8 +1799,10 @@ export type Database = {
           state: string | null
           status: string
           status_source: string | null
+          tech_message_schedule: Json | null
           tech_name: string | null
           tech_number: string | null
+          tech_series_number: number | null
           terms: string | null
           updated_at: string | null
           urgent_at: string | null
@@ -1872,8 +1874,10 @@ export type Database = {
           state?: string | null
           status?: string
           status_source?: string | null
+          tech_message_schedule?: Json | null
           tech_name?: string | null
           tech_number?: string | null
+          tech_series_number?: number | null
           terms?: string | null
           updated_at?: string | null
           urgent_at?: string | null
@@ -1942,8 +1946,10 @@ export type Database = {
           state?: string | null
           status?: string
           status_source?: string | null
+          tech_message_schedule?: Json | null
           tech_name?: string | null
           tech_number?: string | null
+          tech_series_number?: number | null
           terms?: string | null
           updated_at?: string | null
           urgent_at?: string | null
@@ -4262,6 +4268,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      save_tech_series: {
+        Args: {
+          p_date?: string
+          p_end?: string
+          p_lead_id: string
+          p_number: number
+          p_start?: string
+          p_tech_number: string
+        }
+        Returns: Json
+      }
       schedule_monitor_admin: { Args: { p_input: Json }; Returns: Json }
       search_technicians: {
         Args: { _limit: number; _offset: number; _q: string }
@@ -4315,6 +4332,7 @@ export type Database = {
           watermark_at: string
         }[]
       }
+      suggest_tech_series: { Args: { p_lead_id: string }; Returns: Json }
       tech_paid_performance: {
         Args: { _from?: string; _to?: string }
         Returns: {
