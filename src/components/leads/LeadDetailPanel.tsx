@@ -39,6 +39,8 @@ import LeadStatusHistoryDialog from "./LeadStatusHistoryDialog";
 import UrgentAICheckDialog from "./UrgentAICheckDialog";
 import { showsUrgentCheck } from "@/lib/urgent-verification";
 import LeadUpdatesSection from "./LeadUpdatesSection";
+import { RecordedPaymentBox } from "@/components/payments/PaymentMethod";
+import { recordedPayment, type PaymentMethod } from "@/lib/payment-methods";
 import PaymentDialog from "./PaymentDialog";
 import CopyLeadButton from "./CopyLeadButton";
 import CheckTemplateButton from "./CheckTemplateButton";
@@ -503,7 +505,8 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
     }
   };
 
-  const handlePaymentConfirm = async (amount: number, screenshotFile: File | null, comment: string | undefined, operationId: string) => {
+  const payment = isOperatorRole(role) ? null : recordedPayment(lead);
+  const handlePaymentConfirm = async (amount: number, screenshotFile: File | null, comment: string | undefined, operationId: string, paymentMethod: PaymentMethod) => {
     if (!user || !lead || paymentLoading) return;
     setPaymentLoading(true);
     try {
@@ -512,7 +515,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
         await reviewPaymentRequest({
           request: approvalRequest, lead: lead, reviewerId: user.id,
           reviewerName: profile?.full_name || user.email || "Unknown user", reviewerRole: role,
-          action: "approved", operationId,
+          action: "approved", operationId, paymentMethod,
         });
         toast.success(`Request approved: lead marked ${PAYMENT_REQUEST_TYPE_LABELS[approvalRequest.request_type]} ($${Number(approvalRequest.amount).toFixed(2)})`);
         setApprovalRequest(null);
@@ -531,6 +534,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
           requesterRole: role,
           requestType: paymentRequestType,
           amount,
+          paymentMethod,
           comment,
           screenshotFile,
           operationId,
@@ -545,7 +549,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
       }
       await recordDirectPayment({
         lead, userId: user.id, requesterRole: role, requestType: paymentRequestType,
-        amount, screenshotFile, operationId,
+        amount, paymentMethod, screenshotFile, operationId,
       });
       setPaymentOpen(false);
 
@@ -645,10 +649,6 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
         for_you_diagnostic_amount: role !== "customer_service" && role !== "cs_admin" ? (form.for_you_diagnostic_amount ?? null) : (lead?.for_you_diagnostic_amount ?? null),
         for_us_diagnostic_amount: role !== "customer_service" && role !== "cs_admin" ? (form.for_us_diagnostic_amount ?? null) : (lead?.for_us_diagnostic_amount ?? null),
       };
-
-      if (form.status === "paid") {
-        updateData.amount = form.amount;
-      }
 
       if (form.status === "cancelled") {
         updateData.cancellation_reason = null;
@@ -1267,18 +1267,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
               </div>
             )}
 
-            {form.status === "paid" && (
-              <div className="mt-4 w-[220px] space-y-1.5">
-                <Label className={labelClass}>Amount ($)</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={form.amount ?? ""}
-                  onChange={(e) => update("amount", parseAmountInput(e.target.value))}
-                  className={fieldClass}
-                />
-              </div>
-            )}
+            {payment && <RecordedPaymentBox payment={payment} className="mt-4" />}
           </motion.div>
 
           <motion.div
@@ -1365,7 +1354,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
           requestType={paymentRequestType}
           allowTypeChoice={paymentTypeChoice}
           onRequestTypeChange={setPaymentRequestType}
-          approvalRequest={approvalRequest ? { amount: Number(approvalRequest.amount), requestType: approvalRequest.request_type, requesterName: approvalRequest.requester_name } : null}
+          approvalRequest={approvalRequest ? { amount: Number(approvalRequest.amount), paymentMethod: approvalRequest.payment_method, requestType: approvalRequest.request_type, requesterName: approvalRequest.requester_name } : null}
         />
 
         <CancellationRequestSheet

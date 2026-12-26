@@ -3,6 +3,7 @@ import type { AppRole, Lead, LeadStatus } from "@/types";
 import { z } from "zod";
 import { optimizeImageForUpload } from "@/lib/image-upload";
 import type { ReviewActionLead } from "@/lib/request-page-leads";
+import { isPaymentMethod, type PaymentMethod } from "@/lib/payment-methods";
 
 export const PAYMENT_REQUEST_STATUS: LeadStatus = "payment_requested" as LeadStatus;
 
@@ -36,6 +37,8 @@ export interface LeadPaymentRequest {
   requested_by_role: AppRole;
   request_type: PaymentRequestType;
   amount: number;
+  /** Null on requests created before payment methods existed. */
+  payment_method?: PaymentMethod | null;
   screenshot_path: string | null;
   comment: string | null;
   status: PaymentRequestStatus;
@@ -55,6 +58,7 @@ type CreateArgs = {
   requesterRole: AppRole;
   requestType: PaymentRequestType;
   amount: number;
+  paymentMethod: PaymentMethod;
   comment?: string | null;
   screenshotFile?: File | null;
   operationId: string;
@@ -71,6 +75,8 @@ type ReviewArgs = {
   reviewerRole: AppRole;
   action: "approved" | "rejected";
   reviewNote?: string | null;
+  /** Only used to complete an approved request that has no saved method. */
+  paymentMethod?: PaymentMethod | null;
   operationId: string;
 };
 
@@ -140,6 +146,7 @@ export async function createPaymentRequest({
   requesterRole,
   requestType,
   amount,
+  paymentMethod,
   comment,
   screenshotFile,
   operationId,
@@ -148,10 +155,11 @@ export async function createPaymentRequest({
     throw new Error(`Only Processors can request ${PAYMENT_REQUEST_TYPE_LABELS[requestType]} approval`);
   }
   validateAmount(amount);
+  requirePaymentMethod(paymentMethod);
   const screenshotPath = await uploadPaymentEvidence("payment-requests", lead.id, userId, operationId, screenshotFile);
   return callPaymentWorkflow({
     kind: "payment", action: "create", operationId, leadId: lead.id,
-    expectedStatus: lead.status, requestType, amount, screenshotPath, comment: comment?.trim() || null,
+    expectedStatus: lead.status, requestType, amount, paymentMethod, screenshotPath, comment: comment?.trim() || null,
   });
 }
 
@@ -161,15 +169,21 @@ export async function reviewPaymentRequest({
   reviewerRole,
   action,
   reviewNote,
+  paymentMethod,
   operationId,
 }: ReviewArgs) {
   if (!canReviewPaymentRequest(reviewerRole, request)) {
     throw new Error(`Only Admins can review ${PAYMENT_REQUEST_TYPE_LABELS[request.request_type]} requests`);
   }
 
+  // The server keeps the requester's method; one is sent only when none was saved.
+  const missingMethod = action === "approved" && !request.payment_method;
+  if (missingMethod) requirePaymentMethod(paymentMethod);
+
   return callPaymentWorkflow({
     kind: "payment", action: "review", operationId, leadId: lead.id,
     requestId: request.id, decision: action, comment: reviewNote?.trim() || null,
+    ...(missingMethod ? { paymentMethod } : {}),
   });
 }
 
@@ -189,6 +203,10 @@ function validateAmount(amount: number) {
   if (!Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001) {
     throw new Error("Enter a positive payment amount with at most two decimal places");
   }
+}
+
+function requirePaymentMethod(method: unknown) {
+  if (!isPaymentMethod(method)) throw new Error("Choose how the technician paid");
 }
 
 // A failed/uncertain RPC retries the same successfully uploaded File without
@@ -219,13 +237,14 @@ async function uploadPaymentEvidence(
 
 /** The server derives actor, current status and audit data; no browser bypass. */
 export async function recordDirectPayment({
-  lead, userId, requesterRole, requestType, amount, screenshotFile, operationId,
+  lead, userId, requesterRole, requestType, amount, paymentMethod, screenshotFile, operationId,
 }: CreateArgs) {
   if (requesterRole !== "admin") throw new Error("Only Admins can record payments directly");
   validateAmount(amount);
+  requirePaymentMethod(paymentMethod);
   const screenshotPath = await uploadPaymentEvidence("payments", lead.id, userId, operationId, screenshotFile);
   return callPaymentWorkflow({
     kind: "payment", action: "direct", operationId, leadId: lead.id,
-    expectedStatus: lead.status, requestType, amount, screenshotPath,
+    expectedStatus: lead.status, requestType, amount, paymentMethod, screenshotPath,
   });
 }

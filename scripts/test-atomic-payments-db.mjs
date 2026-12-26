@@ -21,10 +21,18 @@ try {
   const nonRetryable = await sql("supabase/migrations/20261231000300_payment_workflow_non_retryable_conflicts.sql");
   await db.exec(nonRetryable);
   await db.exec(nonRetryable);
-  const results = (await db.exec(await sql("supabase/tests/181_atomic_payment_workflow.sql")))
+  const paymentMethod = await sql("supabase/migrations/20261231003200_payment_method.sql");
+  await db.exec(paymentMethod);
+  await db.exec(paymentMethod);
+  const run = async (file) => (await db.exec(await sql(file)))
     .flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");
+  const results = [
+    ...await run("supabase/tests/181_atomic_payment_workflow.sql"),
+    ...await run("supabase/tests/183_payment_method.sql"),
+    ...await run("supabase/tests/184_payment_method_readonly.sql"),
+  ];
   console.table(results);
-  if (results.length < 35 || results.some((row) => row.result !== "PASS")) throw new Error("Atomic payment SQL behavioral checks failed");
+  if (results.length < 63 || results.some((row) => row.result !== "PASS")) throw new Error("Atomic payment SQL behavioral checks failed");
   console.log(`${results.length} SQL checks passed; exact migration applied twice. Shared project untouched.`);
 } catch (error) {
   console.error("Isolated payment SQL failed:", error.code ?? "", error.message, error.where ?? "");

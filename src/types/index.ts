@@ -1,3 +1,4 @@
+import type { PaymentMethod } from "@/lib/payment-methods";
 export type AppRole = 'admin' | 'processor' | 'customer_service' | 'opr' | 'cs_admin' | 'opr_admin';
 
 export type CsTag = 'confirmation_sent' | 'waiting_schedule_confirmation' | 'booked' | 'ready_to_schedule' | 'incomplete_details';
@@ -126,6 +127,8 @@ export interface Lead {
   // Payment fields
   payment_amount: number | null;
   payment_screenshot_url: string | null;
+  /** How the technician paid; null when not recorded. Written only by the payment workflow. */
+  payment_method?: PaymentMethod | null;
   // CS fields
   number_name: string | null;
   quote: string | null;

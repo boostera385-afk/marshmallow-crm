@@ -61,9 +61,10 @@ describe("legacy drawer payment reliability", () => {
     await mountAndChoosePaid();
     fireEvent.click(screen.getByRole("radio", { name: requestType === "paid" ? "Paid" : "Partial Paid" }));
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Zelle" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: requestType === "paid" ? "Confirm Paid" : "Confirm Partial Paid" })); });
     expect(state.rpc).toHaveBeenCalledWith("workflow_requests", { p_input: expect.objectContaining({
-      kind: "payment", action: "direct", requestType, amount: 40, leadId: ID,
+      kind: "payment", action: "direct", requestType, amount: 40, paymentMethod: "zelle", leadId: ID,
     }) });
     expect(screen.queryByRole("dialog", { name: /Confirmation/ })).not.toBeInTheDocument();
   });
@@ -71,12 +72,23 @@ describe("legacy drawer payment reliability", () => {
     state.upload.mockResolvedValueOnce({ error: { message: "Denied" } });
     await mountAndChoosePaid();
     fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "40" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Zelle" }));
     fireEvent.change(screen.getByLabelText("Payment Screenshot"), { target: { files: [new File(["proof"], "proof.png")] } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Confirm Paid" })); });
     await waitFor(() => expect(state.error).toHaveBeenCalledWith(expect.stringContaining("screenshot upload failed")));
     expect(state.rpc).not.toHaveBeenCalledWith("workflow_requests", expect.objectContaining({ p_input: expect.objectContaining({ kind: "payment" }) }));
     expect(screen.getByRole("spinbutton")).toHaveValue(40);
+    expect(screen.getByRole("radio", { name: "Zelle" })).toBeChecked();
     expect(screen.getByRole("dialog", { name: "Paid Confirmation" })).toBeVisible();
+  });
+  it.each([["admin", true], ["opr", false]] as const)("for %s, recorded payment visible: %s", async (role, visible) => {
+    state.role = role;
+    Object.assign(state.lead, { status: "paid", payment_amount: 350, payment_method: "venmo" });
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><MemoryRouter><LeadDetailPanel leadId={ID} onClose={vi.fn()} onUpdate={vi.fn()} /></MemoryRouter></QueryClientProvider>);
+    await screen.findAllByRole("combobox");
+    if (visible) expect(await screen.findByRole("group", { name: "Recorded payment" })).toHaveTextContent("$350.00Venmo");
+    else expect(screen.queryByText("$350.00")).not.toBeInTheDocument();
   });
   it("offers both outcomes when the saved lead is already Partial Paid", async () => {
     state.lead.status = "partial_paid";

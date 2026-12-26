@@ -9,11 +9,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { DollarSign, Upload } from 'lucide-react';
 import { PAYMENT_REQUEST_TYPE_LABELS, type PaymentRequestType } from '@/lib/payment-requests';
+import type { PaymentMethod } from '@/lib/payment-methods';
+import { PaymentMethodPicker, PaymentMethodTag } from '@/components/payments/PaymentMethod';
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (amount: number, screenshotFile: File | null, comment: string | undefined, operationId: string) => void | Promise<void>;
+  onConfirm: (amount: number, screenshotFile: File | null, comment: string | undefined, operationId: string, paymentMethod: PaymentMethod) => void | Promise<void>;
   loading?: boolean;
   mode?: 'direct' | 'request';
   /** Which outcome this dialog is recording/requesting. Defaults to 'paid'. */
@@ -25,7 +27,7 @@ interface Props {
    * Direct mode only: the lead's pending payment request. The dialog then approves
    * that request with its own amount and type instead of recording a new payment.
    */
-  approvalRequest?: { amount: number; requestType: PaymentRequestType; requesterName?: string | null } | null;
+  approvalRequest?: { amount: number; paymentMethod?: PaymentMethod | null; requestType: PaymentRequestType; requesterName?: string | null } | null;
 }
 
 const TYPE_CHOICES: PaymentRequestType[] = ['paid', 'partial_paid'];
@@ -41,6 +43,9 @@ export default function PaymentDialog({
   const isPartial = shownType === 'partial_paid';
   const typeLabel = PAYMENT_REQUEST_TYPE_LABELS[shownType];
   const [amount, setAmount] = useState('');
+  const [chosenMethod, setChosenMethod] = useState<PaymentMethod | null>(null);
+  // A request's own saved method always wins; older requests have none, so the Admin picks it.
+  const method = approval?.paymentMethod ?? chosenMethod;
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [comment, setComment] = useState('');
@@ -54,6 +59,7 @@ export default function PaymentDialog({
   useEffect(() => {
     if (open) return;
     setAmount('');
+    setChosenMethod(null);
     setFile(null);
     setPreview(null);
     setComment('');
@@ -74,12 +80,12 @@ export default function PaymentDialog({
 
   const handleConfirm = async () => {
     const parsedAmount = approval ? approval.amount : Number(amount);
-    if (saving.current || busy || !Number.isFinite(parsedAmount) || parsedAmount <= 0) return;
+    if (saving.current || busy || !Number.isFinite(parsedAmount) || parsedAmount <= 0 || !method) return;
     saving.current = true;
     setSubmitting(true);
     operationId.current ??= crypto.randomUUID();
     try {
-      await onConfirm(parsedAmount, file, comment.trim() || undefined, operationId.current);
+      await onConfirm(parsedAmount, file, comment.trim() || undefined, operationId.current, method);
     } finally {
       saving.current = false;
       setSubmitting(false);
@@ -101,15 +107,20 @@ export default function PaymentDialog({
               ? `This lead will move to Payment Approval Pending until an Admin approves it as ${typeLabel}.`
               : approval
                 ? `${approval.requesterName || 'A Processor'} requested ${typeLabel} for this lead. Approving marks it ${typeLabel} with the requested amount.`
-                : 'Enter the payment amount and optionally upload a payment screenshot.'}
+                : 'Enter the payment amount and how the technician paid. A screenshot is optional.'}
+            {' This only records the payment; no money is sent from the CRM.'}
           </DialogDescription>
         </DialogHeader>
 
         {approval ? (
-          <div className="rounded-2xl border border-border/50 bg-muted/[0.16] p-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Requested amount</p>
-            <p className="mt-1 text-lg font-semibold text-emerald-600" aria-label="Requested amount">${approval.amount.toFixed(2)}</p>
-            <p className="mt-1 text-[11px] text-muted-foreground">To change the amount, decline the request in Payment Requests and record the payment again.</p>
+          <div className="space-y-4">
+            <div className="rounded-2xl border border-border/50 bg-muted/[0.16] p-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Requested amount</p>
+              <p className="mt-1 text-lg font-semibold text-emerald-600" aria-label="Requested amount">${approval.amount.toFixed(2)}</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">To change the amount, decline the request in Payment Requests and record the payment again.</p>
+              {approval.paymentMethod && <PaymentMethodTag method={approval.paymentMethod} className="mt-2" />}
+            </div>
+            {!approval.paymentMethod && <PaymentMethodPicker value={chosenMethod} onChange={setChosenMethod} disabled={busy} />}
           </div>
         ) : (
         <div className="space-y-4 py-2">
@@ -163,6 +174,8 @@ export default function PaymentDialog({
             </div>
           </div>
 
+          <PaymentMethodPicker value={chosenMethod} onChange={setChosenMethod} disabled={busy} />
+
           <div className="space-y-2">
             <Label className="text-[11px] font-medium text-muted-foreground/60">Payment Screenshot</Label>
             <div className="border-2 border-dashed border-border/40 rounded-xl p-4 text-center transition-colors hover:border-border/60">
@@ -204,7 +217,7 @@ export default function PaymentDialog({
           <Button disabled={busy} variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button
             onClick={handleConfirm}
-            disabled={busy || (!approving && (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0))}
+            disabled={busy || !method || (!approving && (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0))}
             className="bg-[hsl(var(--success))] hover:bg-[hsl(var(--success)/0.9)] text-[hsl(var(--success-foreground))]"
           >
             {busy ? 'Saving...' : isRequest ? 'Send request' : approving ? `Approve & mark ${typeLabel}` : `Confirm ${typeLabel}`}

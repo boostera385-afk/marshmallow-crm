@@ -52,6 +52,8 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import NoteThread from "./NoteThread";
+import { PaymentChip } from "@/components/payments/PaymentMethod";
+import { recordedPayment, type PaymentMethod } from "@/lib/payment-methods";
 import PaymentDialog from "./PaymentDialog";
 import LeadShareDialog from "./LeadShareDialog";
 import CancelledStatusBadge from "./CancelledStatusBadge";
@@ -921,19 +923,12 @@ function LeadCard({
   const isPaid = lead.status === "paid";
   const isUrgent = lead.status === "urgent_job";
 
-  // Amount revealed on hover over the Paid badge. Prefer the recorded payment
-  // amount; if none was recorded, fall back to the CS quote. The legacy numeric
-  // `amount` column is intentionally not used — it holds stale placeholder data.
+  // The recorded payment is always visible beside the badge (never to Operators).
+  const payment = isOpr ? null : recordedPayment(lead);
+  // A Paid lead with no recorded amount keeps its CS quote on hover only, labelled
+  // as a quote, so it cannot be mistaken for a payment.
   const paidAmountInfo = (() => {
-    if (!isPaid) return null;
-    const paidRaw = lead.payment_amount;
-    const paid = paidRaw == null ? NaN : Number(paidRaw);
-    if (Number.isFinite(paid) && paid > 0) {
-      return {
-        heading: "Payment amount",
-        value: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(paid),
-      };
-    }
+    if (!isPaid || payment?.amount) return null;
     const quote = (lead.quote ?? "").trim();
     if (quote) return { heading: "Quote", value: quote };
     return null;
@@ -1228,7 +1223,7 @@ function LeadCard({
       setCancelRequestLoading(false);
     }
   };
-  const handlePaymentConfirm = async (amount: number, screenshotFile: File | null, comment: string | undefined, operationId: string) => {
+  const handlePaymentConfirm = async (amount: number, screenshotFile: File | null, comment: string | undefined, operationId: string, paymentMethod: PaymentMethod) => {
     if (!user || paymentLoading) return;
     setPaymentLoading(true);
     try {
@@ -1239,7 +1234,7 @@ function LeadCard({
         await reviewPaymentRequest({
           request: approvalRequest, lead: lead, reviewerId: user.id,
           reviewerName: profile?.full_name || user.email || "Unknown user", reviewerRole: role,
-          action: "approved", operationId,
+          action: "approved", operationId, paymentMethod,
         });
         toast.success(`Request approved: lead marked ${PAYMENT_REQUEST_TYPE_LABELS[approvalRequest.request_type]} ($${Number(approvalRequest.amount).toFixed(2)})`);
         setApprovalRequest(null);
@@ -1257,6 +1252,7 @@ function LeadCard({
           requesterRole: role,
           requestType: paymentRequestType,
           amount,
+          paymentMethod,
           comment,
           screenshotFile,
           operationId,
@@ -1269,7 +1265,7 @@ function LeadCard({
 
       await recordDirectPayment({
         lead, userId: user.id, requesterRole: role, requestType: paymentRequestType,
-        amount, screenshotFile, operationId,
+        amount, paymentMethod, screenshotFile, operationId,
       });
 
       toast.success(`Payment recorded & status updated to ${typeLabel}`);
@@ -1549,6 +1545,7 @@ function LeadCard({
                   paidInfo={isOpr ? null : paidAmountInfo}
                 />
               </div>
+              {payment && <PaymentChip payment={payment} />}
               <LeadCoverageBadge
                 level={lead.coverage_level}
                 count={lead.coverage_tech_count}
@@ -2095,7 +2092,7 @@ function LeadCard({
           requestType={paymentRequestType}
           allowTypeChoice={paymentTypeChoice}
           onRequestTypeChange={setPaymentRequestType}
-          approvalRequest={approvalRequest ? { amount: Number(approvalRequest.amount), requestType: approvalRequest.request_type, requesterName: approvalRequest.requester_name } : null}
+          approvalRequest={approvalRequest ? { amount: Number(approvalRequest.amount), paymentMethod: approvalRequest.payment_method, requestType: approvalRequest.request_type, requesterName: approvalRequest.requester_name } : null}
         />
 
         <CancellationRequestSheet

@@ -38,7 +38,7 @@ vi.mock("@/integrations/supabase/client", () => ({
 const ID = "00000000-0000-4000-8000-000000000001";
 const lead = { id: ID, job_id: "MM-1", customer_name: "Synthetic Customer", status: "payment_requested" };
 const row = { id: ID, lead_id: ID, previous_status: "job_done", requested_by: "processor-1",
-  requested_by_role: "processor", request_type: "partial_paid", amount: 25, status: "pending" };
+  requested_by_role: "processor", request_type: "partial_paid", amount: 25, payment_method: "zelle", status: "pending" };
 let client: QueryClient;
 function mount() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -60,6 +60,22 @@ describe("Payment Approval Pending", () => {
     expect(screen.getByText("Paid request")).toHaveClass("bg-emerald-500/10");
     expect(screen.getByRole("button", { name: "Approve & mark partial paid" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Approve & mark paid" })).toBeVisible();
+  });
+  it("shows the requested method beside the amount", async () => {
+    mount();
+    expect(await screen.findByText("Zelle")).toBeVisible();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+  it("blocks approval of an older request until the Admin picks its method; declining stays available", async () => {
+    state.rows = [{ ...row, payment_method: null }];
+    mount();
+    const approve = await screen.findByRole("button", { name: "Approve & mark partial paid" });
+    expect(screen.getByText("Method not recorded")).toBeVisible();
+    expect(approve).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Decline request" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("radio", { name: "Cash App" }));
+    await act(async () => { fireEvent.click(approve); });
+    expect(state.rpc.mock.calls[0][1].p_input).toMatchObject({ decision: "approved", paymentMethod: "cash_app" });
   });
   it("shows read errors and retries rather than advertising an empty queue", async () => {
     state.readError = true;
