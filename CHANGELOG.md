@@ -20,6 +20,11 @@ Format per entry:
   technician paid (Zelle, Venmo, Cash App or Other; record only, no money is sent). The amount and
   method show on the lead card, lead page, drawer and payment queue. The paid amount is read-only
   after saving. Migration `20261231003200_payment_method.sql` applied to production 2026-12-26 (harness 184: 7 PASS).
+- Urgent AI status job fixed (2026-12-26): `refresh-urgent-statuses` read only the first 1,000 saved
+  statuses and put every id in one URL, which was refused (HTTP 400) on every run. Cancelled leads kept
+  old labels (102 on 2026-12-26) and some unchanged urgent chats could be sent to AI again. Reads are now
+  bounded, failures are reported, and a failed chat read no longer overwrites labels with "Needs Review".
+  Edge Function **awaiting deployment**; no migration.
 - Customer # series saved (2026-12-26): Copy Technician Message suggests the technician's next
   Customer #, and saves the number with the schedule that was copied. It shows on the lead card, page
   and drawer, in search (`#5`, `#5 John`), the export and the activity log, and warns when the schedule
