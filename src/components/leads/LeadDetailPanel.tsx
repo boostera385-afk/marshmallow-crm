@@ -40,6 +40,8 @@ import UrgentAICheckDialog from "./UrgentAICheckDialog";
 import { showsUrgentCheck } from "@/lib/urgent-verification";
 import LeadUpdatesSection from "./LeadUpdatesSection";
 import { RecordedPaymentBox } from "@/components/payments/PaymentMethod";
+import { TechMessageSummary } from "@/components/leads/TechSeries";
+import { canSeeTechSeries } from "@/lib/tech-series";
 import { recordedPayment, type PaymentMethod } from "@/lib/payment-methods";
 import PaymentDialog from "./PaymentDialog";
 import CopyLeadButton from "./CopyLeadButton";
@@ -1268,6 +1270,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
             )}
 
             {payment && <RecordedPaymentBox payment={payment} className="mt-4" />}
+            {canSeeTechSeries(role) && <TechMessageSummary lead={lead} className="mt-4" />}
           </motion.div>
 
           <motion.div

@@ -53,6 +53,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import NoteThread from "./NoteThread";
 import { PaymentChip } from "@/components/payments/PaymentMethod";
+import { TechSeriesTags } from "@/components/leads/TechSeries";
+import { canSeeTechSeries } from "@/lib/tech-series";
 import { recordedPayment, type PaymentMethod } from "@/lib/payment-methods";
 import PaymentDialog from "./PaymentDialog";
 import LeadShareDialog from "./LeadShareDialog";
@@ -1475,6 +1477,7 @@ function LeadCard({
                       className="-my-1 h-6 w-6 rounded-md border-transparent bg-transparent text-muted-foreground/70 [&_svg]:h-3 [&_svg]:w-3"
                     />
                   </span>
+                  {canSeeTechSeries(role) && <TechSeriesTags lead={lead} />}
                   {lead.number_name && (
                     <span className="inline-flex max-w-[160px] items-center gap-1 truncate rounded-full border border-primary/15 bg-primary/[0.07] px-2 py-0.5 text-[10px] font-semibold text-foreground">
                       <Phone className="h-3 w-3 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />

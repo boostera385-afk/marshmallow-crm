@@ -1,4 +1,5 @@
 import { paymentMethodLabel } from "@/lib/payment-methods";
+import { canSeeTechSeries, matchesSeriesSearch, parseSeriesSearch } from "@/lib/tech-series";
 import { redactLeadForOperator, withOperatorLocation, isLocationOnlyOperator } from "@/lib/operator-privacy";
 import { usePrefetchFirstContacts } from "@/hooks/useLeadFirstContact";
 import { canSeeTechStatus, requestTechStatusCheck, useTechContactsForLeads } from "@/hooks/useLeadTechContacts";
@@ -105,7 +106,7 @@ interface LeadNoteExportRow {
 // list payload small instead of pulling that blob for every lead.
 // NOTE: if a new leads column needs to appear on the card/list, add it here.
 const LEAD_LIST_COLUMNS =
-  "address, amount, assigned_cs, booked_at, cancellation_reason, city, coverage_area_label, coverage_level, coverage_tech_count, created_at, created_by, created_by_name, cs_notes, cs_tag, customer_email, customer_landline, customer_name, customer_phone, customer_schedule_requirements, diagnostic_fee_amount, direction, expected_completion_date, for_us_amount, for_us_diagnostic_amount, for_us_labor_percent, for_you_amount, for_you_diagnostic_amount, for_you_labor_percent, general_notes, half_address, id, job_id, labor_amount, last_edited_at, last_edited_by, last_edited_by_name, latitude, longitude, material_amount, number_name, payment_amount, payment_method, payment_screenshot_url, processor_notes, quote, quote_requested_by, reference_name, scheduled_date, scheduled_time_end, scheduled_time_start, service_details, service_type, show_quote_to_opr, source_url, state, status, tech_name, tech_number, terms, updated_at, urgent_at, zip_code";
+  "address, amount, assigned_cs, booked_at, cancellation_reason, city, coverage_area_label, coverage_level, coverage_tech_count, created_at, created_by, created_by_name, cs_notes, cs_tag, customer_email, customer_landline, customer_name, customer_phone, customer_schedule_requirements, diagnostic_fee_amount, direction, expected_completion_date, for_us_amount, for_us_diagnostic_amount, for_us_labor_percent, for_you_amount, for_you_diagnostic_amount, for_you_labor_percent, general_notes, half_address, id, job_id, labor_amount, last_edited_at, last_edited_by, last_edited_by_name, latitude, longitude, material_amount, number_name, payment_amount, payment_method, payment_screenshot_url, processor_notes, quote, quote_requested_by, reference_name, scheduled_date, scheduled_time_end, scheduled_time_start, service_details, service_type, show_quote_to_opr, source_url, state, status, tech_message_schedule, tech_name, tech_number, tech_series_number, terms, updated_at, urgent_at, zip_code";
 
 // Only the few columns the Urgent-leads overview table shows (plus zip/city for
 // the "Urgent in area" proximity count) — kept tiny so its frequent live refresh
@@ -732,7 +733,11 @@ export default function LeadsPage() {
     }
 
     const s = normalizeSearchQuery(deferredSearch).toLowerCase();
-    if (s) {
+    // "#5" / "#5 John" looks up the technician-chat Customer #, for roles that see technicians.
+    const seriesSearch = canSeeTechSeries(role) ? parseSeriesSearch(s) : null;
+    if (seriesSearch) {
+      result = result.filter((l) => matchesSeriesSearch(l, seriesSearch));
+    } else if (s) {
       result = result.filter(
         (l) =>
           l.customer_name?.toLowerCase().includes(s) ||
@@ -1426,6 +1431,7 @@ export default function LeadsPage() {
             "Quote Requested By": lead?.quote_requested_by || "",
             "Payment Amount": lead?.payment_amount || "",
             "Payment Method": paymentMethodLabel(lead?.payment_method) ?? "",
+            ...(canSeeTechSeries(role) ? { "Customer # (technician chat)": lead?.tech_series_number ?? "" } : {}),
             "Payment Screenshot URL": lead?.payment_screenshot_url || "",
             "Show Quote To OPR": lead?.show_quote_to_opr ? "Yes" : "No",
 
@@ -1903,7 +1909,7 @@ export default function LeadsPage() {
           <div className="relative flex-1 group">
             <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/40 transition-colors group-focus-within:text-primary" />
             <Input
-              placeholder="Search by name, phone, address, job ID..."
+              placeholder={canSeeTechSeries(role) ? "Search by name, phone, address, job ID, or #5 for Customer #..." : "Search by name, phone, address, job ID..."}
               className="crm-lead-card-inner h-11 rounded-[18px] border-border/70 bg-transparent pl-10 pr-10 shadow-[0_22px_32px_-24px_rgba(59,130,246,0.18)]"
               value={search}
               onChange={(e) => {

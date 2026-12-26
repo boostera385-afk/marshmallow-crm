@@ -898,3 +898,55 @@ for (const width of [1440, 1024, 768, 390, 320]) {
     expect(horizontalOverflow).toBe(false);
   });
 }
+
+for (const viewport of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
+  test(`Customer # series: copy, save, search and schedule warning at ${viewport.width}px`, async ({ page, context }, testInfo) => {
+    await page.setViewportSize(viewport);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await mockSession(page, "processor");
+    let lead: Record<string, unknown> = { ...savedLead, status: "scheduled" };
+    const saves: Record<string, unknown>[] = [];
+    await page.route("**/rest/v1/leads*", (route) => {
+      const single = route.request().headers().accept?.includes("application/vnd.pgrst.object+json");
+      return route.fulfill({ json: single ? lead : [lead], headers: { "access-control-allow-origin": "*", "content-range": "0-0/1" } });
+    });
+    await page.route("**/rest/v1/rpc/suggest_tech_series", (route) => route.fulfill({
+      json: { source: lead.tech_series_number ? "saved" : "next", number: lead.tech_series_number ?? 5, used: [{ number: 4, job_id: "MM-OTHER" }] },
+    }));
+    await page.route("**/rest/v1/rpc/save_tech_series", async (route) => {
+      const input = route.request().postDataJSON();
+      saves.push(input);
+      const patch = { tech_series_number: input.p_number, tech_message_schedule: { date: "2026-10-16", start: "13:00", end: "15:00", at: "2026-10-12T05:00:00Z", by_name: "Synthetic User" } };
+      lead = { ...lead, ...patch };
+      await route.fulfill({ json: { ...patch, duplicate_job_ids: [] } });
+    });
+
+    await page.goto(`/leads/${JOB_ID}`);
+    await page.getByRole("button", { name: "Copy Technician Message" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Customer #")).toHaveValue("5");
+    await expect(dialog.getByText("Next number for this technician.")).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("copy.png") });
+    await dialog.getByRole("button", { name: "Copy & save #" }).click();
+    await expect.poll(() => saves).toEqual([{ p_lead_id: JOB_ID, p_number: 5, p_tech_number: "(555) 010-0001", p_date: "2026-10-16", p_start: "13:00", p_end: "15:00" }]);
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain("*Customer #5*");
+    expect(copied).toContain("FRIDAY 16th October between 1:00pm-3:00pm");
+    await dialog.getByRole("button", { name: "Close" }).first().click();
+    const summary = page.getByText("Schedule in the technician message:");
+    await summary.scrollIntoViewIfNeeded();
+    await expect(summary).toContainText("FRIDAY 16th October between 1:00pm-3:00pm");
+    await page.screenshot({ path: testInfo.outputPath("page.png") });
+    await page.getByRole("button", { name: "Reminder", exact: true }).click();
+    await expect(dialog.getByLabel("Customer #")).toHaveValue("5");
+    await expect(dialog.getByLabel("Preview message")).toHaveValue(/on FRIDAY 16th October between 1:00 PM - 3:00 PM|today|tomorrow/);
+
+    lead = { ...lead, scheduled_time_start: "16:00:00", scheduled_time_end: "18:00:00" };
+    await page.goto("/leads?search=%235%20synthetic");
+    await expect(page.getByText("Schedule changed, message the technician again")).toBeVisible();
+    await page.getByText("Schedule changed, message the technician again").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("card.png") });
+    await page.getByPlaceholder(/Search by name/).fill("#6");
+    await expect(page.getByText("Schedule changed, message the technician again")).toHaveCount(0);
+  });
+}

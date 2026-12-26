@@ -5,7 +5,7 @@ import {
   DEFAULT_CHECK_TEMPLATE,
   DEFAULT_MESSAGE_TEMPLATES,
   resolveTemplate,
-  formatTechnicianSchedule,
+  formatReminderSchedule, formatTechnicianSchedule,
   renderLeadTemplate,
   technicianMessageTemplate,
 } from "./message-templates";
@@ -91,13 +91,17 @@ describe("technician message by terms (owner formats 2026-11-16)", () => {
 
   it("uses the built-in message for leads with no terms", () => {
     expect(technicianMessageTemplate(lead({ terms: null }))).toBe(DEFAULT_MESSAGE_TEMPLATES.technician_message);
-    expect(message(lead({ terms: null }))).toContain("Job Scheduled for: ");
+    // Same wording as the messages with terms; this also applies to a saved custom template's {schedule}.
+    expect(message(lead({ terms: null }))).toContain("Job Scheduled for: THURSDAY 12th December between 9:00am-11:30am");
+    expect(message(lead({ terms: null, scheduled_date: null }))).toContain("Job Scheduled for: Not scheduled");
   });
 
   it("formats the schedule the original way", () => {
     const now = new Date("2024-12-12T15:00:00");
     expect(formatTechnicianSchedule(lead(), now)).toBe("Today THURSDAY 12th December between 9:00am-11:30am");
-    expect(formatTechnicianSchedule(lead({ scheduled_time_end: null }))).toBe("THURSDAY 12th December");
+    expect(formatTechnicianSchedule(lead({ scheduled_time_start: null, scheduled_time_end: null }))).toBe("THURSDAY 12th December");
+    // A start with no end used to lose its time.
+    expect(formatTechnicianSchedule(lead({ scheduled_time_end: null }))).toBe("THURSDAY 12th December at 9:00am");
     expect(formatTechnicianSchedule(lead({ scheduled_date: null }))).toBe("TBD");
     expect(formatTechnicianSchedule(lead({ scheduled_date: "2024-12-01", scheduled_time_start: "13:05", scheduled_time_end: "00:00" })))
       .toBe("SUNDAY 1st December between 1:05pm-12:00am");
@@ -198,7 +202,15 @@ describe("technician reminder time", () => {
   it("says the visit window in 12-hour AM/PM time", () => {
     const text = renderLeadTemplate(DEFAULT_MESSAGE_TEMPLATES.technician_reminder,
       lead({ tech_name: "Synthetic Tech", scheduled_time_start: "15:00:00", scheduled_time_end: "17:00:00" }));
-    expect(text).toContain("today between 3:00 PM - 5:00 PM, Please Text back");
+    expect(text).toContain("following customer on THURSDAY 12th December between 3:00 PM - 5:00 PM, Please Text back");
     expect(text).not.toContain("15:00");
+  });
+
+  it("says today or tomorrow only when that is true", () => {
+    const visit = lead();
+    expect(formatReminderSchedule(visit, new Date("2024-12-12T07:00:00"))).toBe("today between 9:00 AM - 11:30 AM");
+    expect(formatReminderSchedule(visit, new Date("2024-12-11T23:00:00"))).toBe("tomorrow between 9:00 AM - 11:30 AM");
+    expect(formatReminderSchedule(visit, new Date("2024-12-10T07:00:00"))).toBe("on THURSDAY 12th December between 9:00 AM - 11:30 AM");
+    expect(formatReminderSchedule(lead({ scheduled_date: null }))).toBe("(not scheduled yet)");
   });
 });

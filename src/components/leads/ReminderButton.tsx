@@ -2,25 +2,29 @@ import { useEffect, useState } from "react";
 import { Bell, Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import type { Lead } from "@/types";
+import { TechSeriesField } from "@/components/leads/TechSeries";
+import { useTechSeries } from "@/hooks/useTechSeries";
 import { copyTextToClipboard } from "@/lib/lead-copy";
 import { DEFAULT_MESSAGE_TEMPLATES, renderLeadTemplate } from "@/lib/message-templates";
 import { cn } from "@/lib/utils";
 
 interface ReminderButtonProps {
   lead: Lead;
+  /** The stored lead, when `lead` carries form edits. */
+  savedLead?: Lead | null;
   className?: string;
 }
 
-export default function ReminderButton({ lead, className }: ReminderButtonProps) {
+export default function ReminderButton({ lead, savedLead, className }: ReminderButtonProps) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
-  // Typed by hand each time, like the technician message's Customer #.
-  const [customerNumber, setCustomerNumber] = useState("");
+  // Filled from the number already given to the technician; the reminder never starts a new one.
+  const series = useTechSeries({ lead, savedLead, open, suggestNext: false });
+  const customerNumber = series.value.replace(/^\s*#\s*/, "");
   const [copied, setCopied] = useState(false);
   const template = DEFAULT_MESSAGE_TEMPLATES.technician_reminder;
 
@@ -57,15 +61,7 @@ export default function ReminderButton({ lead, className }: ReminderButtonProps)
             <DialogTitle>Reminder message</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="reminder-customer-number" className="text-[11px] font-medium text-muted-foreground/60">Customer # (manual)</Label>
-              <Input
-                id="reminder-customer-number"
-                value={customerNumber}
-                onChange={(event) => setCustomerNumber(event.target.value)}
-                placeholder="Enter customer number..."
-              />
-            </div>
+            <TechSeriesField id="reminder-customer-number" value={series.value} onChange={series.setValue} hint={series.hint} warn={series.warn} />
             <div className="space-y-1.5">
               <Label htmlFor="reminder-preview" className="text-[11px] font-medium text-muted-foreground/60">Preview message</Label>
               <Textarea id="reminder-preview" value={message} onChange={(event) => setMessage(event.target.value)} rows={10} />
@@ -75,7 +71,7 @@ export default function ReminderButton({ lead, className }: ReminderButtonProps)
             <Button variant="outline" onClick={() => setOpen(false)}>
               Close
             </Button>
-            <Button onClick={handleCopy} className="gap-1.5">
+            <Button onClick={handleCopy} disabled={series.blocked} className="gap-1.5">
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? "Copied" : "Copy reminder"}
             </Button>

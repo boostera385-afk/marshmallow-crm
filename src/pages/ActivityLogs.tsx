@@ -1,4 +1,5 @@
 ﻿import { paymentActivityText } from "@/lib/payment-methods";
+import { techSeriesActivityText } from "@/lib/tech-series";
 import { useMemo, useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -236,6 +237,9 @@ const ActivityLogs = () => {
 
     const paymentText = paymentActivityText(action, parsed);
     if (paymentText) return `${actor} ${paymentText} on "${targetName}".`;
+
+    const seriesText = techSeriesActivityText(action, parsed);
+    if (seriesText) return `${actor} ${seriesText} on "${targetName}".`;
 
     if (action === "note_added") {
       return `${actor} added a note on "${targetName}".`;

@@ -43,6 +43,8 @@ describe("leads index projection", () => {
       "city",
       "state",
       "service_type",
+      "tech_series_number",
+      "tech_name",
     ]) {
       expect(columns).toContain(c);
     }

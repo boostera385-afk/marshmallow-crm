@@ -61,3 +61,22 @@ describe("payment on the lead card", () => {
     expect(screen.queryByText("$350.00")).not.toBeInTheDocument();
   });
 });
+
+describe("Customer # on the lead card", () => {
+  const sent = { date: "2026-12-28", start: "09:00", end: "11:00", at: "2026-12-26T10:00:00Z", by_name: "P" };
+  const lead = { status: "scheduled", tech_number: "5550100001", tech_series_number: 5, tech_message_schedule: sent,
+    scheduled_date: "2026-12-28", scheduled_time_start: "09:00:00", scheduled_time_end: "11:00:00" };
+  it("shows the number, and no warning while the schedule matches", () => {
+    renderCard(lead);
+    expect(screen.getByTitle("This job's number in the technician's chat")).toHaveTextContent("Customer #5");
+    expect(screen.queryByText(/Schedule changed/)).not.toBeInTheDocument();
+  });
+  it("warns when the schedule changed after the message", () => {
+    renderCard({ ...lead, scheduled_time_start: "13:00:00", scheduled_time_end: "15:00:00" });
+    expect(screen.getByText(/Schedule changed, message the technician again/)).toBeInTheDocument();
+  });
+  it.each(["cs_admin", "opr"])("hides it from %s", (role) => {
+    renderCard(lead, role);
+    expect(screen.queryByTitle("This job's number in the technician's chat")).not.toBeInTheDocument();
+  });
+});
