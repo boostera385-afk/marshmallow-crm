@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Lead } from "@/types";
-import { formatLeadSchedule } from "@/lib/lead-copy";
 import { formatClockRange } from "@/lib/time-value";
 
 export type MessageTemplateKey = "technician_message" | "technician_reminder";
@@ -16,7 +15,7 @@ Service Details: {service_details}
 
 Job Scheduled for: {schedule}
 {reference_line}`,
-  technician_reminder: `Hi {tech_name}, This is the Automated Reminder, You have to visit the following customer today between {schedule_time}, Please Text back by "Yes" so we can update our system that you will head over
+  technician_reminder: `Hi {tech_name}, This is the Automated Reminder, You have to visit the following customer {schedule_when}, Please Text back by "Yes" so we can update our system that you will head over
 
 Customer #{customer_number}
 Customer Name: {customer_name}
@@ -64,9 +63,24 @@ export const formatTechnicianSchedule = (
   };
   const start = time(lead.scheduled_time_start);
   const end = time(lead.scheduled_time_end);
-  const range = start && end ? ` between ${start}-${end}` : "";
+  const range = start && end ? ` between ${start}-${end}` : start ? ` at ${start}` : "";
   const today = date.toDateString() === now.toDateString() ? "Today " : "";
   return `${today}${days[date.getDay()]} ${day}${suffix} ${months[date.getMonth()]}${range}`;
+};
+
+/** Reminder wording: "today between 3:00 PM - 5:00 PM", "tomorrow ...", or "on MONDAY 9th November ...". */
+export const formatReminderSchedule = (
+  lead: Pick<Lead, "scheduled_date" | "scheduled_time_start" | "scheduled_time_end">,
+  now: Date = new Date(),
+) => {
+  if (!lead.scheduled_date) return "(not scheduled yet)";
+  const visit = new Date(`${lead.scheduled_date}T12:00:00`).toDateString();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString();
+  const day = visit === now.toDateString() ? "today" : visit === tomorrow ? "tomorrow"
+    : `on ${formatTechnicianSchedule({ ...lead, scheduled_time_start: null, scheduled_time_end: null }, now)}`;
+  const time = formatClockRange(lead.scheduled_time_start, lead.scheduled_time_end);
+  if (!time) return day;
+  return `${day} ${lead.scheduled_time_start && lead.scheduled_time_end ? "between" : "at"} ${time}`;
 };
 
 /**
@@ -238,7 +252,8 @@ export const renderLeadTemplate = (
   lead: Lead,
   extras: Record<string, string> = {},
 ) => {
-  const schedule = formatLeadSchedule(lead);
+  // One wording in every technician message (2026-12-26); it used to be "11/9/2026, 9:00 AM" without terms.
+  const schedule = lead.scheduled_date ? formatTechnicianSchedule(lead) : "Not scheduled";
   const scheduleTime = formatClockRange(lead.scheduled_time_start, lead.scheduled_time_end);
   const values: Record<string, string> = {
     customer_number: normalize(extras.customer_number),
@@ -257,6 +272,7 @@ export const renderLeadTemplate = (
     quote: normalize(lead.quote),
     schedule,
     schedule_time: scheduleTime || schedule,
+    schedule_when: formatReminderSchedule(lead),
     tech_name: normalize(extras.tech_name) || normalize(lead.tech_name) || "TECH NAME",
     service: normalize(lead.service_type) || normalize(lead.service_details),
     city: normalize(lead.city),

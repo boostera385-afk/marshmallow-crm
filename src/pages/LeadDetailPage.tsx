@@ -40,6 +40,8 @@ import { motion } from "framer-motion";
 import MultiDateTimePicker from "@/components/leads/MultiDateTimePicker";
 import { useDuplicatePhoneCheck } from "@/hooks/useDuplicatePhoneCheck";
 import { RecordedPaymentBox } from "@/components/payments/PaymentMethod";
+import { TechMessageSummary } from "@/components/leads/TechSeries";
+import { canSeeTechSeries } from "@/lib/tech-series";
 import { recordedPayment, type PaymentMethod } from "@/lib/payment-methods";
 import PaymentDialog from "@/components/leads/PaymentDialog";
 import ImageLightbox from "@/components/leads/ImageLightbox";
@@ -1748,10 +1750,13 @@ export default function LeadDetailPage() {
                       {!isNew && leadId && <TechUpdateRequestButton leadId={leadId} customerName={originalLead?.customer_name || form.customer_name} />}
                       <ReminderButton
                         lead={currentCopyLead}
+                        savedLead={originalLead}
                         className="h-9 rounded-xl px-2.5 text-[10px]"
                       />
                       <CopyLeadButton
                         lead={currentCopyLead}
+                        savedLead={originalLead}
+                        onSeriesSaved={(patch) => setOriginalLead((previous) => (previous ? { ...previous, ...patch } : previous))}
                         className="h-9 rounded-xl px-2.5 text-[10px]"
                       />
                       <CheckTemplateButton
@@ -1762,6 +1767,8 @@ export default function LeadDetailPage() {
                   )}
                 </div>
 
+
+                {originalLead && canSeeTechSeries(role) && <TechMessageSummary lead={originalLead} />}
 
                 {/* For You / For Us / Diagnostic Fee apply to every term (2026-11-16), not only Quoted. */}
                 {(

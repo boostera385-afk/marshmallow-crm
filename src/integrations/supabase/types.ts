@@ -1163,6 +1163,7 @@ export type Database = {
           created_at: string
           id: string
           lead_id: string
+          payment_method: string | null
           previous_status: string
           request_type: string
           requested_by: string | null
@@ -1183,6 +1184,7 @@ export type Database = {
           created_at?: string
           id?: string
           lead_id: string
+          payment_method?: string | null
           previous_status: string
           request_type?: string
           requested_by?: string | null
@@ -1202,6 +1204,7 @@ export type Database = {
           created_at?: string
           id?: string
           lead_id?: string
+          payment_method?: string | null
           previous_status?: string
           request_type?: string
           requested_by?: string | null
@@ -1780,6 +1783,7 @@ export type Database = {
           number_name: string | null
           org_id: string
           payment_amount: number | null
+          payment_method: string | null
           payment_screenshot_url: string | null
           processor_notes: string | null
           quote: string | null
@@ -1795,8 +1799,10 @@ export type Database = {
           state: string | null
           status: string
           status_source: string | null
+          tech_message_schedule: Json | null
           tech_name: string | null
           tech_number: string | null
+          tech_series_number: number | null
           terms: string | null
           updated_at: string | null
           urgent_at: string | null
@@ -1852,6 +1858,7 @@ export type Database = {
           number_name?: string | null
           org_id?: string
           payment_amount?: number | null
+          payment_method?: string | null
           payment_screenshot_url?: string | null
           processor_notes?: string | null
           quote?: string | null
@@ -1867,8 +1874,10 @@ export type Database = {
           state?: string | null
           status?: string
           status_source?: string | null
+          tech_message_schedule?: Json | null
           tech_name?: string | null
           tech_number?: string | null
+          tech_series_number?: number | null
           terms?: string | null
           updated_at?: string | null
           urgent_at?: string | null
@@ -1921,6 +1930,7 @@ export type Database = {
           number_name?: string | null
           org_id?: string
           payment_amount?: number | null
+          payment_method?: string | null
           payment_screenshot_url?: string | null
           processor_notes?: string | null
           quote?: string | null
@@ -1936,8 +1946,10 @@ export type Database = {
           state?: string | null
           status?: string
           status_source?: string | null
+          tech_message_schedule?: Json | null
           tech_name?: string | null
           tech_number?: string | null
+          tech_series_number?: number | null
           terms?: string | null
           updated_at?: string | null
           urgent_at?: string | null
@@ -2365,6 +2377,7 @@ export type Database = {
           can_edit_processor_notes: boolean
           can_manage_users: boolean | null
           can_view_tech_report: boolean
+          can_write_opr_notes: boolean
           created_at: string | null
           email: string
           full_name: string
@@ -2378,6 +2391,7 @@ export type Database = {
           can_edit_processor_notes?: boolean
           can_manage_users?: boolean | null
           can_view_tech_report?: boolean
+          can_write_opr_notes?: boolean
           created_at?: string | null
           email: string
           full_name: string
@@ -2390,6 +2404,7 @@ export type Database = {
           can_edit_processor_notes?: boolean
           can_manage_users?: boolean | null
           can_view_tech_report?: boolean
+          can_write_opr_notes?: boolean
           created_at?: string | null
           email?: string
           full_name?: string
@@ -2932,6 +2947,91 @@ export type Database = {
         }
         Relationships: []
       }
+      support_requests: {
+        Row: {
+          app_version: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          is_urgent: boolean
+          kind: string
+          message: string
+          page_path: string | null
+          page_title: string | null
+          ref: number
+          reporter_email: string | null
+          reporter_name: string | null
+          reporter_role: string | null
+          resolved_at: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          reviewed_by_name: string | null
+          screenshot_paths: string[]
+          slack_error: string | null
+          slack_status: string
+          source: string
+          status: string
+          updated_at: string
+          user_agent: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          app_version?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_urgent?: boolean
+          kind: string
+          message: string
+          page_path?: string | null
+          page_title?: string | null
+          ref?: never
+          reporter_email?: string | null
+          reporter_name?: string | null
+          reporter_role?: string | null
+          resolved_at?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          reviewed_by_name?: string | null
+          screenshot_paths?: string[]
+          slack_error?: string | null
+          slack_status?: string
+          source: string
+          status?: string
+          updated_at?: string
+          user_agent?: string | null
+        }
+        Update: {
+          app_version?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_urgent?: boolean
+          kind?: string
+          message?: string
+          page_path?: string | null
+          page_title?: string | null
+          ref?: never
+          reporter_email?: string | null
+          reporter_name?: string | null
+          reporter_role?: string | null
+          resolved_at?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          reviewed_by_name?: string | null
+          screenshot_paths?: string[]
+          slack_error?: string | null
+          slack_status?: string
+          source?: string
+          status?: string
+          updated_at?: string
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
       technician_area_coordinate_cache: {
         Row: {
           area: string
@@ -3342,6 +3442,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      ai_training_monitor: { Args: { p_input: Json }; Returns: Json }
       apply_urgent_form_fixes: {
         Args: { p_fixes: Json; p_lead_id: string }
         Returns: Json
@@ -3425,6 +3526,10 @@ export type Database = {
         Returns: boolean
       }
       can_use_quick_chat: { Args: { _user_id: string }; Returns: boolean }
+      can_write_opr_notes: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       claim_ai_status_refresh: {
         Args: { p_cooldown_seconds?: number; p_trigger: string }
         Returns: boolean
@@ -4065,6 +4170,7 @@ export type Database = {
         }[]
       }
       recalculate_lead_coverage: { Args: { _lead_id: string }; Returns: string }
+      record_ai_shadow_prediction: { Args: { p: Json }; Returns: number }
       record_processor_check_attempt: {
         Args: { p_code: string; p_lead_id: string; p_ok: boolean }
         Returns: undefined
@@ -4162,6 +4268,17 @@ export type Database = {
         }
         Returns: boolean
       }
+      save_tech_series: {
+        Args: {
+          p_date?: string
+          p_end?: string
+          p_lead_id: string
+          p_number: number
+          p_start?: string
+          p_tech_number: string
+        }
+        Returns: Json
+      }
       schedule_monitor_admin: { Args: { p_input: Json }; Returns: Json }
       search_technicians: {
         Args: { _limit: number; _offset: number; _q: string }
@@ -4215,6 +4332,7 @@ export type Database = {
           watermark_at: string
         }[]
       }
+      suggest_tech_series: { Args: { p_lead_id: string }; Returns: Json }
       tech_paid_performance: {
         Args: { _from?: string; _to?: string }
         Returns: {

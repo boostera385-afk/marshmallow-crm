@@ -26,6 +26,7 @@
  *   customer_name, job_id,
  *   customer_phone, customer_landline, address, city, state, service_type
  *                                - the search box matches on exactly these
+ *   tech_series_number, tech_name - the "#5" / "#5 John" search (src/lib/tech-series.ts)
  *   customer_schedule_requirements - leadNeedsAttention, for the Need Attention view
  *   updated_at                    - the delta-sync cursor (src/lib/leads-sync.ts)
  *
@@ -50,6 +51,8 @@ export const LEADS_INDEX_COLUMNS = [
   "city",
   "state",
   "service_type",
+  "tech_series_number",
+  "tech_name",
   "customer_schedule_requirements",
   "updated_at",
 ].join(", ");

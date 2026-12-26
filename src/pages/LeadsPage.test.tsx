@@ -607,7 +607,7 @@ describe("Leads page search ignores pasted spaces", () => {
     savedAt: Date.now() - 60_000,
   });
   const typeSearch = async (value: string) => {
-    fireEvent.change(screen.getByPlaceholderText("Search by name, phone, address, job ID..."), { target: { value } });
+    fireEvent.change(screen.getByPlaceholderText(/Search by name, phone, address, job ID/), { target: { value } });
     await advance(10);
   };
   const shownIds = () => screen.queryAllByTestId("lead-card").map((card) => card.textContent);
@@ -624,6 +624,18 @@ describe("Leads page search ignores pasted spaces", () => {
     await mount();
     await typeSearch("  Terry   Synthetic ");
     expect(shownIds()).toEqual(["lead-2"]);
+  });
+
+  it("finds #5 by the technician-chat number, not by text that contains it", async () => {
+    const cache = searchCache();
+    Object.assign(cache.leads[0], { tech_series_number: 5, tech_name: "John Synthetic", address: "1 Test St" });
+    Object.assign(cache.leads[1], { tech_series_number: 55, tech_name: "Mary Synthetic", address: "9 Test St #5" });
+    state.cache = cache;
+    await mount();
+    await typeSearch("#5");
+    expect(shownIds()).toEqual(["lead-1"]);
+    await typeSearch("#5 mary");
+    expect(shownIds()).toEqual([]);
   });
 
   it("shows every lead when the box holds only spaces", async () => {
