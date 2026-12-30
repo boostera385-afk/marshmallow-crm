@@ -4,7 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { onScheduleRequirementPrompt, type ScheduleRequirementPromptRequest } from "@/lib/schedule-requirement";
 import ScheduleRequirementDialog from "./ScheduleRequirementDialog";
 
-interface PromptLead { key: string; leadId: string; jobId: string | null; customerName: string | null; initialValue: string | null; customerSaid: string | null }
+interface PromptLead { key: string; leadId: string; jobId: string | null; customerName: string | null; initialValue: string | null; customerSaid: string | null; initialNote: string | null; withoutNote: boolean }
 
 /**
  * App-wide "Customer requires a new schedule" prompt. Opened after a person sets the
@@ -37,6 +37,7 @@ export default function ScheduleRequirementPrompt() {
         setQueue((current) => current.some((item) => item.leadId === data.id) ? current : [...current, {
           key: request.key, leadId: data.id, jobId: data.job_id ?? null, customerName: data.customer_name ?? request.customerName ?? null,
           initialValue: data.customer_schedule_requirements ?? null, customerSaid: request.customerSaid ?? null,
+          initialNote: request.initialNote ?? null, withoutNote: request.withoutNote === true,
         }]);
       })();
     });
@@ -57,6 +58,8 @@ export default function ScheduleRequirementPrompt() {
       editor={{ id: user.id, name: profile?.full_name || user.email || "Unknown user" }}
       reason="new-schedule"
       customerSaid={current.customerSaid}
+      initialNote={current.initialNote}
+      withoutNote={current.withoutNote}
     />
   );
 }

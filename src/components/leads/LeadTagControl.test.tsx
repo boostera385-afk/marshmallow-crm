@@ -15,7 +15,10 @@ vi.mock("@/components/ui/select", () => ({
   SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
   SelectItem: ({ value, children }: { value: string; children: ReactNode }) => <option value={value}>{children}</option>,
 }));
-import LeadTagControl from "./LeadTagControl";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import Control from "./LeadTagControl";
+
+const LeadTagControl = (props: Parameters<typeof Control>[0]) => <QueryClientProvider client={new QueryClient()}><Control {...props} /></QueryClientProvider>;
 
 const lead = { id: "lead-1", customer_name: "Jane Sample", cs_tag: "waiting_schedule_confirmation", created_by: "cs-1" } as unknown as Lead;
 beforeEach(() => { state.role = "customer_service"; state.save.mockReset().mockResolvedValue({ ok: true, patch: {} }); state.prompt.mockReset(); });
@@ -47,4 +50,16 @@ it("does not prompt again when the lead already has the tag", async () => {
   fireEvent.change(screen.getByLabelText("Lead tag"), { target: { value: "__clear__" } });
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
   expect(state.prompt).not.toHaveBeenCalled();
+});
+
+it("shows the schedule notes tag only for Customer Require New Schedule, and never to Operators", () => {
+  const name = "Customer Require New Schedule. Show schedule notes";
+  const view = render(<LeadTagControl lead={lead} onSaved={vi.fn()} />);
+  expect(screen.queryByRole("button", { name })).toBeNull();
+  view.rerender(<LeadTagControl lead={{ ...lead, cs_tag: "confirmation_sent" } as Lead} onSaved={vi.fn()} />);
+  expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  cleanup();
+  state.role = "opr_admin";
+  render(<LeadTagControl lead={{ ...lead, cs_tag: "confirmation_sent" } as Lead} onSaved={vi.fn()} />);
+  expect(screen.queryByRole("button", { name })).toBeNull();
 });

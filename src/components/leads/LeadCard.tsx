@@ -1,5 +1,5 @@
 import ScheduleRequirementDialog from "./ScheduleRequirementDialog";
-import { promptsForNewSchedule, requestScheduleRequirementPrompt } from "@/lib/schedule-requirement";
+import { NEW_SCHEDULE_TAG, promptsForNewSchedule, requestScheduleRequirementPrompt } from "@/lib/schedule-requirement";
 import { isLocationOnlyOperator, redactLeadForOperator } from "@/lib/operator-privacy";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -90,6 +90,7 @@ import { getAssignableLeadTags, isQuotationMaster, csTagPillClass } from "@/lib/
 import { countTechs } from "@/lib/lead-techs";
 import { saveLeadTag } from "@/lib/lead-tag-actions";
 import AiTagBadge from "@/components/leads/AiTagBadge";
+import NewScheduleTag from "@/components/leads/NewScheduleTag";
 import QuoteApprovedButton from "@/components/leads/QuoteApprovedButton";
 import AiStatusBadge from "@/components/leads/AiStatusBadge";
 import { canSeeTechDetails, isOperatorRole } from "@/lib/access";
@@ -1784,12 +1785,16 @@ function LeadCard({
             <div className="mt-1 flex items-center gap-1.5 flex-wrap">
               {currentTag && (
                 <>
-                  <p
-                    data-tag={currentTag}
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${csTagPillClass(currentTag)}`}
-                  >
-                    📌 {CS_TAG_LABELS[currentTag] ?? currentTag}
-                  </p>
+                  {currentTag === NEW_SCHEDULE_TAG && !isOpr ? (
+                    <NewScheduleTag lead={lead} />
+                  ) : (
+                    <p
+                      data-tag={currentTag}
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${csTagPillClass(currentTag)}`}
+                    >
+                      📌 {CS_TAG_LABELS[currentTag] ?? currentTag}
+                    </p>
+                  )}
                   <AiTagBadge lead={lead} />
                 </>
               )}
@@ -1979,26 +1984,26 @@ function LeadCard({
                 </div>
               </div>
             )}
+            <QuoteApprovedButton lead={lead} onApproved={onRefresh} className="mb-2.5" />
             <div className="mb-2.5 flex items-center gap-2">
               <Select value={lead.status} onValueChange={handleStatusChange} disabled={changingStatus || isPaid || isOpr}>
                 <SelectTrigger
                   className={`crm-lead-card-inner h-10 flex-1 rounded-[16px] text-[12px] font-medium shadow-[0_18px_28px_-24px_rgba(59,130,246,0.16)] ${
-            <QuoteApprovedButton lead={lead} onApproved={onRefresh} className="mb-2.5" />
                     isPaid || isOpr ? "cursor-not-allowed opacity-60" : ""
                   }`}
                 >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {getChangeableStatuses(role).map((s) => (
-                    <SelectItem key={s} value={s} className="text-[12px]">
-                      {STATUS_LABELS[s as LeadStatus]}
-                    </SelectItem>
                   {viewOnlyStatus(role, lead.status) && (
                     <SelectItem value={lead.status} disabled className="text-[12px]">
                       {STATUS_LABELS[lead.status as LeadStatus]} (view only)
                     </SelectItem>
                   )}
+                  {getChangeableStatuses(role).map((s) => (
+                    <SelectItem key={s} value={s} className="text-[12px]">
+                      {STATUS_LABELS[s as LeadStatus]}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>

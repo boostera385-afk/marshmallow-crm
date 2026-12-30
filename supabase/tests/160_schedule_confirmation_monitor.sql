@@ -237,8 +237,18 @@ UPDATE marshmallow_private.schedule_monitor_queue SET state='pending',available_
 TRUNCATE batch;
 SET LOCAL ROLE service_role;
 INSERT INTO batch SELECT public.claim_schedule_checks();
-SELECT pg_temp.check_result('Customer asking for another time commits',public.finish_schedule_check(pg_temp.finish_input('new_schedule_needed','How about the 14th instead?')));
+SELECT pg_temp.check_result('Customer asking for another time commits',public.finish_schedule_check(jsonb_set(pg_temp.finish_input('new_schedule_needed','How about the 14th instead?'),
+  '{result}',pg_temp.finish_input('new_schedule_needed','How about the 14th instead?')->'result'||'{"requested_schedule":" the 14th, any time ","quote_at":"2026-12-30T10:00:00Z"}')));
 RESET ROLE;
+-- 20261231003500: hover notes (only where that migration is installed).
+DO $$ DECLARE ok boolean; BEGIN
+  IF to_regclass('public.lead_new_schedule_notes') IS NOT NULL THEN
+    EXECUTE $q$SELECT source='ai' AND set_by IS NULL AND note IS NULL AND requested_schedule='the 14th, any time'
+      AND customer_quote='How about the 14th instead?' AND customer_quote_at='2026-12-30T10:00:00Z'
+      FROM public.lead_new_schedule_notes WHERE lead_id='16000000-0000-4000-8000-000000000010'$q$ INTO ok;
+    PERFORM pg_temp.check_result('AI tag records the customer''s words and the day/time read',coalesce(ok,false));
+  END IF;
+END $$;
 SELECT pg_temp.check_result('Tag moves to Customer Require New Schedule and is marked AI',(SELECT cs_tag='confirmation_sent' AND cs_tag_source='ai' FROM public.leads WHERE job_id='SCHED-TEST'));
 SELECT pg_temp.check_result('New-schedule decision changes only the tag and its AI marker',(SELECT (to_jsonb(l)-'cs_tag'-'cs_tag_source')=(o.value-'cs_tag'-'cs_tag_source') FROM public.leads l CROSS JOIN original o WHERE job_id='SCHED-TEST'));
 SELECT pg_temp.check_result('One audited AI new-schedule transition',(SELECT count(*)=1 FROM public.activity_logs WHERE action='schedule_new_schedule_tag_applied' AND user_name='AI schedule confirmation'

@@ -92,3 +92,17 @@ Business rule set on 2026-11-06, stricter than how people tagged these leads:
   value. The tag stays Customer Require New Schedule until a person changes it.
 - Frontend only: no migration or worker change. Needs CRM Publish. No Donut
   counterpart (Donut does not set lead tags).
+
+## Hover notes on "Customer Require New Schedule" (2026-12-30)
+
+- Hover, tap or keyboard on the tag (lead card, lead page) shows: the schedule wanted
+  (the saved requirement), who set the tag and when, the note, and the agreed schedule.
+  For an AI tag also the customer's words and the day/time the AI read from them.
+- "AI read" is advisory text. It never fills the saved requirement or the agreed
+  schedule. With no clear day or time it says "Day and time not stated".
+- The schedule pop-up has an optional Note. **Later** is still allowed; the card then
+  says "Not added yet", and CS, CS Admin or Admin can add it from the card.
+- Every time the tag is set, the notes start fresh. Tags set before migration
+  `20261231003500` say "Set before this update".
+- Rollout: apply `20261231003500`, then deploy `schedule-confirmation-monitor`, then
+  publish the CRM. The old worker keeps working with the new database.
