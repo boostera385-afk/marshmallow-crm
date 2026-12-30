@@ -56,6 +56,7 @@ import {
   needsFullReconcile,
 } from "@/lib/leads-sync";
 import { LEADS_INDEX_COLUMNS } from "@/lib/leads-index-columns";
+import { CARD_REFRESH_DELAY_MS, CARD_REFRESH_RETRY_MS, currentCardRow, mergeCardRows, staleCardIds, staleCardKey } from "@/lib/lead-card-rows";
 import { Plus, Search, Download, Share2, X, SlidersHorizontal, BarChart3, Puzzle, FileText, Calendar as CalendarIcon, LayoutGrid, List, MapPin, Copy, RefreshCw } from "lucide-react";
 import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { useNotepad } from "@/contexts/NotepadContext";
@@ -851,10 +852,39 @@ export default function LeadsPage() {
     void loadPagedLeadRows(ids).then(() => setPageRowsKey(pagedIdsStr));
   }, [pagedIdsStr, loading, pageRowsKey, loadPagedLeadRows]);
 
+  // An Operator's list rows already are the full card rows, and always the newest.
   const renderRows = useMemo(
-    () => paged.map((lead) => pageRows[lead.id] ?? lead),
-    [paged, pageRows],
+    () => (isLocationOnlyOperator(role) ? paged : paged.map((lead) => currentCardRow(lead, pageRows[lead.id]))),
+    [paged, pageRows, role],
   );
+
+  // A lead changed while its card stayed on screen (e.g. a search result): the
+  // newer list values show at once, and only the changed cards are read again,
+  // without the loading state.
+  const staleKey = isLocationOnlyOperator(role) ? "" : staleCardKey(paged, pageRows);
+  const [cardRefreshRetry, setCardRefreshRetry] = useState(0);
+  useEffect(() => {
+    const ids = staleCardIds(staleKey);
+    if (ids.length === 0) return;
+    let active = true;
+    let timer = setTimeout(async () => {
+      try {
+        const { data, error } = await selectWithAiTagColumn(withOperatorLocation(LEAD_LIST_COLUMNS, role), (columns) => supabase
+          .from("leads")
+          .select(columns)
+          .in("id", ids));
+        if (error) throw error;
+        setPageRows((previous) => mergeCardRows(previous, (data ?? []) as unknown as Lead[]));
+      } catch (err) {
+        console.warn("Changed lead cards could not be re-read", err);
+        if (active) timer = setTimeout(() => setCardRefreshRetry((n) => n + 1), CARD_REFRESH_RETRY_MS);
+      }
+    }, CARD_REFRESH_DELAY_MS);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [staleKey, role, cardRefreshRetry]);
 
   // Only paint once every visible lead has its full row.
   const pageRowsReady =

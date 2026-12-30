@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { formatDateTime } from "@/lib/date-time-format";
 import { csTagPillClass } from "@/lib/lead-tags";
-import { agreedScheduleText, canEditNewScheduleNote, canReadNewScheduleNote, fetchNewScheduleNote, newScheduleWanted } from "@/lib/new-schedule-note";
+import { agreedScheduleText, canEditNewScheduleNote, canReadNewScheduleNote, fetchNewScheduleNote, newScheduleWanted, scheduleLines } from "@/lib/new-schedule-note";
 import { NEW_SCHEDULE_TAG, requestScheduleRequirementPrompt } from "@/lib/schedule-requirement";
 import { CS_TAG_LABELS, type Lead } from "@/types";
 
@@ -90,13 +90,15 @@ export default function NewScheduleTag({ lead, className = "" }: Props) {
         onMouseLeave={onLeave}
         onClick={(event) => event.stopPropagation()}
         onOpenAutoFocus={(event) => event.preventDefault()}
+        // Solid, unlike the default glass popover: the card's buttons behind it made the notes hard to read.
+        style={{ background: "hsl(var(--popover))" }}
         className="z-[130] w-80 max-w-[calc(100vw-24px)] space-y-3 rounded-2xl p-4 text-left"
         aria-label="New schedule notes"
       >
         <p className="text-[13px] font-semibold text-foreground">{label}</p>
         <dl className="space-y-2.5">
           <Row label="New schedule wanted">
-            {wanted.value ? <span className="font-semibold">{wanted.value}</span> : "Not added yet"}
+            {wanted.value ? scheduleLines(wanted.value).map((line) => <span key={line} className="block font-semibold">{line}</span>) : "Not added yet"}
             {wanted.earlier && <span className="block text-[11px] text-muted-foreground">Saved before this tag was set. Check it is the new one.</span>}
           </Row>
           {isLoading && (

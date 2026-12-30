@@ -36,6 +36,8 @@ const state = vi.hoisted(() => ({
   metadataRows: {} as Record<string, Record<string, unknown>[]>,
   metadataErrors: {} as Record<string, { message: string; code?: string }>,
   statusesLoaded: true,
+  cardRows: {} as Record<string, Record<string, unknown>>,
+  cardError: null as null | { message: string },
 }));
 
 const has = (read: Read, method: string, first?: unknown) =>
@@ -79,7 +81,8 @@ function respond(read: Read) {
   // Card hydration: the full row for each lead on screen.
   const byIds = read.calls.find((c) => c.method === "in" && c.args[0] === "id");
   if (read.table === "leads" && byIds) {
-    return Promise.resolve({ data: (byIds.args[1] as string[]).map((id) => ({ id, status: "new", created_at: "2026-11-01T00:00:00.000Z" })), error: null });
+    if (state.cardError) return Promise.resolve({ data: null, error: state.cardError });
+    return Promise.resolve({ data: (byIds.args[1] as string[]).map((id) => ({ id, status: "new", created_at: "2026-11-01T00:00:00.000Z", ...state.cardRows[id] })), error: null });
   }
   // A plain Operator's RESTRICTIVE policy denies direct `leads` reads — every
   // read above is unreachable for that role in the real app. This simulates
@@ -158,7 +161,7 @@ vi.mock("@/components/leads/LeadCard", () => ({ default: function Card({ lead, i
     if (initialPhotoPaths === undefined) void Promise.resolve(supabase.from("lead_photos").select("photo_url").eq("lead_id", lead.id).order("created_at", { ascending: true }));
     if (initialPendingCancellationRequest === undefined) void Promise.resolve(supabase.from("lead_cancellation_requests").select("*").eq("lead_id", lead.id).eq("status", "pending"));
   }, [lead.id, initialHasNotes, initialPhotoCount, initialPhotoPaths, initialPendingCancellationRequest]);
-  return <div data-testid="lead-card" data-photo-count={initialPhotoCount} data-has-notes={initialHasNotes?.general} data-pending-quote={pendingQuoteApproval}>{lead.id}</div>;
+  return <div data-testid="lead-card" data-photo-count={initialPhotoCount} data-has-notes={initialHasNotes?.general} data-pending-quote={pendingQuoteApproval} data-status={lead.status} data-tag={lead.cs_tag ?? ""} data-amount={lead.amount ?? ""}>{lead.id}</div>;
 } }));
 vi.mock("@/components/leads/OprLeadCard", () => ({ default: () => null }));
 // First-contact icons load through TanStack Query; the page's own read counts are tested here.
@@ -202,6 +205,8 @@ beforeEach(() => {
   state.metadataRows = {};
   state.metadataErrors = {};
   state.statusesLoaded = true;
+  state.cardRows = {};
+  state.cardError = null;
   vi.mocked(subscribeToLeadChanges).mockClear();
   localStorage.removeItem("leadsViewMode");
   Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
@@ -643,5 +648,72 @@ describe("Leads page search ignores pasted spaces", () => {
     await mount();
     await typeSearch("   ");
     expect(shownIds().sort()).toEqual(["lead-1", "lead-2"]);
+  });
+});
+
+describe("cards follow their lead while it stays on screen", () => {
+  const T0 = "2026-11-10T11:58:00.000Z";
+  const T1 = "2026-11-10T12:01:00.000Z";
+  const cardReads = () => state.reads.filter((r) => r.table === "leads" && has(r, "in", "id"));
+  const card = (id: string) => screen.getAllByTestId("lead-card").find((el) => el.textContent === id)!;
+  const start = async () => {
+    state.cache = freshCache();
+    state.cardRows = {
+      "lead-1": { updated_at: T0, cs_tag: "confirmation_sent", amount: 100 },
+      "lead-2": { updated_at: "2026-11-10T11:30:00.000Z" },
+    };
+    await mount();
+    await advance(1000);
+    expect(cardReads()).toHaveLength(1);
+    expect(card("lead-1").dataset).toMatchObject({ status: "new", tag: "confirmation_sent", amount: "100" });
+  };
+  const emit = (row: Record<string, unknown>) => act(async () => {
+    vi.mocked(subscribeToLeadChanges).mock.calls.at(-1)![0]({ eventType: "UPDATE", new: row, old: { id: row.id } } as never);
+  });
+
+  it("shows a new status and cleared tag at once, then re-reads only that card", async () => {
+    await start();
+    state.cardRows["lead-1"] = { status: "cancelled", updated_at: T1, cs_tag: null, amount: 250 };
+    await emit({ id: "lead-1", status: "cancelled", cs_tag: null, updated_at: T1 });
+    expect(card("lead-1").dataset).toMatchObject({ status: "cancelled", tag: "", amount: "100" });
+    expect(cardReads()).toHaveLength(1);
+    await advance(300);
+    expect(card("lead-1").dataset.amount).toBe("250");
+    expect(cardReads()).toHaveLength(2);
+    expect(cardReads()[1].calls.find((c) => c.method === "in")!.args[1]).toEqual(["lead-1"]);
+    await advance(5000);
+    expect(cardReads()).toHaveLength(2); // current again: nothing more to read
+  });
+
+  it("updates from the delta read too, when realtime misses the change", async () => {
+    await start();
+    state.cardRows["lead-1"] = { status: "cancelled", updated_at: T1, cs_tag: null };
+    state.deltaRows = [{ id: "lead-1", status: "cancelled", cs_tag: null, created_at: "2026-11-01T00:00:00.000Z", updated_at: T1 }];
+    await advance(61_000);
+    expect(card("lead-1").dataset).toMatchObject({ status: "cancelled", tag: "" });
+  });
+
+  it("reads a burst of changes in one request", async () => {
+    await start();
+    state.cardRows["lead-1"] = { updated_at: T1 };
+    state.cardRows["lead-2"] = { updated_at: T1 };
+    await emit({ id: "lead-1", updated_at: T1 });
+    await emit({ id: "lead-2", updated_at: T1 });
+    await advance(1000);
+    expect(cardReads()).toHaveLength(2);
+    expect(cardReads()[1].calls.find((c) => c.method === "in")!.args[1]).toHaveLength(2);
+  });
+
+  it("keeps the new status on screen when the re-read fails, and retries", async () => {
+    await start();
+    state.cardError = { message: "offline" };
+    await emit({ id: "lead-1", status: "cancelled", cs_tag: null, updated_at: T1 });
+    await advance(300);
+    expect(card("lead-1").dataset.status).toBe("cancelled");
+    state.cardError = null;
+    state.cardRows["lead-1"] = { status: "cancelled", updated_at: T1, cs_tag: null, amount: 250 };
+    await advance(31_000); // the retry is due
+    await advance(300); // and re-reads after the usual short wait
+    expect(card("lead-1").dataset.amount).toBe("250");
   });
 });

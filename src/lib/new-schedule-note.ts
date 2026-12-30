@@ -53,6 +53,11 @@ export function newScheduleWanted(requirement: string | null | undefined, note: 
   return { value, earlier: Boolean(value && note && value === note.requirement_at_set?.trim()) };
 }
 
+/** The dates to show, one per entry (the picker saves one per line), without repeats. */
+export function scheduleLines(value: string | null | undefined): string[] {
+  return [...new Set((value ?? "").split("\n").map((line) => line.trim()).filter(Boolean))];
+}
+
 /** The agreed appointment, e.g. "Sat, Jan 2, 2027 · 9:00 AM – 11:00 AM"; null without a date. */
 export function agreedScheduleText(lead: { scheduled_date?: string | null; scheduled_time_start?: string | null; scheduled_time_end?: string | null }): string | null {
   const [year, month, day] = (lead.scheduled_date ?? "").slice(0, 10).split("-").map(Number);
