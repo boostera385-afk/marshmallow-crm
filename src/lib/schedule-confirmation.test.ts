@@ -94,7 +94,7 @@ describe("AI decision", () => {
     const body = JSON.parse(fetcher.mock.calls[0][1].body);
     expect(body.model).toBe("gpt-4o-mini");
     // The model must reason before it decides, and cite items rather than retype words.
-    expect(body.response_format.json_schema.schema.required).toEqual(["analysis", "our_proposal_item", "customer_changed_time", "change_items", "confirmed", "confirming_items", "reason"]);
+    expect(body.response_format.json_schema.schema.required).toEqual(["analysis", "our_proposal_item", "customer_changed_time", "change_items", "confirmed", "confirming_items", "reason", "requested_schedule"]);
     const sent = JSON.parse(body.messages[1].content);
     expect(sent.CONVERSATION).toHaveLength(4);
     expect(sent.CONVERSATION.map((item: { id: number }) => item.id)).toEqual([0, 1, 2, 3]);
@@ -144,8 +144,23 @@ describe("AI decision", () => {
       "needs a new schedule when the customer names or asks for their own time: %s", async (text) => {
         const fetcher = vi.fn().mockResolvedValue(changed([1]));
         expect(await assessScheduleCandidate({ ...job, messages: [proposal, reply(text)] }, "synthetic", fetcher))
-          .toEqual({ decision: "new_schedule_needed", reason: "Customer asked for another time.", quote: text });
+          .toEqual({ decision: "new_schedule_needed", reason: "Customer asked for another time.", quote: text, quote_at: "2026-11-30T11:05:00Z" });
       });
+    it("adds the day and time the customer asked for, as optional text that never blocks the decision", async () => {
+      const run = (requested_schedule: unknown) => assessScheduleCandidate({ ...job, messages: [proposal, reply("Saturday 9 to 11 please")] }, "synthetic", vi.fn().mockResolvedValue(changed([1], { requested_schedule })));
+      expect(await run("  Saturday,\n 9-11 AM ")).toMatchObject({ decision: "new_schedule_needed", requested_schedule: "Saturday, 9-11 AM", quote_at: "2026-11-30T11:05:00Z" });
+      expect((await run("x".repeat(400))).requested_schedule).toHaveLength(120);
+      for (const odd of ["", "   ", undefined, null, 7, { day: "Sat" }]) {
+        const result = await run(odd);
+        expect(result.decision).toBe("new_schedule_needed");
+        expect(result).not.toHaveProperty("requested_schedule");
+      }
+    });
+    it("does not attach a requested time to a confirmation", async () => {
+      const fetcher = vi.fn().mockResolvedValue(answer({ requested_schedule: "Friday 9-11" }));
+      expect(await assessScheduleCandidate({ ...job, messages: [proposal, reply("Yes, works")] }, "synthetic", fetcher))
+        .toEqual({ decision: "confirmed", reason: "Agreed.", quote: "Yes, works" });
+    });
     // Scenario F — a limit or preference inside our window is still a change.
     it.each(["Ok . I should be free by 11:00.", "If you can be at my house at 9am then yes", "Yes we are waiting. Earlier would be better"])(
       "needs a new schedule when the customer narrows or conditions our window: %s", async (text) => {

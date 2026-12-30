@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getDefaultVisibleStatuses } from "@/lib/access";
-import { ALL_LEAD_STATUSES, STATUS_LABELS, canChangeStatus } from "@/lib/constants";
+import { ALL_LEAD_STATUSES, STATUS_LABELS, canChangeStatus, canSaveLeadStatus, viewOnlyStatus } from "@/lib/constants";
+import { statusStage } from "@/lib/lead-department-analytics";
 import { LEAD_STATUS_CONFIG } from "@/types";
 
 describe("payment outcome status choices", () => {
@@ -48,5 +49,37 @@ describe("quote updated status", () => {
     for (const role of ["customer_service", "opr", "opr_admin", null]) {
       expect(canChangeStatus(role, "quote_updated")).toBe(false);
     }
+  });
+});
+
+describe("quote approved - awaiting status", () => {
+  const status = "quote_approved_awaiting" as const;
+
+  it("is a real status with the requested name everywhere", () => {
+    expect(ALL_LEAD_STATUSES.indexOf(status)).toBe(ALL_LEAD_STATUSES.indexOf("post_visit_quote_sent_waiting") + 1);
+    expect(STATUS_LABELS[status]).toBe("Quote Approved – Awaiting");
+    expect(LEAD_STATUS_CONFIG[status].label).toBe("Quote Approved – Awaiting");
+    expect(statusStage(status)).toBe("booked");
+  });
+
+  it("is set by Admin, CS Admin and CS only", () => {
+    for (const role of ["admin", "cs_admin", "customer_service"]) expect(canChangeStatus(role, status)).toBe(true);
+    for (const role of ["processor", "opr", "opr_admin", null]) expect(canChangeStatus(role, status)).toBe(false);
+  });
+
+  it("is seen by the office and Processors, not by Operators", () => {
+    for (const role of ["admin", "cs_admin", "customer_service", "processor"] as const) expect(getDefaultVisibleStatuses(role).has(status)).toBe(true);
+    for (const role of ["opr", "opr_admin"] as const) expect(getDefaultVisibleStatuses(role).has(status)).toBe(false);
+  });
+
+  it("lets a Processor save other details on such a lead, but not move a lead into it", () => {
+    expect(canSaveLeadStatus("processor", status, status)).toBe(true);
+    expect(canSaveLeadStatus("processor", status, "scheduled")).toBe(false);
+    expect(canSaveLeadStatus("processor", "scheduled", status)).toBe(true);
+    expect(canSaveLeadStatus("opr", status, status)).toBe(false);
+    expect(viewOnlyStatus("processor", status)).toBe(status);
+    expect(viewOnlyStatus("customer_service", status)).toBeNull();
+    // Unchanged for every other status.
+    expect(canSaveLeadStatus("processor", "quote_sent_waiting", "quote_sent_waiting")).toBe(false);
   });
 });

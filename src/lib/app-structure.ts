@@ -203,8 +203,8 @@ export const LEAD_JOURNEY: JourneyStep[] = [
   {
     title: "4. Quote",
     who: "CS asks; Admin / CS Admin approve; Quotation Masters send",
-    description: "Quote approval request, then Quote Pending to Send, then Quote Updated (pinned for the requester) and Quote Sent - Waiting.",
-    statuses: ["needs_quote", "tech_making_quote", "pending_to_send", "quote_updated", "quote_sent_waiting"],
+    description: "Quote approval request, then Quote Pending to Send, then Quote Updated (pinned for the requester) and Quote Sent - Waiting. After a visit: Post Visit-Quote Sent-Waiting, then CS clicks Quote Approved and the job waits in Quote Approved – Awaiting to be scheduled.",
+    statuses: ["needs_quote", "tech_making_quote", "pending_to_send", "quote_updated", "quote_sent_waiting", "post_visit_quote_sent_waiting", "quote_approved_awaiting"],
     edgeFunctions: [],
   },
   {

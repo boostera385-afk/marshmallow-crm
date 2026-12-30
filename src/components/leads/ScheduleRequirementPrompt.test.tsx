@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   role: "customer_service", user: { id: "cs-1", email: "cs@example.invalid" },
-  lead: null as null | Record<string, unknown>, filters: [] as Array<[string, unknown]>, save: vi.fn(),
+  lead: null as null | Record<string, unknown>, filters: [] as Array<[string, unknown]>, save: vi.fn(), saveNote: vi.fn(), toastError: vi.fn(),
 }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: state.user, role: state.role, profile: { full_name: "Sam CS" } }) }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -15,12 +15,18 @@ vi.mock("@/lib/schedule-requirement", async () => {
   const actual = await vi.importActual<typeof import("@/lib/schedule-requirement")>("@/lib/schedule-requirement");
   return { ...actual, saveScheduleRequirement: state.save };
 });
+vi.mock("@/lib/new-schedule-note", async (original) => ({ ...(await original<object>()), saveNewScheduleNote: state.saveNote }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: state.toastError } }));
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { requestScheduleRequirementPrompt } from "@/lib/schedule-requirement";
-import ScheduleRequirementPrompt from "./ScheduleRequirementPrompt";
+import Prompt from "./ScheduleRequirementPrompt";
+
+const ScheduleRequirementPrompt = () => <QueryClientProvider client={new QueryClient()}><Prompt /></QueryClientProvider>;
 
 const lead = { id: "lead-1", job_id: "LD-SYN1", customer_name: "Jane Sample", customer_schedule_requirements: "Fri 11/13 9am-11am", created_by: "cs-1", assigned_cs: null };
 beforeEach(() => {
   state.role = "customer_service"; state.lead = { ...lead }; state.filters = [];
+  state.saveNote.mockReset().mockResolvedValue(undefined); state.toastError.mockReset();
   state.save.mockReset().mockResolvedValue({ ok: true, value: "Sat 11/14 1pm-3pm" });
 });
 afterEach(cleanup);
@@ -91,4 +97,47 @@ it("keeps the prompt open and unsaved when the save fails", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Save" }));
   await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
   expect(screen.getByText("Customer requires a new schedule")).toBeInTheDocument();
+});
+
+const openManual = async (extra: object = {}) => {
+  render(<ScheduleRequirementPrompt />);
+  act(() => requestScheduleRequirementPrompt({ key: "n", source: "manual", leadId: "lead-1", ...extra }));
+  await screen.findByText("Customer requires a new schedule");
+};
+
+it("saves a typed note after the schedule", async () => {
+  await openManual();
+  fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "Only after 5 PM" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(state.saveNote).toHaveBeenCalledWith("lead-1", "Only after 5 PM"));
+  await waitFor(() => expect(screen.queryByText("Customer requires a new schedule")).toBeNull());
+});
+
+it("does not write an untouched note, so a colleague's note is never replaced", async () => {
+  await openManual({ initialNote: "Existing note" });
+  expect(screen.getByLabelText("Note (optional)")).toHaveValue("Existing note");
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.queryByText("Customer requires a new schedule")).toBeNull());
+  expect(state.saveNote).not.toHaveBeenCalled();
+});
+
+it("reports a failed note separately and keeps the typed text", async () => {
+  state.saveNote.mockRejectedValue(new Error("The schedule was saved, but the note was not."));
+  await openManual();
+  fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "Keep me" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(state.toastError).toHaveBeenCalledWith("The schedule was saved, but the note was not."));
+  expect(screen.getByLabelText("Note (optional)")).toHaveValue("Keep me");
+});
+
+it("does not write the note when the schedule save fails, and hides the box when notes cannot be saved", async () => {
+  state.save.mockResolvedValue({ ok: false, value: null });
+  await openManual();
+  fireEvent.change(screen.getByLabelText("Note (optional)"), { target: { value: "x" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(state.save).toHaveBeenCalledOnce());
+  expect(state.saveNote).not.toHaveBeenCalled();
+  cleanup();
+  await openManual({ key: "old", withoutNote: true });
+  expect(screen.queryByLabelText("Note (optional)")).toBeNull();
 });

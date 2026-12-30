@@ -22,7 +22,7 @@
 <img src="https://img.shields.io/badge/migrations-223-2563EB?style=for-the-badge&logo=supabase&logoColor=white" alt="223 migrations"/>
 <img src="https://img.shields.io/badge/unit_tests-111_files%20%C2%B7%201088_passing-16A34A?style=for-the-badge&logo=vitest&logoColor=white" alt="1088 tests passing"/>
 <img src="https://img.shields.io/badge/db_harnesses-39_SQL-CFA874?style=for-the-badge&logo=postgresql&logoColor=white" alt="SQL harnesses"/>
-<img src="https://img.shields.io/badge/lead_statuses-25-9333EA?style=for-the-badge&logo=postgresql&logoColor=white" alt="25 lead statuses"/>
+<img src="https://img.shields.io/badge/lead_statuses-27-9333EA?style=for-the-badge&logo=postgresql&logoColor=white" alt="27 lead statuses"/>
 
 </div>
 
@@ -184,7 +184,7 @@ and is overridable per user through `lead_status_visibility`. *Change access*
 
 Alongside the main path: `partial_paid`, `cancelled`, `cancellation_requested`,
 `needs_reschedule`, `post_visit_confirmation`, `activate_customer`,
-`post_visit_quote_sent_waiting`, `quote_sent_need_follow_up`, `waiting_customer_response`,
+`post_visit_quote_sent_waiting`, `quote_approved_awaiting`, `quote_sent_need_follow_up`, `waiting_customer_response`,
 `quote_change`, `scammed`, `pending_to_send`, `quote_updated`.
 
 Terminal rule enforced by trigger `enforce_paid_status_rules`: once a lead is `paid` it

@@ -61,6 +61,10 @@ export interface ScheduleRequirementPromptRequest {
   customerName?: string | null;
   initialValue?: string | null;
   customerSaid?: string | null;
+  /** The note already saved for the current tag, when editing it from the hover card. */
+  initialNote?: string | null;
+  /** The tag was set before notes were recorded, so there is nowhere to save one. */
+  withoutNote?: boolean;
 }
 export const SCHEDULE_REQUIREMENT_PROMPT = "lead-schedule-requirement-prompt";
 

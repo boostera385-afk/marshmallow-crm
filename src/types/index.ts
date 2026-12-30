@@ -17,6 +17,7 @@ export type LeadStatus =
   | 'urgent_job'
   | 'quote_sent_waiting'
   | 'post_visit_quote_sent_waiting'
+  | 'quote_approved_awaiting'
   | 'post_visit_confirmation'
   | 'activate_customer'
   | 'quote_sent_need_follow_up'
@@ -45,6 +46,7 @@ export const LEAD_STATUS_CONFIG: Record<LeadStatus, { label: string }> = {
   urgent_job: { label: 'Urgent Job' },
   quote_sent_waiting: { label: 'Quote Sent - Waiting' },
   post_visit_quote_sent_waiting: { label: 'Post Visit-Quote Sent-Waiting' },
+  quote_approved_awaiting: { label: 'Quote Approved – Awaiting' },
   post_visit_confirmation: { label: 'Post Visit Confirmation' },
   activate_customer: { label: 'Activate Customer' },
   quote_sent_need_follow_up: { label: 'Quote Sent - Need Follow Up' },

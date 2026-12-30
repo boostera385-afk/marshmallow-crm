@@ -16,6 +16,12 @@ Format per entry:
 
 ## Unreleased
 <!-- Staged on main / preview but not yet Published to users. Move to a dated entry on Publish. -->
+- Quote Approved – Awaiting (2026-12-30): new status for jobs whose quote was approved after the
+  technician's visit. CS, CS Admin and Admin set it with one **Quote Approved** button. Donut 1.8.3 shows
+  it. Migration `20261231003400` **awaiting application**; `google-sheets-sync` **awaiting deployment**.
+- Customer Require New Schedule notes (2026-12-30): hovering over the tag shows the date and time the
+  customer wants, who (or AI) set it and when, a note, and the customer's words. Migration
+  `20261231003500` **awaiting application**; `schedule-confirmation-monitor` **awaiting deployment**.
 - Payment method and visible paid amount (2026-12-26): Paid / Partial Paid now records how the
   technician paid (Zelle, Venmo, Cash App or Other; record only, no money is sent). The amount and
   method show on the lead card, lead page, drawer and payment queue. The paid amount is read-only

@@ -5,10 +5,11 @@ import { useAuth } from "@/contexts/AuthContext";
 import { isOperatorRole } from "@/lib/access";
 import { getAssignableLeadTags } from "@/lib/lead-tags";
 import { saveLeadTag } from "@/lib/lead-tag-actions";
-import { promptsForNewSchedule, requestScheduleRequirementPrompt } from "@/lib/schedule-requirement";
+import { NEW_SCHEDULE_TAG, promptsForNewSchedule, requestScheduleRequirementPrompt } from "@/lib/schedule-requirement";
 import { CS_TAG_LABELS, type CsTag, type Lead } from "@/types";
 import BookingDateTimeDialog, { formatBookingCompact, isBookingExpired } from "./BookingDateTimeDialog";
 import AiTagBadge from "./AiTagBadge";
+import NewScheduleTag from "./NewScheduleTag";
 
 interface Props {
   lead: Lead;
@@ -91,6 +92,7 @@ export default function LeadTagControl({ lead, onSaved, className }: Props) {
         </SelectContent>
       </Select>
 
+      {currentTag === NEW_SCHEDULE_TAG && !isOpr && <NewScheduleTag lead={lead} className="mr-1.5 mt-2" />}
       <AiTagBadge lead={lead} className="mt-2" />
 
       {currentTag === "booked" && lead.booked_at && (

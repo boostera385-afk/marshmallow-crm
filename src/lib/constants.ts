@@ -7,6 +7,7 @@ export const STATUS_LABELS: Record<LeadStatus, string> = {
   urgent_job: "Urgent Job",
   quote_sent_waiting: "Quote Sent - Waiting",
   post_visit_quote_sent_waiting: "Post Visit-Quote Sent-Waiting",
+  quote_approved_awaiting: "Quote Approved – Awaiting",
   post_visit_confirmation: "Post Visit Confirmation",
   activate_customer: "Activate Customer",
   quote_sent_need_follow_up: "Quote Sent - Need Follow Up",
@@ -38,6 +39,7 @@ export const ALL_LEAD_STATUSES: LeadStatus[] = [
   "urgent_job",
   "quote_sent_waiting",
   "post_visit_quote_sent_waiting",
+  "quote_approved_awaiting",
   "post_visit_confirmation",
   "activate_customer",
   "quote_sent_need_follow_up",
@@ -101,6 +103,7 @@ const TAG_ELIGIBLE_STATUSES: Partial<Record<LeadStatus, true>> = {
   urgent_job: true,
   quote_sent_waiting: true,
   post_visit_quote_sent_waiting: true,
+  quote_approved_awaiting: true,
   post_visit_confirmation: true,
   activate_customer: true,
   quote_sent_need_follow_up: true,
@@ -180,6 +183,7 @@ const STATUS_CHANGE_ACCESS: Record<AppRole, LeadStatus[]> = {
     "needs_reschedule",
     "cancelled",
     "pending_to_send",
+    "quote_approved_awaiting",
     "post_visit_confirmation",
   ],
   processor: [
@@ -210,6 +214,7 @@ const STATUS_CHANGE_ACCESS: Record<AppRole, LeadStatus[]> = {
     "waiting_complete_details",
     "quote_sent_waiting",
     "post_visit_quote_sent_waiting",
+    "quote_approved_awaiting",
     "post_visit_confirmation",
     "activate_customer",
     "quote_sent_need_follow_up",
@@ -236,4 +241,18 @@ export function getChangeableStatuses(role?: string | null): LeadStatus[] {
 
 export function canChangeStatus(role: string | null | undefined, status: LeadStatus): boolean {
   return getChangeableStatuses(role).includes(status);
+}
+
+/**
+ * The lead's current status when this role can read and work on the lead but not set that
+ * status: Processors schedule a Quote Approved - Awaiting job, only CS / CS Admin / Admin
+ * approve it. Pickers show it as "view only" so the current status is never blank.
+ */
+export function viewOnlyStatus(role: string | null | undefined, status: string | null | undefined): LeadStatus | null {
+  return role === "processor" && status === "quote_approved_awaiting" ? status : null;
+}
+
+/** Saving a lead's other details: the role may set the status, or leaves a view-only one as it was. */
+export function canSaveLeadStatus(role: string | null | undefined, status: LeadStatus, savedStatus: string | null | undefined): boolean {
+  return canChangeStatus(role, status) || (status === savedStatus && viewOnlyStatus(role, status) !== null);
 }
