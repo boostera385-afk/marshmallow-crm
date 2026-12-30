@@ -104,5 +104,6 @@ Business rule set on 2026-11-06, stricter than how people tagged these leads:
   says "Not added yet", and CS, CS Admin or Admin can add it from the card.
 - Every time the tag is set, the notes start fresh. Tags set before migration
   `20261231003500` say "Set before this update".
-- Rollout: apply `20261231003500`, then deploy `schedule-confirmation-monitor`, then
-  publish the CRM. The old worker keeps working with the new database.
+- Rolled out 2026-12-30: `20261231003500` applied, `schedule-confirmation-monitor` v28
+  deployed, CRM published. Still to confirm: the first tag the AI sets from a real chat
+  shows "Set by AI", "AI read" and "Customer said".

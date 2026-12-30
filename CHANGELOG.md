@@ -21,10 +21,10 @@ Format per entry:
   hover notes show each date on its own line, without repeats, on a solid background.
 - Quote Approved – Awaiting (2026-12-30): new status for jobs whose quote was approved after the
   technician's visit. CS, CS Admin and Admin set it with one **Quote Approved** button. Donut 1.8.3 shows
-  it. Migration `20261231003400` **awaiting application**; `google-sheets-sync` **awaiting deployment**.
+  it. Migration `20261231003400` applied and `google-sheets-sync` deployed 2026-12-30.
 - Customer Require New Schedule notes (2026-12-30): hovering over the tag shows the date and time the
   customer wants, who (or AI) set it and when, a note, and the customer's words. Migration
-  `20261231003500` **awaiting application**; `schedule-confirmation-monitor` **awaiting deployment**.
+  `20261231003500` applied and `schedule-confirmation-monitor` deployed 2026-12-30.
 - Payment method and visible paid amount (2026-12-26): Paid / Partial Paid now records how the
   technician paid (Zelle, Venmo, Cash App or Other; record only, no money is sent). The amount and
   method show on the lead card, lead page, drawer and payment queue. The paid amount is read-only

@@ -22,8 +22,7 @@ export interface NewScheduleNote {
 
 export const NEW_SCHEDULE_NOTE_MAX = 500;
 const COLUMNS = "source, set_by_name, set_at, requirement_at_set, note, note_by_name, note_at, customer_quote, customer_quote_at, requested_schedule";
-// Not in the generated types until migration 20261231003500 is applied and they are regenerated.
-const notesTable = () => supabase.from("lead_new_schedule_notes" as never);
+const notesTable = () => supabase.from("lead_new_schedule_notes");
 
 export const canReadNewScheduleNote = (role: AppRole | null | undefined) => Boolean(role) && !isOperatorRole(role);
 /** The roles that can set the tag can add its date, time and note. */
@@ -33,13 +32,13 @@ export const canEditNewScheduleNote = (role: AppRole | null | undefined) => canA
 export async function fetchNewScheduleNote(leadId: string): Promise<NewScheduleNote | null> {
   const { data, error } = await notesTable().select(COLUMNS).eq("lead_id", leadId).maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as unknown as NewScheduleNote | null) ?? null;
+  return data as NewScheduleNote | null;
 }
 
 /** Saves the note; the database stamps who wrote it and when. */
 export async function saveNewScheduleNote(leadId: string, note: string): Promise<void> {
-  const { data, error } = await notesTable().update({ note: note.trim() || null } as never).eq("lead_id", leadId).select("lead_id");
-  if (error || !(data as unknown[] | null)?.length) {
+  const { data, error } = await notesTable().update({ note: note.trim() || null }).eq("lead_id", leadId).select("lead_id");
+  if (error || !data?.length) {
     throw new Error("The schedule was saved, but the note was not. Try again, or refresh to check the lead still has the tag.");
   }
 }

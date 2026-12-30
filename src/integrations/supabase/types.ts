@@ -959,6 +959,63 @@ export type Database = {
           },
         ]
       }
+      lead_new_schedule_notes: {
+        Row: {
+          customer_quote: string | null
+          customer_quote_at: string | null
+          lead_id: string
+          note: string | null
+          note_at: string | null
+          note_by: string | null
+          note_by_name: string | null
+          requested_schedule: string | null
+          requirement_at_set: string | null
+          set_at: string
+          set_by: string | null
+          set_by_name: string | null
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          customer_quote?: string | null
+          customer_quote_at?: string | null
+          lead_id: string
+          note?: string | null
+          note_at?: string | null
+          note_by?: string | null
+          note_by_name?: string | null
+          requested_schedule?: string | null
+          requirement_at_set?: string | null
+          set_at?: string
+          set_by?: string | null
+          set_by_name?: string | null
+          source: string
+        }
+        Update: {
+          customer_quote?: string | null
+          customer_quote_at?: string | null
+          lead_id?: string
+          note?: string | null
+          note_at?: string | null
+          note_by?: string | null
+          note_by_name?: string | null
+          requested_schedule?: string | null
+          requirement_at_set?: string | null
+          set_at?: string
+          set_by?: string | null
+          set_by_name?: string | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_new_schedule_notes_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: true
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lead_note_reactions: {
         Row: {
           created_at: string
