@@ -11,7 +11,7 @@ import { useIsLastMessageFromCustomer } from "@/hooks/useIsLastMessageFromCustom
 import { expandStateAbbreviation } from "@/lib/utils";
 import { openLeadFromClick } from "@/lib/lead-navigation";
 import { requestQuoteApproval } from "@/lib/quote-approval-requests";
-import { Lead, LeadStatus, STATUS_LABELS, getChangeableStatuses, canChangeStatus } from "@/lib/constants";
+import { Lead, LeadStatus, STATUS_LABELS, getChangeableStatuses, canChangeStatus, viewOnlyStatus } from "@/lib/constants";
 import { CS_TAG_LABELS, type CsTag } from "@/types";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -90,6 +90,7 @@ import { getAssignableLeadTags, isQuotationMaster, csTagPillClass } from "@/lib/
 import { countTechs } from "@/lib/lead-techs";
 import { saveLeadTag } from "@/lib/lead-tag-actions";
 import AiTagBadge from "@/components/leads/AiTagBadge";
+import QuoteApprovedButton from "@/components/leads/QuoteApprovedButton";
 import AiStatusBadge from "@/components/leads/AiStatusBadge";
 import { canSeeTechDetails, isOperatorRole } from "@/lib/access";
 import { operatorQuoteSummary } from "@/lib/operator-quote";
@@ -1982,6 +1983,7 @@ function LeadCard({
               <Select value={lead.status} onValueChange={handleStatusChange} disabled={changingStatus || isPaid || isOpr}>
                 <SelectTrigger
                   className={`crm-lead-card-inner h-10 flex-1 rounded-[16px] text-[12px] font-medium shadow-[0_18px_28px_-24px_rgba(59,130,246,0.16)] ${
+            <QuoteApprovedButton lead={lead} onApproved={onRefresh} className="mb-2.5" />
                     isPaid || isOpr ? "cursor-not-allowed opacity-60" : ""
                   }`}
                 >
@@ -1992,6 +1994,11 @@ function LeadCard({
                     <SelectItem key={s} value={s} className="text-[12px]">
                       {STATUS_LABELS[s as LeadStatus]}
                     </SelectItem>
+                  {viewOnlyStatus(role, lead.status) && (
+                    <SelectItem value={lead.status} disabled className="text-[12px]">
+                      {STATUS_LABELS[lead.status as LeadStatus]} (view only)
+                    </SelectItem>
+                  )}
                   ))}
                 </SelectContent>
               </Select>

@@ -8,6 +8,7 @@ globalThis.DonutLeadStatus = (() => {
     urgent_job: "Urgent Job",
     quote_sent_waiting: "Quote Sent - Waiting",
     post_visit_quote_sent_waiting: "Post Visit-Quote Sent-Waiting",
+    quote_approved_awaiting: "Quote Approved – Awaiting",
     post_visit_confirmation: "Post Visit Confirmation",
     activate_customer: "Activate Customer",
     quote_sent_need_follow_up: "Quote Sent - Need Follow Up",
@@ -36,7 +37,7 @@ globalThis.DonutLeadStatus = (() => {
   const GROUPS = {
     urgent: ["urgent_job", "need_tech"],
     quote: ["pending_to_send", "quote_updated", "needs_quote", "tech_making_quote", "quote_change"],
-    waiting: ["quote_sent_waiting", "quote_sent_need_follow_up", "post_visit_quote_sent_waiting", "waiting_customer_response", "waiting_complete_details", "post_visit_confirmation", "activate_customer"],
+    waiting: ["quote_sent_waiting", "quote_sent_need_follow_up", "post_visit_quote_sent_waiting", "waiting_customer_response", "waiting_complete_details", "quote_approved_awaiting", "post_visit_confirmation", "activate_customer"],
     scheduled: ["scheduled", "tech_conversate_cx", "needs_reschedule"],
     progress: ["job_in_progress"],
     payment: ["payment_pending", "payment_requested", "partial_paid"],

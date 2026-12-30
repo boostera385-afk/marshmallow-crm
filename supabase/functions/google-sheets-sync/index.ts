@@ -28,6 +28,7 @@ const STATUS_LABELS: Record<string, string> = {
   urgent_job: "Urgent Job",
   quote_sent_waiting: "Quote Sent - Waiting",
   post_visit_quote_sent_waiting: "Post Visit-Quote Sent-Waiting",
+  quote_approved_awaiting: "Quote Approved – Awaiting",
   post_visit_confirmation: "Post Visit Confirmation",
   activate_customer: "Activate Customer",
   quote_sent_need_follow_up: "Quote Sent - Need Follow Up",

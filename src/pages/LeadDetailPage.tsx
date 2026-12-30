@@ -57,7 +57,7 @@ import NoteThread from "@/components/leads/NoteThread";
 import NearbyAreasList, { type NearbyAreasData } from "@/components/leads/NearbyAreasList";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { LEAD_STATUS_CONFIG, type Lead, type LeadStatus, type LeadCancellationRequest } from "@/types";
-import { getChangeableStatuses, canChangeStatus } from "@/lib/constants";
+import { getChangeableStatuses, canSaveLeadStatus, viewOnlyStatus } from "@/lib/constants";
 import { optimizeImageForUpload } from "@/lib/image-upload";
 import { updateLeadById } from "@/lib/lead-updates";
 import { requestQuoteApproval } from "@/lib/quote-approval-requests";
@@ -72,6 +72,7 @@ import { geocodeAndPersistLeadAddress } from "@/lib/lead-address-geocoding";
 import CancelledStatusBadge from "@/components/leads/CancelledStatusBadge";
 import NearbyUrgentLeads from "@/components/leads/NearbyUrgentLeads";
 import LeadTagControl from "@/components/leads/LeadTagControl";
+import QuoteApprovedButton from "@/components/leads/QuoteApprovedButton";
 import { useNearbyUrgentLeads } from "@/hooks/useNearbyUrgentLeads";
 import { canSeeTechDetails, isOperatorRole } from "@/lib/access";
 import CancellationRequestSheet from "@/components/leads/CancellationRequestSheet";
@@ -789,7 +790,7 @@ export default function LeadDetailPage() {
       toast.error(`A lead with this phone number already exists (${duplicateLeadName})`);
       return;
     }
-    if (!canChangeStatus(role, form.status)) {
+    if (!canSaveLeadStatus(role, form.status, isNew ? null : originalLead?.status)) {
       toast.error("You do not have permission to set that status");
       return;
     }
@@ -1853,6 +1854,11 @@ export default function LeadDetailPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    {!isNew && viewOnlyStatus(role, originalLead?.status) && originalLead && (
+                      <SelectItem value={originalLead.status} disabled>
+                        {LEAD_STATUS_CONFIG[originalLead.status].label} (view only)
+                      </SelectItem>
+                    )}
                     {getChangeableStatuses(role).map((key) => {
                       const cfg = LEAD_STATUS_CONFIG[key];
                       return cfg ? (
@@ -1864,6 +1870,17 @@ export default function LeadDetailPage() {
                   </SelectContent>
                 </Select>
               </div>
+
+              {!isNew && originalLead && (
+                <QuoteApprovedButton
+                  lead={originalLead}
+                  onApproved={(status) => {
+                    // Keep unsaved edits; only the status (and the tag it clears) changed.
+                    setForm((previous) => ({ ...previous, status }));
+                    setOriginalLead((previous) => (previous ? { ...previous, status, cs_tag: null } : previous));
+                  }}
+                />
+              )}
 
               {!isNew && originalLead && originalLead.status !== "scheduled" && (
                 <div className="space-y-1.5">

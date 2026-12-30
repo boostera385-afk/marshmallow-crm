@@ -41,6 +41,7 @@ export const STATUS_MEANINGS: Record<LeadStatus, string> = {
   urgent_job: "Dispatch priority. Sorts high, raises Urgent alerts, and goes through the urgent check for CS. Never changes the agreed schedule.",
   quote_sent_waiting: "Quote delivered to the customer; waiting for a reply.",
   post_visit_quote_sent_waiting: "Technician visited and a quote was sent; waiting on the customer.",
+  quote_approved_awaiting: "The quote sent after the technician's visit is approved; the job is waiting to be scheduled. Admin, CS Admin or CS sets it with the Quote Approved button on a Post Visit-Quote Sent-Waiting lead, or from the status list.",
   post_visit_confirmation: "Technician visited; CS confirms the visit and whether the customer wants to proceed.",
   activate_customer: "Customer is ready to go ahead; move toward scheduling. Pinned for the lead's creator and CS Admins.",
   quote_sent_need_follow_up: "Customer has not replied to the quote; CS follow-up needed.",

@@ -64,7 +64,8 @@ import { toast } from "sonner";
 import { useDuplicatePhoneCheck } from "@/hooks/useDuplicatePhoneCheck";
 import { motion } from "framer-motion";
 import { logActivity } from "@/lib/activity";
-import { getChangeableStatuses, canChangeStatus } from "@/lib/constants";
+import { getChangeableStatuses, canChangeStatus, canSaveLeadStatus, viewOnlyStatus } from "@/lib/constants";
+import QuoteApprovedButton from "./QuoteApprovedButton";
 import { isOperatorRole } from "@/lib/access";
 import { optimizeImageForUpload } from "@/lib/image-upload";
 import {
@@ -155,6 +156,7 @@ const StatusDropdownFiltered = ({
   role?: string | null;
 }) => {
   const changeable = getChangeableStatuses(role);
+  const viewOnly = viewOnlyStatus(role, value);
   const isOpr = isOperatorRole(role as AppRole | null | undefined);
 
   return (
@@ -163,6 +165,11 @@ const StatusDropdownFiltered = ({
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
+        {viewOnly && (
+          <SelectItem value={viewOnly} disabled>
+            {LEAD_STATUS_CONFIG[viewOnly].label} (view only)
+          </SelectItem>
+        )}
         {changeable.map((key) => {
           const cfg = LEAD_STATUS_CONFIG[key];
           return cfg ? (
@@ -577,7 +584,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
         || validateDiagnosticFee(asText(form.for_you_diagnostic_amount)) || validateDiagnosticFee(asText(form.for_us_diagnostic_amount));
       if (feeError) throw new Error(feeError);
       if (isDuplicate) throw new Error(`Duplicate phone: ${duplicateLeadName}`);
-      if (!form.status || !canChangeStatus(role, form.status as LeadStatus)) {
+      if (!form.status || !canSaveLeadStatus(role, form.status as LeadStatus, lead?.status)) {
         throw new Error("You do not have permission to set that status");
       }
       if (form.status === "cancelled" && role !== "admin") {
@@ -904,6 +911,17 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
                   </div>
                 )}
               </div>
+              {lead && (
+                <QuoteApprovedButton
+                  lead={lead}
+                  className="mb-2"
+                  onApproved={(status) => {
+                    setForm((previous) => ({ ...previous, status }));
+                    queryClient.invalidateQueries({ queryKey: ["lead", leadId] });
+                    onUpdate();
+                  }}
+                />
+              )}
               <div className="flex gap-2">
                 <div className="flex-1 min-w-0">
                   <StatusDropdownFiltered value={form.status} onChange={(v) => update("status", v as LeadStatus)} role={role} />

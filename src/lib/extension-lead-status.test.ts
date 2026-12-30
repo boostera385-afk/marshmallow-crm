@@ -19,7 +19,7 @@ describe("Donut lead status labels and AI tag match the CRM", () => {
   it.each([
     ["job_in_progress", "status-badge--progress"], ["payment_pending", "status-badge--payment"], ["partial_paid", "status-badge--payment"],
     ["paid", "status-badge--done"], ["urgent_job", "status-badge--urgent"], ["cancelled", "status-badge--cancelled"],
-    ["scheduled", "status-badge--scheduled"], ["tech_conversate_cx", "status-badge--scheduled"], ["something_new", "status-badge--default"],
+    ["scheduled", "status-badge--scheduled"], ["tech_conversate_cx", "status-badge--scheduled"], ["quote_approved_awaiting", "status-badge--waiting"], ["something_new", "status-badge--default"],
   ])("colours %s with %s", (status, badge) => {
     expect(donut.badgeClass(status)).toBe(badge);
   });

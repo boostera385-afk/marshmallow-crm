@@ -1,7 +1,7 @@
 {
   "name": "Donut",
-  "version": "1.8.2",
-  "releasedAt": "2026-12-19T09:06:24.498Z",
-  "summary": "Report list shows the new Tech Conversate Cx status (technician and customer have talked) with the AI tag; Job in Progress AI tag now means the work has started.",
-  "sourceSha256": "5e3d25f2b9283b40fd4157d3313939136231dd257596317303a3d26f01557f82"
+  "version": "1.8.3",
+  "releasedAt": "2026-12-30T04:10:40.605Z",
+  "summary": "Shows the new lead status Quote Approved – Awaiting by name.",
+  "sourceSha256": "c8dc23ba1a2e894261734c8d91709b5ee7d71856714dfef9f3d95160fedcff81"
 }
