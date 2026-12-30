@@ -91,3 +91,11 @@ it.each([["customer_service", true], ["cs_admin", true], ["admin", true], ["proc
     expect(state.prompt).toHaveBeenCalledWith(expect.objectContaining({ source: "manual", initialNote: "Works nights", withoutNote: false }));
   }
 });
+
+it("shows each saved date on its own line and a repeated date once", async () => {
+  show({ customer_schedule_requirements: "December 31, 2026\nDecember 31, 2026\nJanuary 2, 2027 at 09:00 AM" });
+  fireEvent.click(tag());
+  await screen.findByRole("dialog");
+  expect(screen.getAllByText("December 31, 2026")).toHaveLength(1);
+  expect(screen.getByText("January 2, 2027 at 09:00 AM")).toBeInTheDocument();
+});
