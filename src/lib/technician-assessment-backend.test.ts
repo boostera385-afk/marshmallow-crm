@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { technicianJobCounts, technicianPhoneKey } from "../../supabase/functions/_shared/technician-job-counts";
+import { meteredFetch, usageRecorder } from "../../supabase/functions/_shared/openai-usage";
 import { parseTechnicianQuoLink } from "../../supabase/functions/_shared/technician-quo-link";
 import { supportsTechnicianLabel } from "../../supabase/functions/_shared/technician-label-evidence";
 import { historyTranscript, verifyHistoryEvidence, readLinkedTechnicianHistory } from "../../supabase/functions/_shared/technician-history";
@@ -30,7 +31,7 @@ function setup(role: string) {
   };
   const fetcher = vi.fn(async (url: string) => url.includes("/messages?")
     ? { ok: true, json: async () => ({ data: [{ id: "fresh", conversationId: "CN12345678", phoneNumberId: "PN12345678", direction: "incoming", text: "Fresh technician message from Quo", createdAt: "2026-10-10T00:00:00Z" }], nextPageToken: null }) }
-    : { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ labels: [], recommendations: [], summary: "Fresh review complete", evidence: [] }) } }] }) });
+    : new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ labels: [], recommendations: [], summary: "Fresh review complete", evidence: [] }) } }] })));
   vi.stubGlobal("fetch", fetcher);
   vi.stubGlobal("AbortSignal", { timeout: () => new AbortController().signal });
   class FakeResponse {
@@ -42,7 +43,7 @@ function setup(role: string) {
   runInNewContext(transformSync(source, { loader: "ts", format: "esm" }).code, {
     createClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: "fixture-user" } }, error: null }) }, from }),
     technicianJobCounts, technicianPhoneKey, parseTechnicianQuoLink, supportsTechnicianLabel,
-    historyTranscript, verifyHistoryEvidence, readLinkedTechnicianHistory,
+    historyTranscript, verifyHistoryEvidence, readLinkedTechnicianHistory, meteredFetch, usageRecorder,
     Response: FakeResponse, AbortSignal: { timeout: () => new AbortController().signal }, fetch: fetcher,
     Deno: { env: { get: (name: string) => ["OPENAI_API_KEY", "QUO_API_KEY", "SB_SERVICE_ROLE_KEY"].includes(name) ? "fixture-key" : undefined }, serve: (callback: typeof handler) => { handler = callback; } },
   });
