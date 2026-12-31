@@ -113,6 +113,43 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_usage_log: {
+        Row: {
+          cached_tokens: number
+          created_at: string
+          error_kind: string | null
+          feature: string
+          id: number
+          input_tokens: number
+          model: string | null
+          output_tokens: number
+          status: number
+        }
+        ComputedFields: never
+        Insert: {
+          cached_tokens?: number
+          created_at?: string
+          error_kind?: string | null
+          feature: string
+          id?: never
+          input_tokens?: number
+          model?: string | null
+          output_tokens?: number
+          status: number
+        }
+        Update: {
+          cached_tokens?: number
+          created_at?: string
+          error_kind?: string | null
+          feature?: string
+          id?: never
+          input_tokens?: number
+          model?: string | null
+          output_tokens?: number
+          status?: number
+        }
+        Relationships: []
+      }
       calls: {
         Row: {
           call_date: string
@@ -3473,6 +3510,21 @@ export type Database = {
       }
     }
     Views: {
+      ai_usage_daily: {
+        Row: {
+          cached_tokens: number | null
+          calls: number | null
+          day: string | null
+          failed_calls: number | null
+          feature: string | null
+          input_tokens: number | null
+          model: string | null
+          no_credit_calls: number | null
+          output_tokens: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       profiles_public: {
         Row: {
           full_name: string | null

@@ -3,7 +3,7 @@
 --
 -- Written by the server with the service role. The app has no access. Rows older
 -- than 90 days are deleted nightly. Idempotent.
--- Applied: NOT YET (apply only with explicit approval).
+-- Applied: 2026-12-31, with explicit approval.
 --
 -- Read it: SELECT * FROM public.ai_usage_daily ORDER BY day DESC, input_tokens DESC;
 -- ROLLBACK: SELECT cron.unschedule('ai-usage-log-cleanup');

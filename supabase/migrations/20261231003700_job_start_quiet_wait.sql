@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Migration : 20261231003700_job_start_quiet_wait.sql
--- Applied   : NOT YET (apply only with explicit approval)
+-- Applied   : 2026-12-31, with explicit approval
 -- Purpose   : AI Job in Progress reads a burst of messages once.
 --
 -- DEFECT (2026-12-31): every new message made the job due for an AI check at once,
