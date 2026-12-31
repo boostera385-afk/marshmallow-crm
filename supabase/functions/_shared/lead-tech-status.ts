@@ -132,6 +132,41 @@ export function needsModelCheck(tech: Pick<TechRow, "verdict" | "verdict_checked
   return latestTechMessageAt > tech.verdict_checked_at;
 }
 
+interface VerdictTable {
+  from(table: string): {
+    update(values: Record<string, unknown>): VerdictFilter;
+  };
+}
+interface VerdictFilter {
+  eq(column: string, value: string): VerdictFilter;
+  neq(column: string, value: string): VerdictFilter;
+  is(column: string, value: null): VerdictFilter;
+  select(columns: string): PromiseLike<{ data: unknown[] | null; error: unknown }>;
+}
+
+/**
+ * Save one check. An update that matches no row is not an error to the API, so the saved row is
+ * asked for: a check that is never saved would send the same question to AI on every run.
+ * "changed": the processor moved the tech back to Not Texted or edited the phone meanwhile.
+ */
+export async function saveTechVerdict(
+  db: VerdictTable, tech: Pick<TechRow, "id" | "phone_key">, result: VerdictResult, now: string,
+): Promise<"saved" | "changed" | "failed"> {
+  const update = db.from("lead_tech_contacts").update({
+    verdict: result.verdict,
+    verdict_reason: result.reason,
+    evidence_quote: result.quote,
+    evidence_at: result.quote_at,
+    evidence_source: result.quote_source,
+    last_tech_message_at: result.last_tech_message_at,
+    verdict_checked_at: now,
+  }).eq("id", tech.id).neq("state", "not_texted");
+  // NULL never equals anything in SQL: a tech without a phone needs IS NULL.
+  const { data, error } = await (tech.phone_key === null ? update.is("phone_key", null) : update.eq("phone_key", tech.phone_key)).select("id");
+  if (error) return "failed";
+  return data?.length ? "saved" : "changed";
+}
+
 function scheduleText(job: TechJob): string {
   if (job.scheduled_date) return job.scheduled_date;
   const req = job.customer_schedule_requirements;

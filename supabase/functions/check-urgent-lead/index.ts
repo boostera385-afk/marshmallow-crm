@@ -25,6 +25,7 @@
 // wrong edit; it cannot change state on its own.
 // =============================================================================
 
+import { meteredFetch, usageRecorder } from "../_shared/openai-usage.ts";
 import { corsHeaders, jsonResponse } from "../_shared/quo-ai.ts";
 import { lookupGoogleAddress, addressComparisonKey } from "../_shared/google-address.ts";
 import { completeReviewTranscript, REVIEW_FIELDS, sourceConversationId, URGENT_REVIEW_PROMPT, validateReviewFix, verifiedCustomerAddress, type ReviewMessage } from "../_shared/urgent-review.ts";
@@ -34,6 +35,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
+const openAiFetch = meteredFetch("urgent_check", usageRecorder(Deno.env.get("SUPABASE_URL"), Deno.env.get("SB_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
 // A customer waiting on a dispatch decision should not be watching a spinner
 // for long. gpt-4o-mini answers this in a couple of seconds; anything much
 // past that means something is wrong and we should say so rather than hang.
@@ -248,7 +250,7 @@ Deno.serve(async (req) => {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const openaiResponse = await fetch(OPENAI_URL, {
+    const openaiResponse = await openAiFetch(OPENAI_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

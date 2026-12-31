@@ -13,6 +13,7 @@ const state = {
 };
 
 const fakeClient = () => ({
+    auth: { getUser: async () => ({ data: { user: { id: "u1" } }, error: null }) },
     rpc: async (name: string, args: { p_summary?: Row }) => {
       if (name === "finish_ai_status_refresh") state.summary = args.p_summary ?? null;
       return { data: true, error: null };
@@ -99,6 +100,16 @@ describe("refresh-urgent-statuses", () => {
     expect(ai).not.toHaveBeenCalled();
     expect(state.stamped).toEqual([id(3000)]);
     expect(body).toMatchObject({ skipped: 1, refreshed: 0 });
+  });
+
+  it("skips unchanged chats on a manual refresh and still reads a chat with a new message", async () => {
+    seed([{ n: 1, status: "urgent_job", label: "Awaiting Schedule" }, { n: 2, status: "urgent_job", label: "Awaiting Schedule" }]);
+    state.tables.quo_conversations[1].last_message_at = "2026-12-26T09:00:00Z";
+    state.tables.user_roles = [{ user_id: "u1", role: "admin" }];
+    const response = await handler(new Request("https://synthetic.invalid", { method: "POST", headers: { Authorization: "Bearer synthetic" } }));
+    expect(await response.json()).toMatchObject({ trigger: "manual", refreshed: 1, skipped: 1 });
+    expect(ai).toHaveBeenCalledTimes(1);
+    expect(state.stamped).toEqual([id(1)]);
   });
 
   it("reports a failed cancelled read and still refreshes urgent leads", async () => {

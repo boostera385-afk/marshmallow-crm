@@ -9,11 +9,13 @@
 // suggestion, leaving the form fully usable for manual entry.
 // =============================================================================
 
+import { meteredFetch, usageRecorder } from "../_shared/openai-usage.ts";
 import { corsHeaders, jsonResponse, normalizePhone } from "../_shared/quo-ai.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
+const openAiFetch = meteredFetch("cancellation_reason", usageRecorder(Deno.env.get("SUPABASE_URL"), Deno.env.get("SB_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
 const REQUEST_TIMEOUT_MS = 3_000;
 const MAX_MESSAGES = 30;
 
@@ -181,7 +183,7 @@ Deno.serve(async (req) => {
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const openaiResponse = await fetch(OPENAI_URL, {
+    const openaiResponse = await openAiFetch(OPENAI_URL, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

@@ -41,7 +41,8 @@
   the tech accept or decline THIS job? Rules decide "No Quo chat" and "no reply yet" without AI;
   AI runs only when the tech wrote something new or the remark changed (or on Re-check). Agreed /
   Declined must quote the tech's own words or the processor's remark, verified (the source is
-  recorded and shown), or it is stored as Unclear. Advisory only.
+  recorded and shown), or it is stored as Unclear. Advisory only. A tech without a phone number is
+  judged once from the remark, then again only when the remark changes.
 - Runs: when a tech is marked Texted / Called, from Re-check, from **Refresh AI Status**, and
   every 15 minutes (pg_cron `lead-tech-status`).
 - UI: panel at the top of the Processor notes thread, Texted / Called choice in the add-tech

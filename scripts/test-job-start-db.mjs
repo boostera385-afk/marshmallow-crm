@@ -50,7 +50,10 @@ try {
     "supabase/migrations/20261231002900_tech_conversate_cx_status.sql",
     "supabase/migrations/20261231002900_tech_conversate_cx_status.sql",
     "supabase/tests/174_tech_conversate_cx.sql", "supabase/migrations/20261231003000_job_start_verified_evidence.sql",
-    "supabase/migrations/20261231003000_job_start_verified_evidence.sql", "supabase/tests/175_job_start_verified_evidence.sql"]) {
+    "supabase/migrations/20261231003000_job_start_verified_evidence.sql", "supabase/tests/175_job_start_verified_evidence.sql",
+    // One check per burst of messages (twice), then 187.
+    "supabase/migrations/20261231003700_job_start_quiet_wait.sql", "supabase/migrations/20261231003700_job_start_quiet_wait.sql",
+    "supabase/tests/187_job_start_quiet_wait.sql"]) {
     if (file.includes("/migrations/")) { await db.exec(await sql(file)); continue; }
     const results = await db.exec(await sql(file));
     const checks = results.flatMap((result) => result.rows).filter((row) => typeof row.name === "string" && typeof row.result === "string");

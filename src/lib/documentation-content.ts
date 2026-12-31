@@ -198,7 +198,7 @@ export const DOC_SECTIONS: DocSection[] = [
       { type: "bullet", text: "Pinned first: Activate Customer for the lead's creator, Quote Updated for the quote's requester; CS Admins see both pinned." },
       { type: "bullet", text: "Then scheduling tags: Ready to schedule > Customer Require New Schedule > Waiting for CX for schedule confirmation > Booked." },
       { type: "bullet", text: "Then Urgent Job (most recently urgent first), then Need Tech, then the rest newest first. Cancelled is always last." },
-      { type: "p", text: "Urgent leads box (Admin, CS Admin, CS): every urgent lead, newest first, with an AI Status label from the customer's chat (section 12). Refresh AI Status re-reads every urgent chat on demand, at most once a minute." },
+      { type: "p", text: "Urgent leads box (Admin, CS Admin, CS): every urgent lead, newest first, with an AI Status label from the customer's chat (section 12). Refresh AI Status reads the urgent chats that have new messages, at most once a minute." },
       { type: "p", text: "Cx Awaiting Response box: urgent leads whose customer sent the last message in Quo, so the customer is waiting on us. Rule-based, no AI." },
       { type: "p", text: "Need Attention (Admin, CS Admin, CS; no AI): urgent jobs whose schedule requirement text names a date that is today or already past. Requirements without a date never qualify, and a date with no year more than about 180 days back is treated as next year. Urgent leads within 50 miles (or in the same city) of each other show a nearby-urgent notice." },
     ],

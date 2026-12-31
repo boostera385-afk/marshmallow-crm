@@ -3,6 +3,7 @@ import {
   needsModelCheck,
   phoneVariants,
   ruleVerdict,
+  saveTechVerdict,
   transcript,
   userPrompt,
   verifyModelVerdict,
@@ -98,5 +99,40 @@ describe("processor notes in the tech status check", () => {
     expect(prompt).toContain("today 1-3pm for $950 labor");
     expect(prompt).toContain("(no messages since contact)");
     expect(userPrompt(job, [offer])).toContain("--- BEGIN PROCESSOR NOTE (our team, about this technician) ---\n(none)");
+  });
+});
+
+describe("saving a tech verdict", () => {
+  /** Keeps one table in memory and answers like the API: an update that matches no row is not an error. */
+  const table = (rows: Record<string, unknown>[]) => {
+    const tests: ((row: Record<string, unknown>) => boolean)[] = [];
+    let patch: Record<string, unknown> = {};
+    const query = {
+      update: (value: Record<string, unknown>) => { patch = value; return query; },
+      eq: (column: string, value: unknown) => { tests.push((row) => row[column] !== null && row[column] === value); return query; },
+      is: (column: string, value: null) => { tests.push((row) => row[column] === value); return query; },
+      neq: (column: string, value: unknown) => { tests.push((row) => row[column] !== value); return query; },
+      select: async () => {
+        const hit = rows.filter((row) => tests.every((test) => test(row)));
+        hit.forEach((row) => Object.assign(row, patch));
+        return { data: hit.map((row) => ({ id: row.id })), error: null };
+      },
+    };
+    return { from: () => query };
+  };
+  const verdict = verifyModelVerdict({ verdict: "declined", reason: "Out of area", quote: "ooa" }, [], "ooa");
+  const NOW = "2026-12-31T10:00:00.000Z";
+
+  it("saves the check of a tech without a phone number, so AI is not asked again", async () => {
+    const row = { id: "t1", state: "texted", phone_key: null, verdict: "pending", verdict_checked_at: null };
+    expect(await saveTechVerdict(table([row]) as never, { id: "t1", phone_key: null }, verdict, NOW)).toBe("saved");
+    expect(row).toMatchObject({ verdict: "declined", verdict_checked_at: NOW });
+    expect(needsModelCheck(row as never, null)).toBe(false);
+  });
+
+  it("does not save over a phone number that changed during the check", async () => {
+    const row = { id: "t1", state: "texted", phone_key: "3055550199", verdict: "pending", verdict_checked_at: null };
+    expect(await saveTechVerdict(table([row]) as never, { id: "t1", phone_key: "3055550123" }, verdict, NOW)).toBe("changed");
+    expect(row.verdict).toBe("pending");
   });
 });
