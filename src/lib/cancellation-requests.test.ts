@@ -5,6 +5,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // `insertSpy` captures the row that createCancellationRequest tries to write so
 // we can assert on the AI audit columns.
 const insertSpy = vi.fn();
+const rpcSpy = vi.fn();
 let existingPending: unknown = null; // the "one pending request per lead" guard
 
 function makeBuilder() {
@@ -26,6 +27,7 @@ function makeBuilder() {
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    rpc: (...args: unknown[]) => rpcSpy(...args),
     from: vi.fn(() => makeBuilder()),
     storage: { from: vi.fn(() => ({ upload: vi.fn(() => Promise.resolve({ error: null })) })) },
   },
@@ -39,8 +41,12 @@ import {
   createCancellationRequest,
   canCreateCancellationRequest,
   canReviewCancellationRequest,
+  reviewCancellationRequest,
   getCancellationApproverRoles,
 } from "./cancellation-requests";
+import { supabase } from "@/integrations/supabase/client";
+import { logActivity } from "@/lib/activity";
+import { updateLeadById } from "@/lib/lead-updates";
 import { CANCELLATION_REASON_CODES } from "./cancellation-reasons";
 
 const lead = { id: "lead-1", status: "need_tech", customer_name: "Aaron", job_id: "LD-1" } as never;
@@ -97,6 +103,39 @@ describe("createCancellationRequest — AI audit trail", () => {
   it("requires a non-empty comment", async () => {
     await expect(createCancellationRequest({ ...baseArgs, comment: "   " })).rejects.toThrow(/required/i);
     expect(insertSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("reviewCancellationRequest", () => {
+  const args = {
+    request: { id: "req-1", status: "pending", requested_by_role: "customer_service", previous_status: "payment_requested" } as never,
+    lead: { id: "lead-1", job_id: "LD-1", customer_name: "Aaron" },
+    reviewerRole: "admin" as const,
+    action: "rejected" as const,
+    reviewNote: " Still going ahead ",
+  };
+
+  it("makes one server call and no separate browser writes", async () => {
+    rpcSpy.mockResolvedValue({ data: { saved: true, id: "req-1", status: "payment_requested" }, error: null });
+    await expect(reviewCancellationRequest(args)).resolves.toMatchObject({ status: "payment_requested" });
+    expect(rpcSpy.mock.calls).toEqual([["workflow_requests", { p_input: {
+      kind: "cancellation", action: "review", leadId: "lead-1", requestId: "req-1", decision: "rejected", comment: "Still going ahead",
+    } }]]);
+    expect(supabase.from).not.toHaveBeenCalled();
+    expect(updateLeadById).not.toHaveBeenCalled();
+    expect(logActivity).not.toHaveBeenCalled();
+  });
+
+  it("surfaces a server refusal and an unconfirmed response", async () => {
+    rpcSpy.mockResolvedValueOnce({ data: null, error: { message: "Ask an Admin to reject this cancellation." } });
+    await expect(reviewCancellationRequest(args)).rejects.toThrow("Ask an Admin");
+    rpcSpy.mockResolvedValueOnce({ data: null, error: null });
+    await expect(reviewCancellationRequest(args)).rejects.toThrow("not confirmed");
+  });
+
+  it("never calls the server for a role that cannot review", async () => {
+    await expect(reviewCancellationRequest({ ...args, reviewerRole: "customer_service" })).rejects.toThrow("permission");
+    expect(rpcSpy).not.toHaveBeenCalled();
   });
 });
 

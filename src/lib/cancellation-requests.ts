@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { z } from "zod";
 import type { AppRole, Lead, LeadCancellationRequest, LeadStatus } from "@/types";
 import { logActivity } from "@/lib/activity";
 import { optimizeImageForUpload } from "@/lib/image-upload";
@@ -26,8 +27,6 @@ type ReviewCancellationRequestArgs = {
   // a narrow projection (see src/lib/request-page-leads.ts). A full Lead
   // still satisfies this.
   lead: ReviewActionLead;
-  reviewerId: string;
-  reviewerName?: string | null;
   reviewerRole: AppRole;
   action: "approved" | "rejected";
   reviewNote?: string | null;
@@ -207,11 +206,15 @@ export async function createCancellationRequest({
   return data as unknown as LeadCancellationRequest;
 }
 
+const reviewResultSchema = z.object({ saved: z.literal(true), id: z.string(), status: z.string().min(1) });
+
+/**
+ * Approves or rejects a request. The server saves the request, the lead and the
+ * audit row together, and derives the reviewer and the restored status itself.
+ */
 export async function reviewCancellationRequest({
   request,
   lead,
-  reviewerId,
-  reviewerName,
   reviewerRole,
   action,
   reviewNote,
@@ -220,65 +223,14 @@ export async function reviewCancellationRequest({
     throw new Error("You do not have permission to review this cancellation request");
   }
 
-  const now = new Date().toISOString();
-  const { error: requestError } = await cancellationRequestsTable()
-    .update({
-      status: action,
-      reviewed_by: reviewerId,
-      reviewed_by_name: reviewerName || null,
-      reviewed_at: now,
-      review_note: reviewNote?.trim() || null,
-    } as never)
-    .eq("id", request.id);
-
-  if (requestError) throw requestError;
-
-  if (action === "approved") {
-    const reason = [
-      request.comment ? `Comment: ${request.comment}` : "",
-      request.proof ? `Proof: ${request.proof}` : "",
-      request.proof_image_path ? `Proof image: ${request.proof_image_path}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    await updateLeadById(lead.id, {
-        status: "cancelled" as LeadStatus,
-        cancellation_reason: reason || null,
-        cs_tag: null,
-        last_edited_by: reviewerId,
-        last_edited_by_name: reviewerName || null,
-        updated_at: now,
-        last_edited_at: now,
-      });
-  } else {
-    const fallbackStatus = request.previous_status === "cancelled" ? "waiting_complete_details" : request.previous_status;
-    const { data, error: leadError } = await supabase
-      .from("leads")
-      .update({
-        status: fallbackStatus as LeadStatus,
-        last_edited_by: reviewerId,
-        last_edited_by_name: reviewerName || null,
-        updated_at: now,
-        last_edited_at: now,
-      } as never)
-      .eq("id", lead.id)
-      .eq("status", CANCELLATION_REQUEST_STATUS)
-      .select("id")
-      .single();
-
-    if (leadError) throw leadError;
-    if (!data) throw new Error("Lead update was not applied. Refresh the page and try again.");
-  }
-
-  await logActivity(reviewerId, action === "approved" ? "cancellation_approved" : "cancellation_rejected", "lead", lead.id, {
-    target_name: lead.job_id,
-    customer_name: lead.customer_name,
-    job_id: lead.job_id,
-    requested_by_role: request.requested_by_role,
-    comment: request.comment,
-    proof: request.proof,
-    review_note: reviewNote || null,
-    status_to: action === "approved" ? "cancelled" : request.previous_status,
+  const { data, error } = await supabase.rpc("workflow_requests", {
+    p_input: {
+      kind: "cancellation", action: "review", leadId: lead.id,
+      requestId: request.id, decision: action, comment: reviewNote?.trim() || null,
+    },
   });
+  if (error) throw new Error(error.message || "Cancellation review was not confirmed. Please retry.");
+  const parsed = reviewResultSchema.safeParse(data);
+  if (!parsed.success) throw new Error("Cancellation review was not confirmed. Please retry.");
+  return parsed.data;
 }

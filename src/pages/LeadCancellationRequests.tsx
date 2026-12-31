@@ -125,8 +125,6 @@ export default function LeadCancellationRequests() {
       await reviewCancellationRequest({
         request,
         lead: request.lead,
-        reviewerId: user.id,
-        reviewerName: profile?.full_name || user.email || "Unknown user",
         reviewerRole: role,
         action,
       });
