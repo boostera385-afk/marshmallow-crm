@@ -96,7 +96,7 @@ export const NAV_ACCESS_ROWS: string[][] = [
   ["areas", "Area Insights", "Admin by default; grantable per user"],
   ["optimization", "Optimization", "Admin only (fixed)"],
   ["analytics", "Analytics", "Admin by default; grantable per user"],
-  ["cs_team_performance", "CS Team Performance", "Admin by default; grantable on its own (opens Analytics with only this section)"],
+  ["cs_team_performance", "CS Team Performance", "Admin by default; grantable on its own (opens Analytics with only this report and its Performance Graph)"],
   ["activity_logs", "Activity Logs", "Admin by default; grantable per user"],
   ["settings", "Settings", "Admin; CS Admin with Can Manage Users sees the Users tab only (fixed)"],
   ["quick_chat", "Quick Chat (customer)", "Admin; others when granted. Enforced by can_use_quick_chat()"],
@@ -353,7 +353,7 @@ export const DOC_SECTIONS: DocSection[] = [
     blocks: [
       { type: "p", text: "Area Insights: totals, closure and cancel rates, top cities and services, a status breakdown, cross-tab and ranking for 7 days, 30 days, 90 days or a year." },
       { type: "p", text: "Optimization (Admin only): areas ranked on jobs that actually closed; mark an area to track it afterwards." },
-      { type: "p", text: "Analytics: Operations Performance (daily intake, conversion funnel, open-lead aging, pipeline, CS agent performance, top services and sources), Lead Coverage & Sources (Admin) and CS Team Performance (leads added per CS / CS Admin and how far they progressed)." },
+      { type: "p", text: "Analytics: Operations Performance (daily intake, conversion funnel, open-lead aging, pipeline, CS agent performance, top services and sources), Lead Coverage & Sources (Admin) and CS Team Performance (leads added per CS / CS Admin and how far they progressed). Performance Graph shows the same team month by month: a line per person, a ranking and one person's details, for 3, 6 or 12 months." },
     ],
   },
   {
