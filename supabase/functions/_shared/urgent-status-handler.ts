@@ -5,10 +5,10 @@
 // chat and upserts it into lead_ai_statuses.
 //
 // Callers
-//   cron    x-cron-secret header (every 30 minutes via pg_cron). Skips leads whose
-//           chat has not changed since their last check, to keep cost flat.
-//   manual  a signed-in admin / cs_admin / customer_service / processor. Re-reads
-//           every urgent lead's chat. Subject to a 60 second cooldown.
+//   cron    x-cron-secret header (every 30 minutes via pg_cron).
+//   manual  a signed-in admin / cs_admin / customer_service / processor.
+//           Subject to a 60 second cooldown.
+// Both skip leads whose chat has not changed since their last check, to keep cost flat.
 //
 // The model prefers the shared operational vocabulary. If the conversation is
 // genuinely about something else, a validated two/three-word label is allowed.
@@ -82,11 +82,11 @@ type StatusRow = {
   model: string | null;
 };
 
-async function classify(apiKey: string, transcript: string): Promise<Label | null> {
+async function classify(apiKey: string, transcript: string, aiFetch: typeof fetch): Promise<Label | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(OPENAI_URL, {
+    const response = await aiFetch(OPENAI_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       signal: controller.signal,
@@ -126,9 +126,11 @@ async function classify(apiKey: string, transcript: string): Promise<Label | nul
 export interface UrgentStatusDependencies {
   createClient: (url: string, key: string, options?: object) => SupabaseClient;
   env: (name: string) => string | undefined;
+  /** Used for OpenAI calls only; the entry point passes one that records usage. */
+  aiFetch?: typeof fetch;
 }
 
-export const createUrgentStatusHandler = ({ createClient, env }: UrgentStatusDependencies) => async (req: Request): Promise<Response> => {
+export const createUrgentStatusHandler = ({ createClient, env, aiFetch }: UrgentStatusDependencies) => async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
 
@@ -262,11 +264,11 @@ export const createUrgentStatusHandler = ({ createClient, env }: UrgentStatusDep
       const conversation = phone ? latestByPhone.get(phone) : undefined;
       if (!conversation) return void (await upsert(rule("Needs Review")), refreshed++);
 
-      // Cron only: nothing new in the chat since the last check, so the label
-      // cannot have changed. Manual refresh always re-reads.
+      // Nothing new in the chat since the last check, so the label cannot have
+      // changed: the model would read the same words again.
       const prior = existing.get(lead.id);
       if (
-        trigger === "cron" && prior && conversation.last_message_at &&
+        prior && conversation.last_message_at &&
         prior.last_message_at && conversation.last_message_at <= prior.last_message_at
       ) {
         unchangedIds.push(lead.id);
@@ -289,7 +291,7 @@ export const createUrgentStatusHandler = ({ createClient, env }: UrgentStatusDep
 
       if (!lines.length) return void (await upsert(rule("Needs Review", conversation.last_message_at)), refreshed++);
 
-      const label = await classify(apiKey!, lines.join("\n"));
+      const label = await classify(apiKey!, lines.join("\n"), aiFetch ?? fetch);
       if (!label) {
         // Keep whatever label is already there rather than overwriting it with a
         // guess. A lead with no label yet shows nothing, which is honest.

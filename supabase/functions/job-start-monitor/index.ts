@@ -1,6 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.0";
 import { createJobStartHandler } from "../_shared/job-start-handler.ts";
 import { assessJobStart } from "../_shared/job-start.ts";
+import { meteredFetch, usageRecorder } from "../_shared/openai-usage.ts";
+
+const aiFetch = meteredFetch("job_start", usageRecorder(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
 
 async function sameSecret(provided: string, expected: string) {
   const digest = (value: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -20,5 +23,5 @@ Deno.serve(createJobStartHandler({
     if (!url || !key) return null;
     return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   },
-  assess: (job) => assessJobStart(job, Deno.env.get("OPENAI_API_KEY")),
+  assess: (job) => assessJobStart(job, Deno.env.get("OPENAI_API_KEY"), aiFetch),
 }));

@@ -16,6 +16,11 @@ Format per entry:
 
 ## Unreleased
 <!-- Staged on main / preview but not yet Published to users. Move to a dated entry on Publish. -->
+- Less AI use (2026-12-31, functions deployed and migrations applied the same day): technicians without a phone number were sent to AI
+  again every 15 minutes because their check was never saved; it is saved now. **Refresh AI Status** skips
+  chats without new messages. AI Job in Progress waits 10 minutes after a new message, so a burst is read
+  once (migration `20261231003700`). Every AI call's feature, model and tokens are logged, never customer
+  text (migration `20261231003600`).
 - Leads page (2026-12-30): a card now updates as soon as its lead changes. Before, a lead that stayed on
   screen (for example in a search) kept its old status and tag until the page was reloaded. The new-schedule
   hover notes show each date on its own line, without repeats, on a solid background.

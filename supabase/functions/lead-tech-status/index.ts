@@ -26,6 +26,7 @@
 // note (verified, source recorded) or it is stored as "unclear".
 // =============================================================================
 
+import { meteredFetch, usageRecorder } from "../_shared/openai-usage.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import {
   RESPONSE_SCHEMA,
@@ -34,6 +35,7 @@ import {
   needsModelCheck,
   phoneVariants,
   ruleVerdict,
+  saveTechVerdict,
   userPrompt,
   verifyModelVerdict,
   windowStart,
@@ -55,6 +57,7 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
 
 const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
+const openAiFetch = meteredFetch("lead_tech_status", usageRecorder(Deno.env.get("SUPABASE_URL"), Deno.env.get("SB_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_LEADS = 100;
 const MAX_MODEL_CALLS = 40;
@@ -78,7 +81,7 @@ async function askModel(apiKey: string, job: TechJob, messages: TechMessage[], p
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(OPENAI_URL, {
+    const response = await openAiFetch(OPENAI_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       signal: controller.signal,
@@ -219,6 +222,7 @@ Deno.serve(async (req) => {
   let modelCalls = 0;
   let deferred = 0;
   let failed = 0;
+  let changed = 0; // the tech was edited during the check; the next run reads it again
   let modelUnavailable = false;
 
   await pool(techs.filter((tech) => jobs.has(tech.lead_id)), CONCURRENCY, async (tech) => {
@@ -238,23 +242,10 @@ Deno.serve(async (req) => {
         if (raw === null) { failed++; return; } // keep the previous verdict on an AI failure
         result = verifyModelVerdict(raw, messages, tech.processor_note);
       }
-      const { error } = await admin
-        .from("lead_tech_contacts")
-        .update({
-          verdict: result.verdict,
-          verdict_reason: result.reason,
-          evidence_quote: result.quote,
-          evidence_at: result.quote_at,
-          evidence_source: result.quote_source,
-          last_tech_message_at: result.last_tech_message_at,
-          verdict_checked_at: new Date().toISOString(),
-        })
-        .eq("id", tech.id)
-        // Skip if the processor moved the tech back to Not Texted or the phone changed meanwhile.
-        .neq("state", "not_texted")
-        .eq("phone_key", tech.phone_key ?? "");
-      if (error) failed++;
-      else checked++;
+      const saved = await saveTechVerdict(admin, tech, result, new Date().toISOString());
+      if (saved === "saved") checked++;
+      else if (saved === "failed") failed++;
+      else changed++;
     } catch (error) {
       console.error("tech_check_failed", error instanceof Error ? error.message : "exception");
       failed++;
@@ -266,6 +257,7 @@ Deno.serve(async (req) => {
     model_calls: modelCalls,
     deferred,
     failed,
+    changed,
     trigger,
     ...(modelUnavailable ? { warning: "AI is not configured; only rule-based results were saved." } : {}),
   });

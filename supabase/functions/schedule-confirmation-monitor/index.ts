@@ -1,6 +1,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2.117.0";
 import { createScheduleMonitorHandler } from "../_shared/schedule-monitor-handler.ts";
 import { assessScheduleCandidate } from "../_shared/schedule-confirmation.ts";
+import { meteredFetch, usageRecorder } from "../_shared/openai-usage.ts";
+
+const aiFetch = meteredFetch("schedule_confirmation", usageRecorder(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
 
 async function sameSecret(provided: string, expected: string) {
   const digest = (value: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -20,5 +23,5 @@ Deno.serve(createScheduleMonitorHandler({
     if (!url || !key) return null;
     return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   },
-  assess: (job) => assessScheduleCandidate(job, Deno.env.get("OPENAI_API_KEY")),
+  assess: (job) => assessScheduleCandidate(job, Deno.env.get("OPENAI_API_KEY"), aiFetch),
 }));

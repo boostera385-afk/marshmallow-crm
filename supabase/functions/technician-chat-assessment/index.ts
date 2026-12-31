@@ -1,3 +1,4 @@
+import { meteredFetch, usageRecorder } from "../_shared/openai-usage.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { technicianJobCounts, technicianPhoneKey, type CompletedLead, type TechnicianJobCounts } from "../_shared/technician-job-counts.ts";
 import { parseTechnicianQuoLink } from "../_shared/technician-quo-link.ts";
@@ -19,6 +20,7 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
 
 const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
+const openAiFetch = meteredFetch("technician_assessment", usageRecorder(Deno.env.get("SUPABASE_URL"), Deno.env.get("SB_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
 const MAX_TECHNICIANS = 8;
 const MAX_MESSAGES_PER_TECH = 250;
 const ALLOWED_LABELS = [
@@ -249,7 +251,7 @@ Deno.serve(async (req) => {
       summary = "Only outgoing messages were found for this technician. There is not enough chat evidence to suggest a status; no reply is not proof of non-response.";
     } else if (!aiError && techMessages.length) {
       try {
-        const response = await fetch(OPENAI_URL, {
+        const response = await openAiFetch(OPENAI_URL, {
           method: "POST",
           headers: { Authorization: `Bearer ${openAiKey}`, "Content-Type": "application/json" },
           signal: AbortSignal.timeout(90_000),
