@@ -47,7 +47,7 @@ function mount() {
 beforeEach(() => {
   vi.clearAllMocks();
   state.user = "admin-1"; state.role = "admin"; state.readError = false; state.leadError = false;
-  state.rows = [{ ...row }]; state.onEvent = null;
+  state.rows = [{ ...row }]; state.onEvent = null; lead.status = "payment_requested";
   state.rpc.mockResolvedValue({ data: { saved: true, id: ID, status: "partial_paid" }, error: null });
 });
 afterEach(() => { cleanup(); client?.clear(); });
@@ -76,6 +76,18 @@ describe("Payment Approval Pending", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Cash App" }));
     await act(async () => { fireEvent.click(approve); });
     expect(state.rpc.mock.calls[0][1].p_input).toMatchObject({ decision: "approved", paymentMethod: "cash_app" });
+  });
+  it("offers only Decline, keeping the current status, when the lead has moved on", async () => {
+    lead.status = "job_in_progress";
+    state.rpc.mockResolvedValue({ data: { saved: true, id: ID, status: "job_in_progress" }, error: null });
+    mount();
+    expect(await screen.findByRole("button", { name: "Approve & mark partial paid" })).toBeDisabled();
+    expect(screen.getByRole("note")).toHaveTextContent("can only be declined");
+    fireEvent.click(screen.getByRole("button", { name: "Decline request" }));
+    expect(await screen.findByText(/lead will keep its current status/)).toBeVisible();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Decline request" })); });
+    expect(state.rpc.mock.calls[0][1].p_input).toMatchObject({ action: "review", decision: "rejected" });
+    expect(state.success).toHaveBeenCalledWith("Partial Paid request rejected");
   });
   it("shows read errors and retries rather than advertising an empty queue", async () => {
     state.readError = true;

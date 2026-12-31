@@ -30,6 +30,7 @@ describe("payment activity text", () => {
     ["payment_recorded", "recorded a payment for $350 by Zelle"],
     ["payment_requested", "requested payment approval for $350 by Zelle"],
     ["payment_approved", "approved a payment for $350 by Zelle"],
+    ["payment_request_closed", "moved the lead on, closing its payment request for $350 by Zelle"],
     ["payment_rejected", "declined a payment request for $350 by Zelle"],
   ])("describes %s", (action, text) => {
     expect(paymentActivityText(action, { amount: 350, payment_method: "zelle" })).toBe(text);

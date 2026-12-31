@@ -49,6 +49,7 @@ const PAYMENT_ACTIVITY: Record<string, string> = {
   payment_requested: "requested payment approval",
   payment_approved: "approved a payment",
   payment_rejected: "declined a payment request",
+  payment_request_closed: "moved the lead on, closing its payment request",
 };
 
 /** "approved a payment for $350 by Zelle", or null when the action is not a payment one. */

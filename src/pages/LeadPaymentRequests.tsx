@@ -22,6 +22,7 @@ import StatusBadge from "@/components/leads/StatusBadge";
 import {
   canReviewPaymentRequest,
   reviewPaymentRequest,
+  PAYMENT_REQUEST_STATUS,
   PAYMENT_REQUEST_TYPE_LABELS,
   paymentRequestTypeTagClass,
   type LeadPaymentRequest,
@@ -268,6 +269,8 @@ export default function LeadPaymentRequests() {
           {requests.map((row) => {
             const lead = row.lead;
             const canReview = canReviewPaymentRequest(role, row);
+            // The server refuses to approve a request whose lead has moved on.
+            const leadMovedOn = Boolean(lead) && lead?.status !== PAYMENT_REQUEST_STATUS;
             return (
               <Card key={row.id} className="overflow-hidden border-border/60">
                 <CardContent className="p-5">
@@ -326,7 +329,12 @@ export default function LeadPaymentRequests() {
                     <div className="flex min-w-[220px] flex-col gap-2">
                       {canReview ? (
                         <>
-                          {!row.payment_method && (
+                          {leadMovedOn && (
+                            <p role="note" className="rounded-xl border border-amber-500/40 px-3 py-2 text-xs text-muted-foreground">
+                              This lead moved to another status after the request, so it can only be declined.
+                            </p>
+                          )}
+                          {!leadMovedOn && !row.payment_method && (
                             <PaymentMethodPicker
                               value={chosenMethods[row.id] ?? null}
                               onChange={(method) => setChosenMethods((prev) => ({ ...prev, [row.id]: method }))}
@@ -334,7 +342,7 @@ export default function LeadPaymentRequests() {
                             />
                           )}
                           <Button
-                            disabled={busyRequests.has(row.id) || !(row.payment_method ?? chosenMethods[row.id])}
+                            disabled={leadMovedOn || busyRequests.has(row.id) || !(row.payment_method ?? chosenMethods[row.id])}
                             className="gap-1.5"
                             onClick={() => handleApprove(row)}
                           >
@@ -352,7 +360,9 @@ export default function LeadPaymentRequests() {
                               <AlertDialogHeader>
                                 <AlertDialogTitle>Decline payment request?</AlertDialogTitle>
                                 <AlertDialogDescription>
-                                  The request will be declined and the lead will return to its previous status.
+                                  {leadMovedOn
+                                    ? "The request will be declined and the lead will keep its current status."
+                                    : "The request will be declined and the lead will return to its previous status."}
                                 </AlertDialogDescription>
                               </AlertDialogHeader>
                               <AlertDialogFooter>
