@@ -16,7 +16,7 @@ vi.mock("@/lib/supabase-paginate", () => ({ fetchAllRows: async () => state.lead
 vi.mock("@/lib/zipCentroids", () => ({ preloadZipDataset: async () => undefined }));
 vi.mock("@/components/analytics/LeadCoverageSources", () => ({ LeadCoverageSources: () => null }));
 vi.mock("@/components/analytics/LeadDepartmentReport", () => ({ LeadDepartmentReport: ({ startMs, endMs }: { startMs: number; endMs: number }) => <div data-testid="department-report" data-start={startMs} data-end={endMs} /> }));
-vi.mock("recharts", () => ({ Bar: () => null, BarChart: () => null, CartesianGrid: () => null, Cell: () => null, ResponsiveContainer: () => null, Tooltip: () => null, XAxis: () => null, YAxis: () => null }));
+vi.mock("recharts", () => ({ Bar: () => null, BarChart: () => null, CartesianGrid: () => null, Line: () => null, LineChart: () => null, Cell: () => null, ResponsiveContainer: () => null, Tooltip: () => null, XAxis: () => null, YAxis: () => null }));
 
 const teamRows = [
   { member_id: "u-b", member_name: "Bea", member_role: "customer_service", total_added: 3, engaged: 2, scheduled: 2, completed: 1, cancelled: 1 },
@@ -42,7 +42,8 @@ describe("CS Team Performance access in Analytics", () => {
     state.grants = ["cs_team_performance"];
     mount();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("CS Team Performance");
-    expect(screen.queryByRole("tablist", { name: "Analytics views" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["CS Team Performance", "Performance Graph"]);
+    expect(screen.getByRole("tab", { name: "CS Team Performance" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText("Overview")).not.toBeInTheDocument();
     await screen.findByText("Dee");
     expect(rows()).toEqual([
@@ -151,6 +152,59 @@ describe("CS Team Performance access in Analytics", () => {
     state.rpc.mockResolvedValue({ data: teamRows, error: null });
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Dee")).toBeInTheDocument();
+  });
+});
+
+describe("Performance Graph tab", () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const trend = [{ month: `${month}-01`, member_id: "u-b", member_name: "Bea", member_role: "customer_service", total_added: 40, engaged: 30, scheduled: 10, completed: 8, cancelled: 2 }];
+  const open = () => fireEvent.click(screen.getByRole("tab", { name: "Performance Graph" }));
+
+  it("loads the team's months only when opened, for a user with the CS grant alone", async () => {
+    state.grants = ["cs_team_performance"];
+    state.rpc.mockImplementation(async (name: string) => ({ data: name === "cs_team_performance_trend" ? trend : teamRows, error: null }));
+    mount();
+    await screen.findByText("Dee");
+    expect(state.rpc.mock.calls.map((call) => call[0])).toEqual(["cs_team_performance"]);
+    open();
+    expect(await screen.findByRole("heading", { name: /^Bea/ })).toBeInTheDocument();
+    expect(state.rpc.mock.calls.map((call) => call[0])).toEqual(["cs_team_performance", "cs_team_performance_trend"]);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Performance Graph");
+    // The report's day filter does not apply here.
+    expect(screen.queryByRole("button", { name: "30d" })).not.toBeInTheDocument();
+    // Changing the period reuses the loaded months.
+    fireEvent.click(screen.getByRole("radio", { name: "12 months" }));
+    expect(screen.getByRole("heading", { name: "Ranking, last 12 months" })).toBeInTheDocument();
+    expect(state.rpc).toHaveBeenCalledTimes(2);
+    expect(state.from).not.toHaveBeenCalled();
+  });
+
+  it("uses only readable leads for Analytics users without the CS grant", async () => {
+    state.grants = ["analytics"];
+    state.leads = ["paid", "cancelled"].map((status, i) => ({ id: `l${i}`, created_at: new Date().toISOString(), status, service_type: "x", number_name: null, assigned_cs: null, created_by: "cs-user" }));
+    state.from.mockImplementation((table: string) => {
+      const data = table === "user_roles" ? [{ user_id: "cs-user", role: "customer_service" }] : table === "profiles_public" ? [{ id: "cs-user", full_name: "Me" }] : [];
+      const query = { select: () => query, eq: () => query, then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data, error: null }).then(resolve) };
+      return query;
+    });
+    mount(); open();
+    expect(await screen.findByRole("heading", { name: /^Me/ })).toBeInTheDocument();
+    expect(screen.getByText(/only on the leads you can access/)).toBeInTheDocument();
+    expect(state.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ code: "42501", message: "denied" }, "not enabled for your account"],
+    [{ code: "500", message: "boom" }, "could not be loaded"],
+  ])("reports a denied or failed load, then recovers on Retry", async (error, text) => {
+    state.grants = ["cs_team_performance"];
+    state.rpc.mockResolvedValue({ data: null, error });
+    mount(); open();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(text);
+    state.rpc.mockResolvedValue({ data: trend, error: null });
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: /^Bea/ })).toBeInTheDocument();
   });
 });
 

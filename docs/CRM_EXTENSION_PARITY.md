@@ -147,6 +147,15 @@ queue instead of anti-joining every lead (~4,200 buffers / 68 ms per minute
 before, ~1 ms after). A daily `jellybean-lead-match-sweep` (03:53 UTC) re-queues
 any lead that has no answer as a safety net.
 
+## Performance Graph (2026-12-31; migration 20261231004000 applied 2026-12-31)
+
+CRM-only; Donut has no Analytics (no extension change). Analytics → **Performance
+Graph** shows monthly metrics per CS / CS Admin member. Same access as CS Team
+Performance: Admin or the grant get team-wide counts from
+`cs_team_performance_trend()` (aggregates only); Analytics users without the grant
+get the graph built from the leads they can see. One call loads 12 months; the
+period, metric and people filters need no further request.
+
 ## CS Team Performance access (2026-10-27; migration 20261128000000 awaiting manual application)
 
 CRM-only; Donut has no Analytics (no extension change). Feature Access has a new

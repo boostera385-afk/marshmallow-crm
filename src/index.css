@@ -13,6 +13,16 @@
     --pastry-lime: 67 69% 51%;
     --pastry-cherry: 341 75% 51%;
 
+    /* Performance Graph lines, in colour-blind-safe order: do not reorder. */
+    --perf-1: 211.8 75.1% 51.2%;
+    --perf-2: 20.2 89.9% 57.3%;
+    --perf-3: 168.3 100.0% 36.1%;
+    --perf-4: 41.2 100.0% 47.5%;
+    --perf-5: 335.7 76.6% 71.6%;
+    --perf-6: 130.0 100.0% 27.1%;
+    --perf-7: 252.0 72.1% 59.2%;
+    --perf-8: 359.6 81.4% 60.0%;
+
     --background: 202 100% 99%;
     --foreground: 230 24% 12%;
 
@@ -93,6 +103,16 @@
   }
 
   .dark {
+    /* Performance Graph lines, in colour-blind-safe order: do not reorder. */
+    --perf-1: 211.3 83.8% 56.5%;
+    --perf-2: 20.3 80.2% 52.4%;
+    --perf-3: 168.6 100.0% 32.9%;
+    --perf-4: 40.1 95.3% 42.2%;
+    --perf-5: 335.0 72.0% 59.4%;
+    --perf-6: 129.3 89.0% 35.7%;
+    --perf-7: 249.8 76.5% 73.3%;
+    --perf-8: 359.6 77.4% 65.3%;
+
     --background: 228 24% 9%;
     --foreground: 220 20% 94%;
 

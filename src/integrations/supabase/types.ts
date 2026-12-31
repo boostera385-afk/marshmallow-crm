@@ -3786,6 +3786,20 @@ export type Database = {
           total_added: number
         }[]
       }
+      cs_team_performance_trend: {
+        Args: { p_end: string; p_start: string; p_timezone: string }
+        Returns: {
+          cancelled: number
+          completed: number
+          engaged: number
+          member_id: string
+          member_name: string
+          member_role: string
+          month: string
+          scheduled: number
+          total_added: number
+        }[]
+      }
       current_user_opr_code: {
         Args: Record<PropertyKey, never>
         Returns: string

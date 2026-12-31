@@ -21,6 +21,8 @@ const CONVERSION_BAND_STYLE: Record<ConversionBand, { className: string; label: 
 };
 /** Zero is not a result: show it neutral so colour only marks something worth seeing. */
 const countTone = (value: number, positive: string) => (value > 0 ? positive : "text-muted-foreground/70");
+import { CsPerformanceGraph } from "@/components/analytics/CsPerformanceGraph";
+import { trendRowsFromLeads } from "@/lib/cs-performance-trend";
 import { LeadCoverageSources } from "@/components/analytics/LeadCoverageSources";
 import { LeadDepartmentReport } from "@/components/analytics/LeadDepartmentReport";
 import { Card, CardContent } from "@/components/ui/card";
@@ -56,12 +58,12 @@ const Analytics = () => {
   const canCoverageReport = canViewLeadCoverageAnalytics(role);
   const canDepartmentReport = canViewLeadDepartmentAnalytics(role);
   // "analytics" opens the whole page; "cs_team_performance" alone opens only the
-  // CS Team Performance section, with team-wide counts from the database.
+  // CS Team Performance report and graph, with team-wide counts from the database.
   const fullAnalytics = canAccess("analytics");
   const teamWideCs = canAccess("cs_team_performance");
   const csOnly = !fullAnalytics && teamWideCs;
-  const [activeTab, setActiveTab] = useState<"overview" | "cs_report" | "coverage_sources" | "departments">("overview");
-  const tab = csOnly ? "cs_report" : activeTab;
+  const [activeTab, setActiveTab] = useState<"overview" | "cs_report" | "cs_graph" | "coverage_sources" | "departments">("overview");
+  const tab = csOnly && activeTab !== "cs_graph" ? "cs_report" : activeTab;
   const [dateFilter, setDateFilter] = useState<"7d" | "30d" | "90d" | "all" | "custom">("30d");
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState("");
@@ -73,7 +75,7 @@ const Analytics = () => {
   );
 
   // Fetch full details of all leads (operational fields only)
-  const { data: allLeads = [] } = useQuery<AnalyticsLeadRow[]>({
+  const { data: allLeads = [], isPending: leadsPending, isError: leadsError, refetch: refetchLeads } = useQuery<AnalyticsLeadRow[]>({
     queryKey: ["analytics-total-operational"],
     enabled: fullAnalytics,
     queryFn: async () => {
@@ -129,7 +131,7 @@ const Analytics = () => {
   const urgentLeadsInSharedAreas = countLeadsInSharedAreas(urgentClusters);
 
   // Fetch profiles list to map CS Agent UUIDs to names
-  const { data: profiles = [] } = useQuery({
+  const { data: profiles = [], isPending: profilesPending, isError: profilesError, refetch: refetchProfiles } = useQuery({
     queryKey: ["analytics-profiles"],
     enabled: fullAnalytics,
     queryFn: async () => {
@@ -142,7 +144,7 @@ const Analytics = () => {
   });
 
   // Fetch user roles
-  const { data: userRoles = [] } = useQuery({
+  const { data: userRoles = [], isPending: rolesPending, isError: rolesError, refetch: refetchRoles } = useQuery({
     queryKey: ["analytics-user-roles"],
     enabled: fullAnalytics,
     queryFn: async () => {
@@ -409,6 +411,11 @@ const Analytics = () => {
     enabled: teamWideCs && !rangeError && tab === "cs_report",
     queryFn: () => fetchCsTeamPerformance(filteredRange.startMs, filteredRange.endMs),
   });
+  // Only needed by the graph tab of an Analytics user without the team-wide grant.
+  const trendFallbackRows = useMemo(
+    () => (tab === "cs_graph" && !teamWideCs ? trendRowsFromLeads(allLeads, roleMap, profileMap) : []),
+    [tab, teamWideCs, allLeads, roleMap, profileMap],
+  );
   const csRows = teamWideCs ? csTeam.data ?? [] : creatorPerformance;
 
   // Calculate stats for all-time totals
@@ -579,13 +586,14 @@ const Analytics = () => {
               Advanced Analytics
             </div>
 
-            <h1 className="text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">{csOnly ? "CS Team Performance" : tab === "coverage_sources" && canCoverageReport ? "Lead Coverage & Sources" : tab === "departments" && canDepartmentReport ? "Leads by Department" : "Operations Performance"}</h1>
+            <h1 className="text-2xl font-bold tracking-[-0.03em] text-foreground sm:text-3xl">{tab === "cs_graph" ? "Performance Graph" : csOnly ? "CS Team Performance" : tab === "coverage_sources" && canCoverageReport ? "Lead Coverage & Sources" : tab === "departments" && canDepartmentReport ? "Leads by Department" : "Operations Performance"}</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              {csOnly ? "Leads added by each Customer Service and CS Admin team member, and how far they progressed." : tab === "coverage_sources" && canCoverageReport ? "Track incoming jobs by technician coverage, geographic area, and intake source." : tab === "departments" && canDepartmentReport ? "See which JellyBean department (ND, FB, SEO) each lead came from, and their statuses." : "Monitor conversions, stage progressions, response rates, and team assignments."}
+              {tab === "cs_graph" ? "See how each Customer Service and CS Admin team member is performing, month by month." : csOnly ? "Leads added by each Customer Service and CS Admin team member, and how far they progressed." : tab === "coverage_sources" && canCoverageReport ? "Track incoming jobs by technician coverage, geographic area, and intake source." : tab === "departments" && canDepartmentReport ? "See which JellyBean department (ND, FB, SEO) each lead came from, and their statuses." : "Monitor conversions, stage progressions, response rates, and team assignments."}
             </p>
           </motion.div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          {/* The graph has its own monthly period picker. */}
+          {tab !== "cs_graph" && <div className="flex flex-wrap items-center gap-3">
             <div className="inline-flex rounded-2xl border border-border bg-muted p-1.5 shadow-[0_14px_34px_-28px_rgba(0,0,0,0.08)] dark:shadow-[0_14px_34px_-28px_rgba(0,0,0,0.35)]">
               {(["7d", "30d", "90d", "all"] as const).map((r) => (
                 <button
@@ -629,12 +637,12 @@ const Analytics = () => {
                 className="h-9 w-[140px] rounded-xl border-border bg-muted px-3 text-[11px]"
               />
             </div>
-          </div>
+          </div>}
         </div>
       </div>
 
-      {!csOnly && <div className="flex flex-wrap gap-2 border-b border-border pb-px" role="tablist" aria-label="Analytics views">
-        <button
+      <div className="flex flex-wrap gap-2 border-b border-border pb-px" role="tablist" aria-label="Analytics views">
+        {!csOnly && <button
           type="button"
           role="tab"
           aria-selected={activeTab === "overview"}
@@ -647,24 +655,25 @@ const Analytics = () => {
           )}
         >
           Overview
-        </button>
+        </button>}
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === "cs_report"}
+          aria-selected={tab === "cs_report"}
           onClick={() => setActiveTab("cs_report")}
           className={cn(
             "px-4 py-2.5 text-[13px] font-semibold transition-colors rounded-t-lg",
-            activeTab === "cs_report"
+            tab === "cs_report"
               ? "bg-card text-blue-600 dark:text-blue-400 border border-b-0 border-border relative z-10 -mb-px"
               : "text-muted-foreground hover:text-foreground"
           )}
         >
           CS Team Performance
         </button>
+        <button type="button" role="tab" aria-selected={tab === "cs_graph"} onClick={() => setActiveTab("cs_graph")} className={cn("rounded-t-lg px-4 py-2.5 text-[13px] font-semibold transition-colors", tab === "cs_graph" ? "relative z-10 -mb-px border border-b-0 border-border bg-card text-blue-600 dark:text-blue-400" : "text-muted-foreground hover:text-foreground")}>Performance Graph</button>
         {canCoverageReport && <button type="button" role="tab" aria-selected={activeTab === "coverage_sources"} onClick={() => setActiveTab("coverage_sources")} className={cn("rounded-t-lg px-4 py-2.5 text-[13px] font-semibold transition-colors", activeTab === "coverage_sources" ? "relative z-10 -mb-px border border-b-0 border-border bg-card text-blue-600 dark:text-blue-400" : "text-muted-foreground hover:text-foreground")}>Lead Coverage &amp; Sources</button>}
         {canDepartmentReport && <button type="button" role="tab" aria-selected={activeTab === "departments"} onClick={() => setActiveTab("departments")} className={cn("rounded-t-lg px-4 py-2.5 text-[13px] font-semibold transition-colors", activeTab === "departments" ? "relative z-10 -mb-px border border-b-0 border-border bg-card text-blue-600 dark:text-blue-400" : "text-muted-foreground hover:text-foreground")}>Leads by Department</button>}
-      </div>}
+      </div>
 
       {tab === "overview" ? (
         <div className="space-y-6">
@@ -1032,6 +1041,16 @@ const Analytics = () => {
         </div>
       </div>
         </div>
+      ) : tab === "cs_graph" ? (
+        <CsPerformanceGraph
+          teamWide={teamWideCs}
+          fallback={{
+            rows: trendFallbackRows,
+            isPending: leadsPending || profilesPending || rolesPending,
+            isError: leadsError || profilesError || rolesError,
+            refetch: () => { void refetchLeads(); void refetchProfiles(); void refetchRoles(); },
+          }}
+        />
       ) : tab === "coverage_sources" ? (
         <LeadCoverageSources startMs={filteredRange.startMs} endMs={filteredRange.endMs} rangeError={rangeError} />
       ) : tab === "departments" ? (
