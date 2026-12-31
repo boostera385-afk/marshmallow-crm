@@ -36,8 +36,19 @@ try {
     ...await run("supabase/tests/188_abandoned_payment_requests.sql"),
     ...await run("supabase/tests/189_abandoned_payment_requests_readonly.sql"),
   ];
+  // Applied last so the checks above still prove each earlier migration on its own.
+  await db.exec(await sql("supabase/tests/fixtures/cancellation_review.sql"));
+  const cancellation = await sql("supabase/migrations/20261231003900_atomic_cancellation_review.sql");
+  await db.exec(cancellation);
+  await db.exec(cancellation);
+  results.push(
+    ...await run("supabase/tests/181_atomic_payment_workflow.sql"),
+    ...await run("supabase/tests/188_abandoned_payment_requests.sql"),
+    ...await run("supabase/tests/192_atomic_cancellation_review.sql"),
+    ...await run("supabase/tests/193_atomic_cancellation_review_readonly.sql"),
+  );
   console.table(results);
-  if (results.length < 82 || results.some((row) => row.result !== "PASS")) throw new Error("Atomic payment SQL behavioral checks failed");
+  if (results.length < 157 || results.some((row) => row.result !== "PASS")) throw new Error("Atomic payment SQL behavioral checks failed");
   console.log(`${results.length} SQL checks passed; exact migration applied twice. Shared project untouched.`);
 } catch (error) {
   console.error("Isolated payment SQL failed:", error.code ?? "", error.message, error.where ?? "");

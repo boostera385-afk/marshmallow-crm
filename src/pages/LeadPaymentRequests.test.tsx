@@ -89,6 +89,12 @@ describe("Payment Approval Pending", () => {
     expect(state.rpc.mock.calls[0][1].p_input).toMatchObject({ action: "review", decision: "rejected" });
     expect(state.success).toHaveBeenCalledWith("Partial Paid request rejected");
   });
+  it("points to the open cancellation when that is why approval is blocked", async () => {
+    lead.status = "cancellation_requested";
+    mount();
+    expect(await screen.findByRole("note")).toHaveTextContent("cancellation request is open");
+    expect(screen.getByRole("button", { name: "Approve & mark partial paid" })).toBeDisabled();
+  });
   it("shows read errors and retries rather than advertising an empty queue", async () => {
     state.readError = true;
     mount();

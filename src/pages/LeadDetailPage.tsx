@@ -1176,8 +1176,6 @@ export default function LeadDetailPage() {
       await reviewCancellationRequest({
         request: pendingCancellationRequest,
         lead: originalLead,
-        reviewerId: user.id,
-        reviewerName: profile?.full_name || user.email || "Unknown user",
         reviewerRole: role,
         action,
       });

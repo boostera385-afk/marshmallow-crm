@@ -331,7 +331,9 @@ export default function LeadPaymentRequests() {
                         <>
                           {leadMovedOn && (
                             <p role="note" className="rounded-xl border border-amber-500/40 px-3 py-2 text-xs text-muted-foreground">
-                              This lead moved to another status after the request, so it can only be declined.
+                              {lead?.status === "cancellation_requested"
+                                ? "A cancellation request is open for this lead. Review it before approving this payment."
+                                : "This lead moved to another status after the request, so it can only be declined."}
                             </p>
                           )}
                           {!leadMovedOn && !row.payment_method && (
