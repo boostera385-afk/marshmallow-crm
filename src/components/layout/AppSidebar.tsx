@@ -152,7 +152,9 @@ export default function AppSidebar() {
       }
       return count || 0;
     },
-    sharedPoll: { intervalMs: 15000, realtimeBacked: true },
+    // An approved request becomes unreadable to CS Admin, so realtime never tells them it
+    // left the queue: their count cannot rely on the slower realtime-backed poll.
+    sharedPoll: role === "cs_admin" ? { intervalMs: 30_000 } : { intervalMs: 15000, realtimeBacked: true },
   });
 
   // Hidden badges do not need a query or a polling timer.

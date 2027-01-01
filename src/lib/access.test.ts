@@ -4,7 +4,7 @@ import { canAccessNavItem, canAddLeadViaExtension, canOpenAnalytics, canAddManua
 import type { NavigationPermission } from "@/types";
 
 describe("cancellation request navigation access", () => {
-  it.each(["admin", "processor"] as const)("is always visible to %s", (role) => {
+  it.each(["admin", "processor", "cs_admin"] as const)("is always visible to %s", (role) => {
     const deniedOverride = [{ nav_section: "cancellation_requests", allowed: false }] as NavigationPermission[];
 
     expect(getDefaultNavAccess(role).has("cancellation_requests")).toBe(true);
@@ -19,7 +19,6 @@ describe("cancellation request navigation access", () => {
 
   it("remains hidden from roles outside the requested audience", () => {
     expect(canAccessNavItem("customer_service", "cancellation_requests")).toBe(false);
-    expect(canAccessNavItem("cs_admin", "cancellation_requests")).toBe(false);
     expect(canAccessNavItem(null, "cancellation_requests")).toBe(false);
   });
 });
@@ -61,10 +60,14 @@ describe("technician details", () => {
 });
 
 describe("lead coverage and source analytics", () => {
-  it("is available only to Admin, independent of broader Analytics navigation grants", () => {
-    expect(canViewLeadCoverageAnalytics("admin")).toBe(true);
-    for (const role of ["processor", "customer_service", "cs_admin", "opr", "opr_admin", null, undefined] as const) {
-      expect(canViewLeadCoverageAnalytics(role)).toBe(false);
+  it("is available to Admin, and to CS Admin only with the Analytics grant", () => {
+    expect(canViewLeadCoverageAnalytics("admin", true)).toBe(true);
+    expect(canViewLeadCoverageAnalytics("cs_admin", true)).toBe(true);
+    expect(canViewLeadCoverageAnalytics("cs_admin", false)).toBe(false);
+  });
+  it("stays closed to every other role, even with the Analytics grant", () => {
+    for (const role of ["processor", "customer_service", "opr", "opr_admin", null, undefined] as const) {
+      expect(canViewLeadCoverageAnalytics(role, true)).toBe(false);
     }
   });
 });

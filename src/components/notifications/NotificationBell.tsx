@@ -213,9 +213,9 @@ export default function NotificationBell() {
   }, [fetchNotifications, pollsHere, pollMs]);
 
   useEffect(() => {
-    // Processors approve cancellations alongside admins (getCancellationApproverRoles), so they
-    // get the same toast rather than a silent bell row.
-    if ((role !== 'admin' && role !== 'processor') || !user) return;
+    // Processors and CS Admins approve cancellations alongside admins (getCancellationApproverRoles),
+    // so they get the same toast rather than a silent bell row.
+    if ((role !== 'admin' && role !== 'processor' && role !== 'cs_admin') || !user) return;
 
     let displayedNewPopup = false;
 
