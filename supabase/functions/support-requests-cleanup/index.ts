@@ -1,12 +1,12 @@
 // =============================================================================
-// support-requests-cleanup — daily: deletes requests closed (done / rejected) more than
-// 10 days ago, screenshots first. Open requests are never touched.
+// support-requests-cleanup — daily: deletes requests rejected more than
+// 10 days ago, screenshots first. Open and Done requests are never touched.
 // Caller: pg_cron (marshmallow_private.cron_support_requests_cleanup) with x-cron-secret.
 // Body (optional): { keep_days?: 7-365 (10) }
 // =============================================================================
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { jsonResponse } from "../_shared/quo-ai.ts";
-import { CLOSED_STATUSES, SCREENSHOT_BUCKET, runSupportRequestCleanup } from "../_shared/support-requests.ts";
+import { AUTO_DELETE_STATUSES, SCREENSHOT_BUCKET, runSupportRequestCleanup } from "../_shared/support-requests.ts";
 
 function cronSecretFrom(value: unknown): string | null {
   if (Array.isArray(value)) return value.find((v): v is string => typeof v === "string" && v.trim().length > 0) ?? null;
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
         const { data, error } = await admin
           .from("support_requests")
           .select("id, screenshot_paths")
-          .in("status", [...CLOSED_STATUSES])
+          .in("status", [...AUTO_DELETE_STATUSES])
           .lt("resolved_at", cutoffIso)
           .order("resolved_at", { ascending: true })
           .limit(limit);
@@ -59,7 +59,7 @@ Deno.serve(async (req) => {
           .from("support_requests")
           .delete({ count: "exact" })
           .in("id", ids)
-          .in("status", [...CLOSED_STATUSES])
+          .in("status", [...AUTO_DELETE_STATUSES])
           .lt("resolved_at", cutoffIso);
         if (error) throw new Error(`delete failed: ${error.message}`);
         return count ?? 0;

@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
-import { AlertTriangle, Bug, Check, CheckCheck, Hammer, Loader2, RotateCcw, Send, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Bug, Check, CheckCheck, Hammer, Loader2, RotateCcw, Send, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { STATUS_TONE } from "@/components/support/status-tone";
 import ScreenshotViewer from "@/components/support/ScreenshotViewer";
@@ -15,6 +19,8 @@ import {
   REQUEST_QUERY_KEY,
   REQUEST_RETENTION_DAYS,
   REQUEST_STATUS_LABEL,
+  deleteSupportRequests,
+  isRequestClosed,
   resendSupportRequestToSlack,
   roleDisplayName,
   setSupportRequestStatus,
@@ -26,6 +32,9 @@ import {
 } from "@/lib/support-requests";
 
 type KindFilter = "all" | RequestKind;
+
+const PAGE_SIZE = 100;
+const countLabel = (count: number) => `${count} request${count === 1 ? "" : "s"}`;
 
 const VIEW_FILTERS: { key: RequestView; label: string }[] = [
   { key: "open", label: "Open" },
@@ -60,15 +69,27 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
   const [kind, setKind] = useState<KindFilter>("all");
   const [viewer, setViewer] = useState<{ rowId: string; index: number } | null>(null);
   const [decision, setDecision] = useState<ReviewDecision | null>(null);
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [deleting, setDeleting] = useState<SupportRequestRow[] | null>(null);
+
+  const showList = (next: { view?: RequestView; kind?: KindFilter }) => {
+    if (next.view) setView(next.view);
+    if (next.kind) setKind(next.kind);
+    setLimit(PAGE_SIZE);
+    setSelected(new Set());
+  };
 
   const requests = useQuery({
-    queryKey: [...REQUEST_QUERY_KEY, "admin", view, kind],
+    queryKey: [...REQUEST_QUERY_KEY, "admin", view, kind, limit],
+    // "Load more" keeps the list on screen; another tab or filter never shows the previous one.
+    placeholderData: (previous, query) => (query?.queryKey[2] === view && query?.queryKey[3] === kind ? keepPreviousData(previous) : undefined),
     queryFn: async () => {
       let query = supabase
         .from("support_requests" as never)
         .select(REQUEST_COLUMNS)
         .order("created_at", { ascending: false })
-        .limit(100);
+        .limit(limit + 1); // one extra tells whether there are more
       const statuses = statusesForView(view);
       if (statuses) query = query.in("status", statuses);
       if (kind !== "all") query = query.eq("kind", kind);
@@ -78,7 +99,11 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
     },
   });
 
-  const rows = useMemo(() => requests.data ?? [], [requests.data]);
+  const rows = useMemo(() => (requests.data ?? []).slice(0, limit), [requests.data, limit]);
+  const hasMore = (requests.data?.length ?? 0) > limit;
+  const closedRows = useMemo(() => rows.filter((row) => isRequestClosed(row.status)), [rows]);
+  // Only what is on screen and still closed counts as selected.
+  const selectedRows = closedRows.filter((row) => selected.has(row.id));
   const paths = useMemo(() => rows.flatMap((row) => row.screenshot_paths ?? []), [rows]);
 
   // One batched signing call for every screenshot on screen.
@@ -126,6 +151,31 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
     onError: (error) => toast.error("Couldn't resend", { description: error instanceof Error ? error.message : undefined }),
   });
 
+  const remove = useMutation({
+    mutationFn: (targets: SupportRequestRow[]) => deleteSupportRequests(targets.map((row) => row.id)),
+    onSuccess: (result) => {
+      const notes = [
+        result.skipped > 0 ? `${countLabel(result.skipped)} skipped: reopened or already deleted.` : "",
+        result.logged ? "" : "The activity log entry couldn't be saved.",
+      ].filter(Boolean).join(" ");
+      if (result.error) toast.error(`Deleted ${countLabel(result.refs.length)}, then stopped`, { description: result.error });
+      else if (result.refs.length) toast.success(`Deleted ${countLabel(result.refs.length)}`, { description: notes || undefined });
+      else toast.info("Nothing was deleted", { description: notes || undefined });
+      setSelected(new Set());
+    },
+    onError: (error) => toast.error("Requests not deleted", { description: error instanceof Error ? error.message : undefined }),
+    onSettled: () => {
+      setDeleting(null);
+      void queryClient.invalidateQueries({ queryKey: REQUEST_QUERY_KEY });
+    },
+  });
+
+  const toggle = (id: string, on: boolean) => setSelected((current) => {
+    const next = new Set(current);
+    if (on) next.add(id); else next.delete(id);
+    return next;
+  });
+
   const busyId = statusChange.isPending ? statusChange.variables?.id : resend.isPending ? resend.variables : null;
 
   return (
@@ -134,7 +184,7 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
         <div>
           <h2 className="text-base font-semibold tracking-[-0.02em]">Issues &amp; Requests</h2>
           <p className="text-sm text-muted-foreground">
-            Sent by your team from the CRM and Donut. Done and rejected requests are deleted automatically {REQUEST_RETENTION_DAYS} days after closing.
+            Sent by your team from the CRM and Donut. Done requests are kept until an Admin deletes them. Rejected requests are deleted automatically after {REQUEST_RETENTION_DAYS} days.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -145,7 +195,7 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
                 type="button"
                 role="tab"
                 aria-selected={view === filter.key}
-                onClick={() => setView(filter.key)}
+                onClick={() => showList({ view: filter.key })}
                 className={cn(
                   "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
                   view === filter.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
@@ -162,7 +212,7 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
                 type="button"
                 role="tab"
                 aria-selected={kind === key}
-                onClick={() => setKind(key)}
+                onClick={() => showList({ kind: key })}
                 className={cn(
                   "rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
                   kind === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
@@ -188,6 +238,44 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
           Nothing here. New issues and requests from the team will appear in this list.
         </div>
       )}
+
+      {closedRows.length > 0 && (
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/30 px-4 py-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <Checkbox
+              checked={selectedRows.length === closedRows.length ? true : selectedRows.length > 0 ? "indeterminate" : false}
+              onCheckedChange={(on) => setSelected(on === true ? new Set(closedRows.map((row) => row.id)) : new Set())}
+              disabled={remove.isPending}
+            />
+            {view === "all" ? `Select all closed (${closedRows.length})` : `Select all (${closedRows.length})`}
+          </label>
+          {selectedRows.length > 0 && (
+            <Button size="sm" variant="destructive" disabled={remove.isPending} onClick={() => setDeleting(selectedRows)} className="h-8 gap-1.5">
+              <Trash2 className="h-3.5 w-3.5" /> Delete selected ({selectedRows.length})
+            </Button>
+          )}
+        </div>
+      )}
+
+      <AlertDialog open={deleting !== null} onOpenChange={(open) => { if (!open && !remove.isPending) setDeleting(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {deleting?.length === 1 ? `Delete request #${deleting[0].ref}?` : `Delete ${countLabel(deleting?.length ?? 0)}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleting?.length === 1 ? "The request and its screenshots" : "These requests and their screenshots"} will be deleted for everyone,
+              including the sender. This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={remove.isPending}>Cancel</AlertDialogCancel>
+            <Button variant="destructive" disabled={remove.isPending} onClick={() => deleting && remove.mutate(deleting)} className="gap-1.5">
+              {remove.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Delete
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <ReviewDecisionDialog
         decision={decision}
@@ -217,6 +305,14 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
               )}
             >
               <div className="flex flex-wrap items-center gap-2 text-xs">
+                {isRequestClosed(row.status) && (
+                  <Checkbox
+                    checked={selected.has(row.id)}
+                    onCheckedChange={(on) => toggle(row.id, on === true)}
+                    disabled={remove.isPending}
+                    aria-label={`Select request #${row.ref}`}
+                  />
+                )}
                 <span className={cn(
                   "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold",
                   row.kind === "issue" ? "bg-rose-500/10 text-rose-700 dark:text-rose-300" : "bg-primary/10 text-primary",
@@ -305,12 +401,28 @@ export default function IssuesRequestsTab({ highlightId }: { highlightId?: strin
                       {action.label}
                     </Button>
                   ))}
+                  {isRequestClosed(row.status) && (
+                    <Button
+                      size="sm" variant="ghost" disabled={busy || remove.isPending} onClick={() => setDeleting([row])}
+                      aria-label={`Delete request #${row.ref}`} className="h-8 gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </Button>
+                  )}
                 </div>
               </div>
             </li>
           );
         })}
       </ul>
+
+      {hasMore && (
+        <div className="flex justify-center">
+          <Button variant="outline" size="sm" disabled={requests.isFetching} onClick={() => setLimit((current) => current + PAGE_SIZE)} className="gap-1.5">
+            {requests.isFetching && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Load more
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

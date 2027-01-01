@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
+  AUTO_DELETE_STATUSES,
   buildSlackReport,
   createSupportRequestHandler,
   postToSlackWebhook,
@@ -34,6 +36,10 @@ function setup(overrides: Partial<RequestDeps> = {}, role = "customer_service") 
     updateReport: vi.fn(async (_id, patch) => (stored = { ...(stored ?? makeReport()), ...patch } as SupportRequest)),
     uploadScreenshot: vi.fn(async () => undefined),
     postSlack: vi.fn(async () => ({ status: "sent" as const })),
+    listClosed: vi.fn(async (ids: string[]) => ids.map((id) => ({ id, screenshot_paths: [`u/${id}/1.png`] }))),
+    removeFiles: vi.fn(async () => undefined),
+    deleteClosed: vi.fn(async (ids: string[]) => ids.map((_, index) => 12 - index)),
+    logDeletion: vi.fn(async () => undefined),
     crmBaseUrl: "https://crm.example",
     now: () => new Date("2026-12-10T12:00:00Z"),
     ...overrides,
@@ -206,10 +212,77 @@ describe("Slack message", () => {
   });
 });
 
+describe("deleting requests", () => {
+  const A = "00000000-0000-4000-8000-00000000000a";
+  const B = "00000000-0000-4000-8000-00000000000b";
+  const remove = (ids: unknown) => request({ action: "delete", ids });
+
+  it("lets an Admin delete closed requests: screenshots first, then rows, then the log", async () => {
+    const { deps, handler } = setup({}, "admin");
+    const response = await handler(remove([A, B, A]));
+    expect(await response.json()).toEqual({ ok: true, refs: [11, 12], skipped: 0, logged: true });
+    expect(deps.removeFiles).toHaveBeenCalledWith([`u/${A}/1.png`, `u/${B}/1.png`]);
+    expect(deps.deleteClosed).toHaveBeenCalledWith([A, B]);
+    expect(vi.mocked(deps.removeFiles).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(deps.deleteClosed).mock.invocationCallOrder[0]);
+    expect(deps.logDeletion).toHaveBeenCalledWith({ userId: USER, userName: "Sam Tester", refs: [11, 12] });
+    expect(deps.postSlack).not.toHaveBeenCalled();
+  });
+
+  it.each(["customer_service", "cs_admin", "processor", "opr", "opr_admin"])("refuses %s and touches nothing", async (role) => {
+    const { deps, handler } = setup({}, role);
+    expect((await handler(remove([A]))).status).toBe(403);
+    for (const call of [deps.listClosed, deps.removeFiles, deps.deleteClosed, deps.logDeletion]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("leaves open requests alone and says they were skipped", async () => {
+    const { deps, handler } = setup({
+      listClosed: vi.fn(async () => [{ id: A, screenshot_paths: [] }]),
+      deleteClosed: vi.fn(async () => [7]),
+    }, "admin");
+    expect(await (await handler(remove([A, B]))).json()).toEqual({ ok: true, refs: [7], skipped: 1, logged: true });
+    expect(deps.deleteClosed).toHaveBeenCalledWith([A]);
+    expect(deps.removeFiles).not.toHaveBeenCalled();
+  });
+
+  it("deletes and logs nothing when every chosen request is open", async () => {
+    const { deps, handler } = setup({ listClosed: vi.fn(async () => []) }, "admin");
+    expect(await (await handler(remove([A]))).json()).toMatchObject({ refs: [], skipped: 1 });
+    expect(deps.deleteClosed).not.toHaveBeenCalled();
+    expect(deps.logDeletion).not.toHaveBeenCalled();
+  });
+
+  it("keeps the requests when their screenshots cannot be removed", async () => {
+    const { deps, handler } = setup({ removeFiles: vi.fn(async () => { throw new Error("storage down"); }) }, "admin");
+    const response = await handler(remove([A]));
+    expect(response.status).toBe(502);
+    expect((await response.json()).error).toContain("no requests were deleted");
+    expect(deps.deleteClosed).not.toHaveBeenCalled();
+  });
+
+  it("does not report a finished delete as failed when only the log fails", async () => {
+    const { handler } = setup({ logDeletion: vi.fn(async () => { throw new Error("log down"); }) }, "admin");
+    const response = await handler(remove([A]));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, refs: [12], logged: false });
+  });
+
+  it.each([[undefined], [[]], ["all"], [["not-an-id"]], [Array.from({ length: 101 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`)]])("rejects invalid input %#", async (ids) => {
+    const { deps, handler } = setup({}, "admin");
+    expect((await handler(remove(ids))).status).toBe(400);
+    expect(deps.listClosed).not.toHaveBeenCalled();
+  });
+});
+
 describe("10-day clean-up", () => {
+  it("covers rejected requests only: Done requests are kept until an Admin deletes them", () => {
+    expect(AUTO_DELETE_STATUSES).toEqual(["rejected"]);
+    const source = readFileSync("supabase/functions/support-requests-cleanup/index.ts", "utf8");
+    expect(source.match(/\.in\("status", \[\.\.\.AUTO_DELETE_STATUSES\]\)/g)).toHaveLength(2);
+  });
+
   const now = new Date("2026-12-20T00:00:00Z");
 
-  it("removes screenshots, then deletes only closed rows older than the cutoff", async () => {
+  it("removes screenshots, then deletes only the expired rows", async () => {
     const listExpired = vi.fn().mockResolvedValueOnce([{ id: "a", screenshot_paths: ["u/a/1.png"] }, { id: "b", screenshot_paths: [] }]);
     const removeFiles = vi.fn(async () => undefined);
     const deleteRows = vi.fn(async (ids: string[]) => ids.length);
