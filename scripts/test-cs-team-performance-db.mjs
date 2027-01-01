@@ -12,13 +12,13 @@ const sql = (file) => readFile(path.join(root, file), "utf8");
 const db = new PGlite();
 try {
   await db.exec(await sql("supabase/tests/fixtures/cs_team_performance.sql"));
-  for (const file of ["20261128000000_cs_team_performance_access", "20261231001400_cs_team_performance_cancelled", "20261231004000_cs_team_performance_trend"]) {
+  for (const file of ["20261128000000_cs_team_performance_access", "20261231001400_cs_team_performance_cancelled", "20261231004000_cs_team_performance_trend", "20261231004100_cs_team_performance_tech_conversate"]) {
     const migration = await sql(`supabase/migrations/${file}.sql`);
     await db.exec(migration);
     // The first one cannot be re-applied over the second's wider result, so each is repeated in turn.
     await db.exec(migration);
   }
-  for (const [file, expected] of [["170_cs_team_performance", 9], ["171_cs_team_performance_trend", 8]]) {
+  for (const [file, expected] of [["170_cs_team_performance", 10], ["171_cs_team_performance_trend", 9]]) {
     const checks = (await db.exec(await sql(`supabase/tests/${file}.sql`))).flatMap((r) => r.rows).filter((r) => r.name && r.result);
     console.table(checks);
     if (checks.length !== expected || checks.some((c) => c.result !== "PASS")) throw new Error(`${file} SQL harness failed`);

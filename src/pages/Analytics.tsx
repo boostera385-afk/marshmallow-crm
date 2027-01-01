@@ -11,18 +11,19 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/supabase-paginate";
 import { useAuth } from "@/contexts/AuthContext";
 import { canViewLeadCoverageAnalytics, canViewLeadDepartmentAnalytics } from "@/lib/access";
-import { cancelRateText, CONVERSION_TARGETS, conversionBand, fetchCsTeamPerformance, toCsMemberRow, type ConversionBand } from "@/lib/cs-team-performance";
+import { cancelRateText, CONVERSION_BAND_LABEL, CONVERSION_TARGETS, conversionBand, CS_COLUMN_FORMULAS, csStatusCounts, fetchCsTeamPerformance, toCsMemberRow, type ConversionBand } from "@/lib/cs-team-performance";
 
-const CONVERSION_BAND_STYLE: Record<ConversionBand, { className: string; label: string }> = {
-  good: { className: "text-emerald-600 dark:text-emerald-400", label: "Good" },
-  fair: { className: "text-amber-600 dark:text-amber-400", label: "Fair" },
-  low: { className: "text-red-600 dark:text-red-400", label: "Low" },
-  insufficient: { className: "text-muted-foreground", label: "Too few leads to judge" },
+const CONVERSION_BAND_CLASS: Record<ConversionBand, string> = {
+  good: "text-emerald-600 dark:text-emerald-400",
+  fair: "text-amber-600 dark:text-amber-400",
+  low: "text-red-600 dark:text-red-400",
+  insufficient: "text-muted-foreground",
 };
 /** Zero is not a result: show it neutral so colour only marks something worth seeing. */
 const countTone = (value: number, positive: string) => (value > 0 ? positive : "text-muted-foreground/70");
 import { CsPerformanceGraph } from "@/components/analytics/CsPerformanceGraph";
 import { trendRowsFromLeads } from "@/lib/cs-performance-trend";
+import { FormulaHead } from "@/components/analytics/FormulaHead";
 import { LeadCoverageSources } from "@/components/analytics/LeadCoverageSources";
 import { LeadDepartmentReport } from "@/components/analytics/LeadDepartmentReport";
 import { Card, CardContent } from "@/components/ui/card";
@@ -381,19 +382,12 @@ const Analytics = () => {
           const current = counts.get(name) || { role, total: 0, engaged: 0, scheduled: 0, completed: 0, cancelled: 0 };
           current.total += 1;
           
-          if (!["needs_quote", "waiting_complete_details"].includes(lead.status)) {
-            current.engaged += 1;
-          }
-          if (["scheduled", "tech_conversate_cx", "job_in_progress", "job_done", "paid", "partial_paid"].includes(lead.status)) {
-            current.scheduled += 1;
-          }
-          if (["job_done", "paid", "partial_paid"].includes(lead.status)) {
-            current.completed += 1;
-          }
-          if (lead.status === "cancelled") {
-            current.cancelled += 1;
-          }
-          
+          const added = csStatusCounts(lead.status);
+          current.engaged += added.engaged;
+          current.scheduled += added.scheduled;
+          current.completed += added.completed;
+          current.cancelled += added.cancelled;
+
           counts.set(name, current);
         }
       }
@@ -1082,12 +1076,12 @@ const Analytics = () => {
                       <TableRow className="border-border/60 hover:bg-transparent">
                         <TableHead className="text-muted-foreground font-medium">Team Member</TableHead>
                         <TableHead className="text-muted-foreground font-medium">Role</TableHead>
-                        <TableHead className="text-muted-foreground font-medium text-right">Total Added</TableHead>
-                        <TableHead className="text-muted-foreground font-medium text-right">Engaged</TableHead>
-                        <TableHead className="text-muted-foreground font-medium text-right">Scheduled</TableHead>
-                        <TableHead className="text-muted-foreground font-medium text-right">Jobs Completed</TableHead>
-                        <TableHead className="text-muted-foreground font-medium text-right">Cancelled</TableHead>
-                        <TableHead className="text-muted-foreground font-medium text-right">Conversion Rate</TableHead>
+                        <FormulaHead {...CS_COLUMN_FORMULAS.totalAdded} />
+                        <FormulaHead {...CS_COLUMN_FORMULAS.engaged} />
+                        <FormulaHead {...CS_COLUMN_FORMULAS.scheduled} />
+                        <FormulaHead {...CS_COLUMN_FORMULAS.completed} />
+                        <FormulaHead {...CS_COLUMN_FORMULAS.cancelled} />
+                        <FormulaHead {...CS_COLUMN_FORMULAS.conversionRate} />
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1128,11 +1122,11 @@ const Analytics = () => {
                           </TableCell>
                           <TableCell className="text-right">
                             {(() => {
-                              const band = CONVERSION_BAND_STYLE[conversionBand(member)];
+                              const band = conversionBand(member);
                               return (
-                                <span data-band={conversionBand(member)} title={band.label} className={cn("tabular-nums font-semibold", band.className)}>
+                                <span data-band={band} title={CONVERSION_BAND_LABEL[band]} className={cn("tabular-nums font-semibold", CONVERSION_BAND_CLASS[band])}>
                                   {member.conversionRate}%
-                                  <span className="sr-only"> ({band.label})</span>
+                                  <span className="sr-only"> ({CONVERSION_BAND_LABEL[band]})</span>
                                 </span>
                               );
                             })()}
@@ -1146,7 +1140,7 @@ const Analytics = () => {
                     <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />Good ≥{CONVERSION_TARGETS.good}%</span>
                     <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />Fair {CONVERSION_TARGETS.fair}–{CONVERSION_TARGETS.good}%</span>
                     <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-500" />Low &lt;{CONVERSION_TARGETS.fair}%</span>
-                    <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-muted-foreground/50" />Grey: fewer than {CONVERSION_TARGETS.minLeads} leads</span>
+                    <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-muted-foreground/50" />Grey: {CONVERSION_BAND_LABEL.insufficient} (fewer than {CONVERSION_TARGETS.minLeads} leads)</span>
                     <span>Hover a Cancelled count for its share of leads.</span>
                   </p>
                 </div>

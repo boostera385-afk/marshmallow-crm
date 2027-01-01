@@ -1,7 +1,7 @@
 import { endOfDay, format, startOfMonth, subMonths } from "date-fns";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { CONVERSION_TARGETS } from "@/lib/cs-team-performance";
+import { CONVERSION_TARGETS, csStatusCounts } from "@/lib/cs-team-performance";
 
 /** Monthly CS performance for the Analytics "Performance Graph" tab. */
 export type TrendCounts = { totalAdded: number; engaged: number; scheduled: number; completed: number; cancelled: number };
@@ -80,10 +80,11 @@ export function trendRowsFromLeads(
     const key = `${lead.created_by}|${month}`;
     const row = rows.get(key) ?? { month, id: lead.created_by, name: names.get(lead.created_by) || "Unknown CS Agent", role: role === "cs_admin" ? "CS Admin" as const : "CS" as const, ...empty() };
     row.totalAdded += 1;
-    if (!["needs_quote", "waiting_complete_details"].includes(lead.status)) row.engaged += 1;
-    if (["scheduled", "tech_conversate_cx", "job_in_progress", "job_done", "paid", "partial_paid"].includes(lead.status)) row.scheduled += 1;
-    if (["job_done", "paid", "partial_paid"].includes(lead.status)) row.completed += 1;
-    if (lead.status === "cancelled") row.cancelled += 1;
+    const counts = csStatusCounts(lead.status);
+    row.engaged += counts.engaged;
+    row.scheduled += counts.scheduled;
+    row.completed += counts.completed;
+    row.cancelled += counts.cancelled;
     rows.set(key, row);
   }
   return [...rows.values()];
@@ -109,7 +110,7 @@ export function trendValue(counts: TrendCounts | undefined, metric: TrendMetric)
   return metric === "conversion" ? (counts.completed / counts.totalAdded) * 100 : counts[metric];
 }
 
-/** Only a rate can be too noisy to judge; a count is exact at any size. */
+/** Only a rate needs enough leads to be rated; a count is exact at any size. */
 export function isLowSample(counts: TrendCounts | undefined, metric: TrendMetric): boolean {
   return metric === "conversion" && !!counts && counts.totalAdded > 0 && counts.totalAdded < CONVERSION_TARGETS.minLeads;
 }
