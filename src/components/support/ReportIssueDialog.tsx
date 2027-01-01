@@ -164,7 +164,7 @@ export default function ReportIssueDialog({ open, onOpenChange, pagePath, pageTi
     <>
     <ScreenshotViewer images={screenshots} index={preview} onIndexChange={setPreview} title="Your screenshot" />
     <Dialog open={open && !capturing} onOpenChange={(next) => { if (!send.isPending) onOpenChange(next); }}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg" onPaste={onPaste}>
+      <DialogContent className="max-h-[92vh] grid-cols-1 overflow-y-auto sm:max-w-lg" onPaste={onPaste}>
         {outcome && sent ? (
           <div className="flex flex-col items-center gap-3 py-6 text-center" role="status">
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
