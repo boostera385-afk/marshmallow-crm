@@ -120,3 +120,15 @@ it("lists the user's own recent requests with their status", async () => {
   expect(screen.getByText("Only Admin can export")).toBeInTheDocument();
   expect(screen.getByText("Reason:", { exact: false })).toBeInTheDocument();
 });
+
+it("keeps the form inside the dialog when an earlier request is long", async () => {
+  const message = "Synthetic long request that used to stretch the form past the dialog edge. ".repeat(6).trim();
+  state.myRequests = [{ id: "r13", ref: 13, kind: "feature", message, status: "new", review_note: null, created_at: "2026-12-30T10:00:00Z" }];
+  renderDialog();
+  // One-line text sizes an auto grid column to its full length; grid-cols-1 is minmax(0, 1fr),
+  // so the column stays as wide as the dialog. (jsdom has no layout: widths are checked in a browser.)
+  expect(await screen.findByText(message)).toHaveClass("truncate");
+  expect(screen.getByRole("dialog")).toHaveClass("grid", "grid-cols-1");
+  expect(screen.getByRole("radio", { name: /Request a feature/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+});
