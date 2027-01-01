@@ -4,7 +4,7 @@ import { format, parse } from "date-fns";
 import { ArrowDownRight, ArrowRight, ArrowUpRight } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useAuth } from "@/contexts/AuthContext";
-import { CONVERSION_TARGETS, conversionBand } from "@/lib/cs-team-performance";
+import { CONVERSION_BAND_LABEL, CONVERSION_TARGETS, conversionBand } from "@/lib/cs-team-performance";
 import {
   fetchCsPerformanceTrend, formatTrendValue, initialSeries, isLowSample, lastFullMonthChange, MAX_SERIES, rankMembers, teamAverage,
   toggleSeries, TREND_MAX_MONTHS, TREND_METRICS, trendMembers, trendMonths, trendRange, trendValue,
@@ -20,7 +20,6 @@ import { cn } from "@/lib/utils";
 const PERIODS = [3, 6, TREND_MAX_MONTHS];
 const TEAM_COLOR = "hsl(var(--muted-foreground))";
 const CARD_CLASS = "rounded-[28px] border border-border bg-card";
-const BAND_LABEL = { good: "Good", fair: "Fair", low: "Low", insufficient: "Too few leads to judge" } as const;
 
 const colorOf = (series: SeriesState, id: string) => (series.on.includes(id) ? `hsl(var(--perf-${series.slots[id] + 1}))` : "hsl(var(--muted-foreground) / 0.45)");
 const monthDate = (month: string) => parse(month, "yyyy-MM", new Date(2000, 0, 1));
@@ -30,7 +29,7 @@ const monthLong = (month: string) => format(monthDate(month), "MMMM yyyy");
 type Point = { month: string; partial: boolean; team: number | null; values: Record<string, number | null>; low: Record<string, boolean>; leads: Record<string, number> };
 type DotProps = { cx?: number; cy?: number | null; index?: number; payload?: Point };
 
-/** Hollow dot = a rate from too few leads. */
+/** Hollow dot = a rate not yet evaluated (too few leads). */
 function trendDot(id: string, color: string) {
   return function Dot({ cx, cy, index, payload }: DotProps) {
     const key = `${id}-${index}`;
@@ -223,7 +222,7 @@ export function CsPerformanceGraphView({ rows, now, teamWide }: { rows: CsTrendR
                   </div>
                 </>
               )}
-              {metric === "conversion" && <p className="text-[11px] text-muted-foreground">{showTable ? "* " : "Hollow dot: "}fewer than {CONVERSION_TARGETS.minLeads} leads that month, too few to judge.</p>}
+              {metric === "conversion" && <p className="text-[11px] text-muted-foreground">{showTable ? "* " : "Hollow dot: "}fewer than {CONVERSION_TARGETS.minLeads} leads that month, not yet evaluated.</p>}
             </CardContent>
           </Card>
 
@@ -251,7 +250,7 @@ export function CsPerformanceGraphView({ rows, now, teamWide }: { rows: CsTrendR
                     <div key={key} className="rounded-xl bg-muted/60 px-3 py-2">
                       <dt className="text-[11px] text-muted-foreground">{label}</dt>
                       <dd className="text-lg font-bold tabular-nums">{formatTrendValue(trendValue(focus.period, key), key)}</dd>
-                      {key === "conversion" && <dd className="text-[11px] text-muted-foreground">{BAND_LABEL[conversionBand(focus.period)]}</dd>}
+                      {key === "conversion" && <dd className="text-[11px] text-muted-foreground">{CONVERSION_BAND_LABEL[conversionBand(focus.period)]}</dd>}
                     </div>
                   ))}
                 </dl>

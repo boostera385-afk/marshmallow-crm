@@ -18,8 +18,8 @@ const now = new Date(2026, 11, 31);
 const row = (name: string, month: string, totalAdded: number, completed: number, cancelled = 0): CsTrendRow =>
   ({ id: `id-${name}`, name, role: "CS", month, totalAdded, engaged: totalAdded, scheduled: completed, completed, cancelled });
 const rows = [
-  row("Umair", "2026-10", 100, 10, 5), row("Umair", "2026-11", 100, 14, 9), row("Umair", "2026-12", 100, 12),
-  row("Hassan", "2026-11", 200, 8), row("Admin", "2026-12", 9, 4), row("Old", "2026-02", 50, 5),
+  row("Umair", "2026-10", 300, 30, 5), row("Umair", "2026-11", 300, 42, 9), row("Umair", "2026-12", 300, 36),
+  row("Hassan", "2026-11", 600, 24), row("Admin", "2026-12", 9, 4), row("Old", "2026-02", 150, 15),
 ];
 const mount = () => render(<CsPerformanceGraphView rows={rows} now={now} teamWide />);
 const teamLines = () => within(screen.getAllByTestId("chart")[0]).getAllByTestId("line").map((l) => l.textContent);
@@ -51,7 +51,7 @@ describe("CsPerformanceGraphView", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Admin.*only|^Admin\s*0/ }));
     const totals = screen.getByLabelText("Admin totals");
     expect(totals).toHaveTextContent("44.4%");
-    expect(totals).toHaveTextContent("Too few leads to judge");
+    expect(totals).toHaveTextContent("Not Yet Evaluated");
   });
 
   it("offers the same numbers as a table, with gaps and low samples marked", () => {
@@ -62,7 +62,7 @@ describe("CsPerformanceGraphView", () => {
     expect(cells).toEqual([
       ["Team member", "Oct 2026", "Nov 2026", "Dec 2026 (so far)"],
       ["Umair", "10.0%", "14.0%", "12.0%"], ["Hassan", "—", "4.0%", "—"], ["Admin", "—", "—", "44.4%*"],
-      ["Team average", "10.0%", "7.3%", "14.7%"],
+      ["Team average", "10.0%", "7.3%", "12.9%"],
     ]);
   });
 

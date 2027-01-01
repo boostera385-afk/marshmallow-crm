@@ -24,11 +24,11 @@ describe("months", () => {
 });
 
 describe("values", () => {
-  const members = trendMembers([row("a", "2026-10", 100, 10), row("a", "2026-11", 50, 10), row("b", "2026-11", 10, 5), row("a", "2026-01", 900, 0)], trendMonths(now, 3));
+  const members = trendMembers([row("a", "2026-10", 1000, 100), row("a", "2026-11", 500, 100), row("b", "2026-11", 100, 50), row("a", "2026-01", 900, 0)], trendMonths(now, 3));
   const [a, b] = members;
 
   it("totals only the chosen months and leaves a gap, not 0%, where there were no leads", () => {
-    expect(a.period.totalAdded).toBe(150);
+    expect(a.period.totalAdded).toBe(1500);
     expect(trendValue(b.byMonth["2026-10"], "conversion")).toBeNull();
     expect(trendValue(b.byMonth["2026-10"], "completed")).toBeNull();
     expect(trendValue(a.byMonth["2026-10"], "conversion")).toBe(10);
@@ -36,24 +36,25 @@ describe("values", () => {
   });
   it("averages rates over all leads and counts per active member", () => {
     const november = members.map((m) => m.byMonth["2026-11"]);
-    expect(teamAverage(november, "conversion")).toBe(25); // 15 of 60, not the mean of 20% and 50%
-    expect(teamAverage(november, "totalAdded")).toBe(30);
+    expect(teamAverage(november, "conversion")).toBe(25); // 150 of 600, not the mean of 20% and 50%
+    expect(teamAverage(november, "totalAdded")).toBe(300);
     expect(teamAverage([undefined], "conversion")).toBeNull();
   });
   it("marks low samples for rates only, and never lets one top the ranking", () => {
     expect(isLowSample(b.period, "conversion")).toBe(true);
     expect(isLowSample(b.period, "completed")).toBe(false);
-    expect(isLowSample(row("z", "x", 20, 0), "conversion")).toBe(false);
+    expect(isLowSample(row("z", "x", 249, 0), "conversion")).toBe(true);
+    expect(isLowSample(row("z", "x", 250, 0), "conversion")).toBe(false);
     expect(rankMembers([b, a], "conversion").map((m) => m.id)).toEqual(["a", "b"]);
     expect(rankMembers([b, a], "completed").map((m) => m.id)).toEqual(["a", "b"]);
   });
   it("compares the last two finished months, not the one in progress", () => {
-    const [m] = trendMembers([row("a", "2026-10", 100, 10), row("a", "2026-11", 100, 15), row("a", "2026-12", 100, 1)], trendMonths(now, 3));
+    const [m] = trendMembers([row("a", "2026-10", 300, 30), row("a", "2026-11", 300, 45), row("a", "2026-12", 300, 3)], trendMonths(now, 3));
     expect(lastFullMonthChange(m, trendMonths(now, 3), "conversion")).toMatchObject({ month: "2026-11", previous: "2026-10", from: 10, to: 15, difference: 5 });
     const [flat] = trendMembers([row("a", "2026-10", 3000, 300), row("a", "2026-11", 3001, 301)], trendMonths(now, 3));
     expect(lastFullMonthChange(flat, trendMonths(now, 3), "conversion")).toMatchObject({ difference: 0 });
     expect(lastFullMonthChange(b, trendMonths(now, 3), "conversion")).toBeNull();
-    const [small] = trendMembers([row("a", "2026-10", 5, 1), row("a", "2026-11", 100, 14)], trendMonths(now, 3));
+    const [small] = trendMembers([row("a", "2026-10", 249, 25), row("a", "2026-11", 300, 42)], trendMonths(now, 3));
     expect(lastFullMonthChange(small, trendMonths(now, 3), "conversion")).toBe("too_few");
   });
   it("formats missing values as a dash", () => {

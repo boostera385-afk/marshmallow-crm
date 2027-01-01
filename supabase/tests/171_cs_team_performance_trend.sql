@@ -1,5 +1,6 @@
 -- WRITE-BASED, disposable fixture only; never run on shared production.
--- Behavioral checks for 20261231004000_cs_team_performance_trend.sql.
+-- Behavioral checks for 20261231004000_cs_team_performance_trend.sql and
+-- 20261231004100_cs_team_performance_tech_conversate.sql.
 -- Run with scripts/test-cs-team-performance-db.mjs.
 BEGIN;
 CREATE TEMP TABLE trend_checks(name text,result text);
@@ -61,5 +62,9 @@ SELECT pg_temp.check_trend('7 reversed, oversized, missing or unknown inputs are
 RESET ROLE;
 SELECT pg_temp.check_trend('8 anon cannot execute it', NOT has_function_privilege('anon','public.cs_team_performance_trend(timestamptz,timestamptz,text)','EXECUTE')
   AND has_function_privilege('authenticated','public.cs_team_performance_trend(timestamptz,timestamptz,text)','EXECUTE'));
+INSERT INTO public.leads(status,created_by,created_at) VALUES ('tech_conversate_cx','71000000-0000-4000-8000-00000000000c','2026-12-10 12:00Z');
+SELECT pg_temp.as_user('71000000-0000-4000-8000-00000000000a');
+SELECT pg_temp.check_trend('9 Tech Conversate Cx counts as Scheduled in its month',
+  (SELECT array_agg(total_added||'/'||engaged||'/'||scheduled||'/'||completed) FROM public.cs_team_performance_trend('2026-12-01','2026-12-31','UTC')) = ARRAY['1/1/1/0']);
 SELECT * FROM trend_checks ORDER BY name;
 ROLLBACK;

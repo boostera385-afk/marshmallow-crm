@@ -147,6 +147,17 @@ queue instead of anti-joining every lead (~4,200 buffers / 68 ms per minute
 before, ~1 ms after). A daily `jellybean-lead-match-sweep` (03:53 UTC) re-queues
 any lead that has no answer as a safety net.
 
+## CS Team Performance formulas and 250-lead rating (2027-01-01; migration 20261231004100 awaiting approval)
+
+CRM-only; Donut has no Analytics (no extension change). Each number column explains its
+formula on hover, keyboard focus or tap. A member is rated Good / Fair / Low only from
+250 leads in the selected period (was 20); below that the rate stays grey, "Not Yet
+Evaluated". Performance Graph follows the same rule per month and per period.
+Migration `20261231004100_cs_team_performance_tech_conversate.sql` counts Tech Conversate
+Cx as Scheduled in both database functions, like the report built from readable leads.
+Apply it before publishing the CRM. Harnesses `170`/`171` via
+`scripts/test-cs-team-performance-db.mjs`.
+
 ## Performance Graph (2026-12-31; migration 20261231004000 applied 2026-12-31)
 
 CRM-only; Donut has no Analytics (no extension change). Analytics → **Performance

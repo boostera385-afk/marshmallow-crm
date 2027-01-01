@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import Analytics from "./Analytics";
 
 const state = vi.hoisted(() => ({
@@ -24,7 +25,7 @@ const teamRows = [
   { member_id: "u-x", member_name: null, member_role: "customer_service", total_added: 0, engaged: 0, scheduled: 0, completed: 0, cancelled: 0 },
 ];
 function mount() {
-  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Analytics /></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><TooltipProvider><Analytics /></TooltipProvider></QueryClientProvider>);
 }
 const rows = () => within(screen.getByRole("table")).getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent));
 beforeEach(() => {
@@ -47,9 +48,9 @@ describe("CS Team Performance access in Analytics", () => {
     expect(screen.queryByText("Overview")).not.toBeInTheDocument();
     await screen.findByText("Dee");
     expect(rows()).toEqual([
-      ["Dee", "CS Admin", "10", "9", "4", "2", "3", "20.0% (Too few leads to judge)"],
-      ["Bea", "CS", "3", "2", "2", "1", "1", "33.3% (Too few leads to judge)"],
-      ["Unknown CS Agent", "CS", "0", "0", "0", "0", "0", "0.0% (Too few leads to judge)"],
+      ["Dee", "CS Admin", "10", "9", "4", "2", "3", "20.0% (Not Yet Evaluated)"],
+      ["Bea", "CS", "3", "2", "2", "1", "1", "33.3% (Not Yet Evaluated)"],
+      ["Unknown CS Agent", "CS", "0", "0", "0", "0", "0", "0.0% (Not Yet Evaluated)"],
     ]);
     // One aggregate call; no lead rows, roles or profiles are read in the browser.
     expect(state.rpc).toHaveBeenCalledTimes(1);
@@ -65,7 +66,7 @@ describe("CS Team Performance access in Analytics", () => {
     await screen.findByText("Dee");
     expect(within(screen.getByRole("table")).getByRole("columnheader", { name: "Cancelled" })).toBeInTheDocument();
     expect(rows().map((row) => row[6])).toEqual(["—", "—", "—"]);
-    expect(rows()[0]).toEqual(["Dee", "CS Admin", "10", "9", "4", "2", "—", "20.0% (Too few leads to judge)"]);
+    expect(rows()[0]).toEqual(["Dee", "CS Admin", "10", "9", "4", "2", "—", "20.0% (Not Yet Evaluated)"]);
   });
 
   it("rejects a malformed cancelled count instead of showing it", async () => {
@@ -80,7 +81,7 @@ describe("CS Team Performance access in Analytics", () => {
     const member = (id: string, total: number, completed: number, cancelled: number) =>
       ({ member_id: id, member_name: id, member_role: "customer_service", total_added: total, engaged: total, scheduled: completed, completed, cancelled });
     state.rpc.mockResolvedValue({
-      data: [member("Good", 100, 12, 5), member("Fair", 90, 6, 9), member("Low", 80, 4, 0), member("Small", 19, 19, 0)],
+      data: [member("Good", 250, 30, 5), member("Fair", 300, 20, 9), member("Low", 400, 20, 0), member("Small", 249, 249, 0)],
       error: null,
     });
     mount();
@@ -95,20 +96,21 @@ describe("CS Team Performance access in Analytics", () => {
     expect(band("Fair")).toHaveClass("text-amber-600");
     expect(band("Low")).toHaveAttribute("data-band", "low");
     expect(band("Low")).toHaveClass("text-red-600");
-    // 100% from 19 leads is not judged.
+    // 100% from 249 leads is still not evaluated.
     expect(band("Small")).toHaveAttribute("data-band", "insufficient");
     expect(band("Small")).toHaveClass("text-muted-foreground");
+    expect(band("Small")).toHaveTextContent("100.0% (Not Yet Evaluated)");
 
     // A zero is neutral, never green or red.
     const cells = (name: string) => within(row(name)).getAllByRole("cell");
     expect(cells("Low")[6]).toHaveTextContent("0");
     expect(cells("Low")[6]).not.toHaveClass("text-red-600");
     expect(cells("Good")[6]).toHaveClass("text-red-600");
-    expect(within(cells("Fair")[6]).getByText("9")).toHaveAttribute("title", "9 of 90 leads cancelled (10.0%)");
-    expect(within(cells("Good")[6]).getByText("5")).toHaveAttribute("title", "5 of 100 leads cancelled (5.0%)");
+    expect(within(cells("Fair")[6]).getByText("9")).toHaveAttribute("title", "9 of 300 leads cancelled (3.0%)");
+    expect(within(cells("Good")[6]).getByText("5")).toHaveAttribute("title", "5 of 250 leads cancelled (2.0%)");
 
     expect(screen.getByText(/Good ≥12%/)).toBeInTheDocument();
-    expect(screen.getByText(/fewer than 20 leads/)).toBeInTheDocument();
+    expect(screen.getByText(/Not Yet Evaluated \(fewer than 250 leads\)/)).toBeInTheDocument();
   });
 
   it("reloads the team counts for a new date range", async () => {
@@ -135,7 +137,7 @@ describe("CS Team Performance access in Analytics", () => {
     fireEvent.click(screen.getByRole("tab", { name: "CS Team Performance" }));
     expect(await screen.findByText("Me")).toBeInTheDocument();
     // Only status cancelled counts; a pending cancellation request does not.
-    expect(rows()).toEqual([["Me", "CS", "3", "3", "1", "1", "1", "33.3% (Too few leads to judge)"]]);
+    expect(rows()).toEqual([["Me", "CS", "3", "3", "1", "1", "1", "33.3% (Not Yet Evaluated)"]]);
     expect(state.rpc).not.toHaveBeenCalled();
   });
 
@@ -152,6 +154,36 @@ describe("CS Team Performance access in Analytics", () => {
     state.rpc.mockResolvedValue({ data: teamRows, error: null });
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Dee")).toBeInTheDocument();
+  });
+});
+
+describe("Column formulas", () => {
+  beforeEach(() => { vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }); state.grants = ["cs_team_performance"]; });
+  const heading = (name: string) => screen.findByRole("button", { name });
+
+  it.each([
+    ["Total Added", /Leads this person created/],
+    ["Engaged", /Total Added − leads still in "Needs Quote" or "Waiting Complete Details"/],
+    ["Scheduled", /Scheduled, Tech Conversate Cx, Job in Progress/],
+    ["Jobs Completed", /Job Done, Partial Paid or Paid/],
+    ["Cancelled", /Pending cancellations are not counted/],
+    ["Conversion Rate", /Jobs Completed ÷ Total Added × 100/],
+  ])("%s shows its formula on keyboard focus and hides it on blur", async (name, formula) => {
+    mount();
+    const button = await heading(name);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    fireEvent.focus(button);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(formula);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(`${name} Formula`);
+    fireEvent.blur(button);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("opens on a tap, and Team Member and Role have no formula", async () => {
+    mount();
+    fireEvent.click(await heading("Engaged"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Engaged Formula");
+    expect(within(screen.getByRole("table")).getAllByRole("button")).toHaveLength(6);
   });
 });
 

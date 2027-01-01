@@ -1,6 +1,7 @@
 -- WRITE-BASED, disposable fixture only; never run on shared production.
 -- Behavioral checks for 20261128000000_cs_team_performance_access.sql and
--- 20261231001400_cs_team_performance_cancelled.sql (apply both first).
+-- 20261231001400_cs_team_performance_cancelled.sql and
+-- 20261231004100_cs_team_performance_tech_conversate.sql (apply all first).
 BEGIN;
 CREATE TEMP TABLE cs_checks(name text,result text);
 GRANT ALL ON cs_checks TO authenticated;
@@ -54,5 +55,10 @@ SELECT pg_temp.check_cs('7 an invalid range is rejected', pg_temp.denied('700000
 RESET ROLE;
 SELECT pg_temp.check_cs('8 anon cannot execute it', NOT has_function_privilege('anon','public.cs_team_performance(timestamptz,timestamptz)','EXECUTE')
   AND has_function_privilege('authenticated','public.cs_team_performance(timestamptz,timestamptz)','EXECUTE'));
+INSERT INTO public.leads(status,created_by,created_at) VALUES
+ ('tech_conversate_cx','70000000-0000-4000-8000-00000000000c','2026-12-10'),('job_in_progress','70000000-0000-4000-8000-00000000000c','2026-12-11');
+SELECT pg_temp.as_user('70000000-0000-4000-8000-00000000000a');
+SELECT pg_temp.check_cs('9 Tech Conversate Cx counts as Scheduled, not as completed',
+  (SELECT array_agg(total_added||'/'||engaged||'/'||scheduled||'/'||completed) FROM public.cs_team_performance('2026-12-01','2026-12-31')) = ARRAY['2/2/2/0']);
 SELECT * FROM cs_checks ORDER BY name;
 ROLLBACK;

@@ -353,7 +353,7 @@ export const DOC_SECTIONS: DocSection[] = [
     blocks: [
       { type: "p", text: "Area Insights: totals, closure and cancel rates, top cities and services, a status breakdown, cross-tab and ranking for 7 days, 30 days, 90 days or a year." },
       { type: "p", text: "Optimization (Admin only): areas ranked on jobs that actually closed; mark an area to track it afterwards." },
-      { type: "p", text: "Analytics: Operations Performance (daily intake, conversion funnel, open-lead aging, pipeline, CS agent performance, top services and sources), Lead Coverage & Sources (Admin) and CS Team Performance (leads added per CS / CS Admin and how far they progressed). Performance Graph shows the same team month by month: a line per person, a ranking and one person's details, for 3, 6 or 12 months." },
+      { type: "p", text: "Analytics: Operations Performance (daily intake, conversion funnel, open-lead aging, pipeline, CS agent performance, top services and sources), Lead Coverage & Sources (Admin) and CS Team Performance (leads added per CS / CS Admin and how far they progressed; point at a column heading for its formula; rated Good / Fair / Low from 250 leads in the chosen dates, grey \"Not Yet Evaluated\" below that). Performance Graph shows the same team month by month: a line per person, a ranking and one person's details, for 3, 6 or 12 months." },
     ],
   },
   {
