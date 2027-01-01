@@ -82,10 +82,9 @@ export function LeadCoverageSources({ startMs, endMs, rangeError }: { startMs: n
     queryFn: async ({ signal }): Promise<CoverageAnalyticsLead[]> => {
       // Reading leads directly would under-count for CS Admin, whose leads access hides
       // finished statuses. The server checks the caller and returns the whole range.
-      // Not in the generated types until the migration is applied; the result is validated.
-      const { data, error } = await supabase.rpc("get_lead_coverage_report" as never, {
+      const { data, error } = await supabase.rpc("get_lead_coverage_report", {
         p_start: new Date(startMs).toISOString(), p_end: new Date(endMs).toISOString(),
-      } as never).abortSignal(signal);
+      }).abortSignal(signal);
       if (error) throw new Error(error.message || "The coverage report is unavailable.");
       const parsed = reportSchema.safeParse(data);
       if (!parsed.success) throw new Error("The coverage report returned unexpected data.");
