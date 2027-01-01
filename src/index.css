@@ -421,6 +421,48 @@
     }
   }
 
+  /* Customer mood signs. Angry and In a hurry always move, the rest on hover or focus of
+     their chip. Transform + opacity only; still when the device asks for reduced motion. */
+  .mood-sign * {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .mood-sign .mood-flame,
+  .mood-sign .mood-flame-core,
+  .mood-sign .mood-hand,
+  .mood-sign .mood-question {
+    transform-origin: 50% 100%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mood-sign .mood-flame { animation: moodFlicker 1.1s ease-in-out infinite; }
+    .mood-sign .mood-flame-core { animation: moodFlicker 0.7s ease-in-out infinite reverse; }
+    .mood-sign .mood-hand { animation: moodSweep 2s linear infinite; }
+    .mood-trigger:is(:hover, :focus-visible) .mood-sign .mood-wave { animation: moodDrift 2.4s ease-in-out infinite; }
+    .mood-trigger:is(:hover, :focus-visible) .mood-sign .mood-wave-late { animation-delay: -1.2s; }
+    .mood-trigger:is(:hover, :focus-visible) .mood-sign .mood-bubble { animation: moodBob 1.6s ease-in-out infinite; }
+    .mood-trigger:is(:hover, :focus-visible) .mood-sign .mood-question { animation: moodTilt 1.4s ease-in-out infinite; }
+  }
+
+  @keyframes moodFlicker {
+    0%, 100% { transform: scale(1); }
+    30% { transform: scale(0.92, 1.08) skewX(-3deg); }
+    65% { transform: scale(1.05, 0.93) skewX(3deg); }
+  }
+  @keyframes moodSweep { to { transform: rotate(360deg); } }
+  @keyframes moodDrift {
+    0%, 100% { transform: translateX(-1px); }
+    50% { transform: translateX(1.5px); }
+  }
+  @keyframes moodBob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-2px); }
+  }
+  @keyframes moodTilt {
+    0%, 100% { transform: rotate(-10deg); }
+    50% { transform: rotate(10deg); }
+  }
+
   @keyframes leadDotBlink {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.45; }

@@ -273,3 +273,21 @@ describe("AI Tech Status feature access", () => {
     expect(canAccessNavItem("cs_admin", "tech_status", grant(true))).toBe(false);
   });
 });
+
+describe("Customer Mood feature access", () => {
+  const grant = (allowed: boolean): NavigationPermission[] => [{ id: "p", user_id: "u", nav_section: "customer_mood", allowed }];
+
+  it("is on for Admin and CS Admin by default, grantable to CS and Processor", () => {
+    expect(canAccessNavItem("admin", "customer_mood")).toBe(true);
+    expect(canAccessNavItem("cs_admin", "customer_mood")).toBe(true);
+    expect(canAccessNavItem("cs_admin", "customer_mood", grant(false))).toBe(false);
+    for (const role of ["customer_service", "processor"] as const) {
+      expect(canAccessNavItem(role, "customer_mood")).toBe(false);
+      expect(canAccessNavItem(role, "customer_mood", grant(true))).toBe(true);
+    }
+  });
+
+  it("is never available to Operators, who cannot read leads directly", () => {
+    for (const role of ["opr", "opr_admin"] as const) expect(canAccessNavItem(role, "customer_mood", grant(true))).toBe(false);
+  });
+});

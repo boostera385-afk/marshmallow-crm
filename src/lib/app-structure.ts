@@ -60,6 +60,7 @@ export const EDGE_FUNCTIONS: EdgeFunctionInfo[] = [
   { name: "check-urgent-lead", group: "AI checks (advisory)", purpose: "Urgent check: compares the saved lead with the customer chat before a lead becomes Urgent. Unavailable is never treated as passed.", callers: ["crm", "donut"] },
   { name: "refresh-urgent-statuses", group: "AI checks (advisory)", purpose: "Short AI Status label for each urgent lead, from its customer chat.", callers: ["crm", "schedule"] },
   { name: "lead-tech-status", group: "AI checks (advisory)", purpose: "Tech Status for a job: whether each tech marked Texted / Called agreed to it, read from their stored Quo chat (Admin and Processor).", callers: ["crm", "schedule"] },
+  { name: "customer-mood", group: "AI checks (advisory)", purpose: "Every 5 minutes, for open leads with a new customer text: reads how the customer feels (calm, angry, in a hurry, casual, confused) and keeps it only with their own words. Never replaces a mood set by hand.", callers: ["schedule"] },
   { name: "suggest-cancellation-reason", group: "AI checks (advisory)", purpose: "Suggests a cancellation reason from a fixed list.", callers: ["crm"] },
   { name: "schedule-confirmation-monitor", group: "AI checks (advisory)", purpose: "Reads replies on leads Waiting for CX for schedule confirmation and sets Ready to schedule or Customer Require New Schedule.", callers: ["schedule"] },
   { name: "job-start-monitor", group: "AI checks (advisory)", purpose: "Reads the technician's and the customer's Quo chats for Scheduled jobs past their start; both confirm contact moves the job to Job in Progress (AI), one side is a suggestion.", callers: ["schedule"] },
@@ -114,6 +115,7 @@ export const SCREENS: ScreenInfo[] = [
   { navItem: "quick_chat", path: null, purpose: "Quick Chat with the customer from a lead.", edgeFunctions: [] },
   { navItem: "tech_quick_chat", path: null, purpose: "Quick Chat with the technician from a lead.", edgeFunctions: [] },
   { navItem: "tech_status", path: null, purpose: "AI Tech Status in the urgent table and the Processor notes. Admin and Processor by default; grantable per user.", edgeFunctions: ["lead-tech-status"] },
+  { navItem: "customer_mood", path: null, purpose: "Customer Mood sign on lead cards and the lead page. Admin and CS Admin by default and the only roles that set it by hand; viewing is grantable to CS and Processor.", edgeFunctions: [] },
 ];
 
 export type DonutTargetKind = "edge" | "rpc" | "table" | "storage" | "site";

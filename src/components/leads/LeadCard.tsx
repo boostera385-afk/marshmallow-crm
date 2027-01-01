@@ -108,6 +108,7 @@ import QuoTag from "./QuoTag";
 import { statusTone } from "@/lib/status-colors";
 import { ScheduleRequirementChip } from "./ScheduleRequirementChip";
 import UrgentAICheckDialog from "./UrgentAICheckDialog";
+import { CustomerMoodControl } from "./CustomerMoodControl";
 import { FirstContactControl } from "./FirstContactControl";
 import { showsUrgentCheck } from "@/lib/urgent-verification";
 
@@ -136,6 +137,8 @@ interface LeadCardProps {
   pendingQuoteApproval?: boolean;
   /** The list already loaded this lead's first contact (call / text icon) into the cache. */
   firstContactPrefetched?: boolean;
+  /** The list loads and follows this lead's customer mood. */
+  moodPrefetched?: boolean;
   /**
    * A quote approval this viewer can decide, rendered with its actions directly
    * above the status control. Supplied by the Quote Approval page; every other
@@ -742,6 +745,7 @@ function LeadCard({
   pendingQuoteApproval = false,
   quoteApproval = null,
   firstContactPrefetched = false,
+  moodPrefetched = false,
 }: LeadCardProps) {
   const { user, role, profile, canAccess } = useAuth();
   // Operators see City, ST ZIP only: no address, customer number or technician.
@@ -1496,6 +1500,7 @@ function LeadCard({
                   {!isLocationOnlyOperator(role) && (
                     <FirstContactControl leadId={lead.id} prefetched={firstContactPrefetched} />
                   )}
+                  <CustomerMoodControl leadId={lead.id} prefetched={moodPrefetched} />
                   {isActivateCustomer && (
                     <span
                       title="Customer is ready for activation"

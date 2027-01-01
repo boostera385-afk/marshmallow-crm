@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { subscribeToLeadChanges } from "@/lib/realtime";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePrefetchCustomerMoods } from "@/hooks/useCustomerMood";
 import { FileWarning, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import LeadCard from "@/components/leads/LeadCard";
@@ -104,6 +105,8 @@ export default function QuotePendingRequests() {
     return result;
   }, [leads, search]);
 
+  usePrefetchCustomerMoods(filteredLeads.map((lead) => lead.id));
+
   return (
     <div className="mx-auto max-w-[1400px] space-y-6">
       <motion.section
@@ -164,7 +167,7 @@ export default function QuotePendingRequests() {
             <motion.div key={lead.id} variants={cardGridItem} className="relative">
               <div className="absolute -inset-0.5 z-0 rounded-[24px] bg-amber-500/20" aria-hidden="true"></div>
               <div className="relative z-10 h-full">
-                <LeadCard lead={lead} onRefresh={refetch} profiles={profiles} />
+                <LeadCard lead={lead} onRefresh={refetch} profiles={profiles} moodPrefetched />
               </div>
             </motion.div>
           ))}

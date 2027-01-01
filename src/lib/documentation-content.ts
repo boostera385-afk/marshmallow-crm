@@ -102,6 +102,7 @@ export const NAV_ACCESS_ROWS: string[][] = [
   ["quick_chat", "Quick Chat (customer)", "Admin; others when granted. Enforced by can_use_quick_chat()"],
   ["tech_quick_chat", "Tech Quick Chat", "Granted per user; hidden from CS Admin. Enforced by can_use_quick_chat()"],
   ["tech_status", "AI Tech Status", "Admin and Processor by default; grantable per user. Enforced by can_see_tech_status() and lead-tech-status"],
+  ["customer_mood", "Customer Mood", "Admin and CS Admin by default; viewing is grantable to CS and Processor, never Operators. Enforced by can_see_customer_mood()"],
 ];
 
 export const TAG_ROWS: string[][] = [
@@ -264,6 +265,7 @@ export const DOC_SECTIONS: DocSection[] = [
         type: "table",
         headers: ["Feature", "Where", "What it does"],
         rows: [
+          ["Customer Mood (customer-mood)", "Every 5 minutes, open leads with a new customer text", "Shows Calm, Angry, In a hurry, Casual or Confused on the lead with the customer's own words; no sign when it is unclear. Admin and CS Admin can set it by hand, and AI never replaces that. It never changes status, priority or schedule. Admin turns it on or off in Settings > Feature Access"],
           ["Urgent check (check-urgent-lead)", "Making a lead Urgent (CRM and Donut)", "Compares the saved lead with the whole customer conversation and the latest agreement. Suggests fixes to customer name, service type, service details and quote, each with the customer's exact words; every fix must be applied or dismissed. Address corrections come from Google geocoding, not the AI."],
           ["AI Status (refresh-urgent-statuses)", "Urgent leads box", "Short label from the customer chat: Awaiting Response, Awaiting Schedule, Schedule Confirmed, Schedule Confirmation Pending, New Schedule, Quote Rejected, Need to Cancel, Need Requote, or Needs Review. Runs every 30 minutes for changed chats; obvious cases use rules without AI."],
           ["Cancellation reason (suggest-cancellation-reason)", "Cancellation form", "Reads the last 30 messages and suggests one reason: Customer Declined Quote, Customer Unreachable, Found Another Provider, Out of Service Area, Duplicate Lead, Job Not Needed, Scheduling Conflict or Other. Gives up after 3 seconds."],

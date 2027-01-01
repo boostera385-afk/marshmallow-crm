@@ -6,6 +6,7 @@ import LeadCard from "@/components/leads/LeadCard";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
+import { usePrefetchCustomerMoods } from "@/hooks/useCustomerMood";
 import { supabase } from "@/integrations/supabase/client";
 import { subscribeToTableChanges } from "@/lib/realtime";
 import {
@@ -87,6 +88,7 @@ export default function QuoteApprovalRequests() {
     );
   }, [queryClient]);
 
+  usePrefetchCustomerMoods(requests.map((request) => request.lead_id));
   const filteredRequests = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return requests;
@@ -191,6 +193,7 @@ export default function QuoteApprovalRequests() {
               <div key={request.id} className="min-w-0">
                 <LeadCard
                   lead={lead}
+                  moodPrefetched
                   profiles={profiles}
                   onRefresh={() => void refetch()}
                   // The review actions live on the card itself, right above the
