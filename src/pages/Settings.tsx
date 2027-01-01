@@ -32,6 +32,7 @@ import MessageTemplatesTab from "@/components/settings/MessageTemplatesTab";
 import PaidLeadAccessDialog from "@/components/settings/PaidLeadAccessDialog";
 import { describePaidWindow, fetchPaidLeadAccess, setPaidLeadAccess, type PaidAccessChoice } from "@/lib/paid-lead-access";
 import { type AccessFeature } from "@/components/settings/FeatureAccessMatrix";
+import { CustomerMoodSwitch } from "@/components/settings/CustomerMoodSwitch";
 const CrmUpdates = lazy(() => import("@/pages/CrmUpdates"));
 const StructureTab = lazy(() => import("@/components/settings/StructureTab"));
 const IssuesRequestsTab = lazy(() => import("@/components/settings/IssuesRequestsTab"));
@@ -77,6 +78,7 @@ const NAV_SECTION_LABELS: Record<string, string> = {
   quick_chat: "CX Quickchat",
   tech_quick_chat: "Tech Quickchat",
   tech_status: "AI Tech Status",
+  customer_mood: "Customer Mood",
 };
 
 const roleColors: Record<AppRole, string> = {
@@ -826,13 +828,15 @@ const Settings = () => {
       searchTerms: section === "cx_updates" ? ["Get CX Update", "Get Tech Update", "CX Updates", "Tech Updates", "Question More"]
         : section === "processor_board" ? ["Dispatch Board", "Job Update Board"]
         : section === "cs_team_performance" ? ["Analytics", "CS Report", "Team Performance"]
-        : section === "tech_status" ? ["Tech Status", "Urgent", "Texted", "Called", "Agreed"] : [],
+        : section === "tech_status" ? ["Tech Status", "Urgent", "Texted", "Called", "Agreed"]
+        : section === "customer_mood" ? ["Mood", "Emotion", "Angry", "Calm", "Hurry", "Confused"] : [],
       renderControl: (target: SettingsUser) => {
         const fixedReason = section === "optimization" || section === "payment_requests"
           ? "Admin only"
           : section === "ai_assistance" ? "Customer Service roles only"
           : section === "processor_board" ? "Admin and Processor roles only"
           : section === "tech_status" && target.role === "cs_admin" ? "Tech details are hidden from CS Admin"
+          : section === "customer_mood" && (target.role === "opr" || target.role === "opr_admin") ? "Not available to Operators"
           : section === "cx_updates" || section === "notifications" ? "Admin, Processor, CS Admin and Customer Service roles"
           : section === "settings" ? "Controlled by Manage CS in Users"
           : section === "quote_pending_requests" ? "Controlled by Quotation Master"
@@ -1334,6 +1338,7 @@ const Settings = () => {
 
       {activeTab === "nav_permissions" && isAdmin && (
         <div className="space-y-4">
+          <CustomerMoodSwitch />
           <LeadCopyAccessSettings users={users} features={featureColumns} />
           {navPermissionsError && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/30 p-4"><p role="alert" className="text-sm text-destructive">Navigation permissions could not be loaded: {navPermissionsError.message}</p><Button variant="outline" onClick={() => void refetchNavPermissions()}>Retry navigation permissions</Button></div>}
         </div>

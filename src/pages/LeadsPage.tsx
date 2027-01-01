@@ -2,6 +2,7 @@ import { paymentMethodLabel } from "@/lib/payment-methods";
 import { canSeeTechSeries, matchesSeriesSearch, parseSeriesSearch } from "@/lib/tech-series";
 import { redactLeadForOperator, withOperatorLocation, isLocationOnlyOperator } from "@/lib/operator-privacy";
 import { usePrefetchFirstContacts } from "@/hooks/useLeadFirstContact";
+import { usePrefetchCustomerMoods } from "@/hooks/useCustomerMood";
 import { canSeeTechStatus, requestTechStatusCheck, useTechContactsForLeads } from "@/hooks/useLeadTechContacts";
 import { TechStatusCell } from "@/components/leads/TechTracking";
 import { fetchOperatorSafeLeads } from "@/lib/operator-safe-leads";
@@ -794,6 +795,7 @@ export default function LeadsPage() {
     [pagedIdsStr, role],
   );
   const pageFirstContacts = usePrefetchFirstContacts(pagedIdList);
+  usePrefetchCustomerMoods(pagedIdList);
   const usingMetadataFallback = metadataFallbackKey === pagedIdsStr;
   const pagedMetadataReady = usingMetadataFallback
     || paged.every((lead) => pagedMetadata[lead.id] !== undefined);
@@ -2113,6 +2115,8 @@ export default function LeadsPage() {
                 pendingQuoteApproval={metadata?.pendingQuoteApproval}
                 // If the batch failed, each card loads its own value instead.
                 firstContactPrefetched={pagedIdList.length > 0 && !pageFirstContacts.isError}
+                // A mood is a hint: if the batch fails the cards simply show none.
+                moodPrefetched
               />
             </motion.div>
             );

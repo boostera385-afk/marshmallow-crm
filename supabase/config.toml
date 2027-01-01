@@ -33,3 +33,7 @@ verify_jwt = true
 # Called only by pg_cron (cron_support_requests_cleanup) with x-cron-secret.
 [functions.support-requests-cleanup]
 verify_jwt = false
+
+# Called only by pg_cron (cron_customer_mood) with x-cron-secret.
+[functions.customer-mood]
+verify_jwt = false

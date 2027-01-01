@@ -50,6 +50,7 @@ import CompleteLeadCopyButton from "./CompleteLeadCopyButton";
 import CxUpdateRequestButton from "./CxUpdateRequestButton";
 import TechUpdateRequestButton from "./TechUpdateRequestButton";
 import NoteThread from "./NoteThread";
+import { CustomerMoodControl } from "./CustomerMoodControl";
 import { ContactHistoryStrip, FirstContactControl } from "./FirstContactControl";
 import { isLocationOnlyOperator } from "@/lib/operator-privacy";
 import NearbyAreasList, { type NearbyAreasData } from "./NearbyAreasList";
@@ -823,6 +824,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
                       <ContactHistoryStrip leadId={lead.id} />
                     </span>
                   )}
+                  <CustomerMoodControl leadId={lead.id} offerWhenEmpty />
 
                   {(formattedEditedAt || lastEditorName) && (
                     <span className="inline-flex items-center gap-1.5">

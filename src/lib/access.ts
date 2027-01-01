@@ -13,7 +13,7 @@ const DEFAULT_NAV_ACCESS: Record<AppRole, Set<NavItem>> = {
     // ai_assistance (the CS Missed-Lead Tracker) is a shared CS shift-start
     // worklist — admin, cs_admin and customer_service. See the gate in
     // canAccessNavItem below; it is not grantable to processor/opr.
-    cs_admin: new Set(["leads", "schedule", "quote_approval_requests", "urgent_review_requests", "ai_assistance", "cx_updates", "notifications"]),
+    cs_admin: new Set(["leads", "schedule", "quote_approval_requests", "urgent_review_requests", "ai_assistance", "cx_updates", "notifications", "customer_mood"]),
   // opr_admin mirrors opr's default access; the Technicians tab is granted per
   // user via navigation permissions, and unlocks add/import for this role.
   opr_admin: new Set(["leads"]),
@@ -256,6 +256,12 @@ if (navItem === "crm_updates") {
   if (navItem === "tech_status" && role === "cs_admin") {
     // Tech names and numbers are hidden from CS Admin (canSeeTechDetails), so the AI Tech
     // Status that lists them is not grantable. can_see_tech_status() refuses it too.
+    return false;
+  }
+
+  if (navItem === "customer_mood" && (role === "opr" || role === "opr_admin")) {
+    // Operators cannot read leads directly, so a grant would show nothing.
+    // can_see_customer_mood() refuses it too.
     return false;
   }
 
