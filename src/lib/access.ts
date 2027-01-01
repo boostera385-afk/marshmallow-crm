@@ -13,7 +13,7 @@ const DEFAULT_NAV_ACCESS: Record<AppRole, Set<NavItem>> = {
     // ai_assistance (the CS Missed-Lead Tracker) is a shared CS shift-start
     // worklist — admin, cs_admin and customer_service. See the gate in
     // canAccessNavItem below; it is not grantable to processor/opr.
-    cs_admin: new Set(["leads", "schedule", "quote_approval_requests", "urgent_review_requests", "ai_assistance", "cx_updates", "notifications", "customer_mood"]),
+    cs_admin: new Set(["leads", "schedule", "quote_approval_requests", "urgent_review_requests", "ai_assistance", "cx_updates", "notifications", "customer_mood", "cancellation_requests"]),
   // opr_admin mirrors opr's default access; the Technicians tab is granted per
   // user via navigation permissions, and unlocks add/import for this role.
   opr_admin: new Set(["leads"]),
@@ -79,9 +79,13 @@ export function canOpenAnalytics(canAccess: (navItem: string) => boolean): boole
   return canAccess("analytics") || canAccess("cs_team_performance");
 }
 
-/** Full lead intake coverage/source reporting is an Admin-only Analytics view. */
-export function canViewLeadCoverageAnalytics(role: AppRole | null | undefined): boolean {
-  return role === "admin";
+/**
+ * "Lead Coverage & Sources": Admin, and CS Admin with the Analytics grant. Other
+ * roles are refused even with that grant. get_lead_coverage_report() enforces the
+ * same rule and counts every lead, including statuses hidden from CS Admin.
+ */
+export function canViewLeadCoverageAnalytics(role: AppRole | null | undefined, hasAnalytics: boolean): boolean {
+  return role === "admin" || (role === "cs_admin" && hasAnalytics);
 }
 
 /**
@@ -189,8 +193,9 @@ export function technicianVisibility(role: AppRole | null | undefined): "all" | 
   return "all";
 }
 
+/** The queue. What each role may decide is canReviewCancellationRequest. */
 export const canAccessCancellationRequests = (role: AppRole | null | undefined) =>
-  role === "admin" || role === "processor";
+  role === "admin" || role === "processor" || role === "cs_admin";
 
 /**
  * opr_admin has the same access as a regular opr (read-only leads, urgent-only,

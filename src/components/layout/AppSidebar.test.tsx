@@ -7,6 +7,7 @@ import type { AppRole, NavigationPermission } from "@/types";
 import { canAccessNavItem } from "@/lib/access";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { reportRealtimeStatus, resetRealtimeHealth } from "@/lib/realtime-health";
 import AppSidebar from "./AppSidebar";
 import { notificationUnreadKey } from "@/hooks/useNotificationInbox";
 
@@ -115,6 +116,20 @@ describe("sidebar request optimization", () => {
     expect(state.reads.filter((table) => table === "lead_payment_requests")).toHaveLength(1);
     await act(async () => { state.callbacks.get("lead_payment_requests")?.(); });
     expect(state.reads.filter((table) => table === "lead_payment_requests")).toHaveLength(2);
+  });
+
+  it("shows CS Admin the cancellation queue and keeps its count fresh without realtime", async () => {
+    state.role = "cs_admin";
+    renderSidebar();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByRole("link", { name: /Cancellation requests/ })).toHaveAttribute("href", "/lead-cancellation-requests");
+    expect(state.reads.filter((table) => table === "lead_cancellation_requests")).toHaveLength(1);
+    // Realtime reports healthy: a realtime-backed badge would now wait minutes.
+    act(() => { reportRealtimeStatus("sidebar-test", "SUBSCRIBED"); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(state.reads.filter((table) => table === "lead_cancellation_requests").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByRole("link", { name: /Payment approvals/ })).toBeNull();
+    act(() => { resetRealtimeHealth(); });
   });
 
   it("keeps Processor cancellations and per-user quote grants without fetching payments", async () => {

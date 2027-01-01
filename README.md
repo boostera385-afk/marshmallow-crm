@@ -121,7 +121,7 @@ Navigation is grouped and filtered per role. Items can be granted per user throu
 | `/areas` | Area insights | `areas` |
 | `/technicians` | Technicians (Directory / OPR Report / Tech Report) | `technicians` |
 | `/optimization` | Optimization | **Admin only** (locked in UI *and* RLS) |
-| `/lead-cancellation-requests` | Cancellation approvals | admin, processor |
+| `/lead-cancellation-requests` | Cancellation approvals | admin, processor, cs_admin (CS requests only) |
 | `/lead-payment-requests` | Payment approvals | **Admin only** |
 | `/quote-approval` | Quote approval queue | grantable |
 | `/quote-pending` | Quotes to send | admin or `is_quotation_master` |

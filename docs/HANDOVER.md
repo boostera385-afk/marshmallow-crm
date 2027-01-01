@@ -85,7 +85,7 @@ Access**.
 | Role | In plain words | Sees by default |
 |---|---|---|
 | **Admin** | The owner/manager. Can see and do everything, and is the only one who can mark a lead **Paid**. | Every screen |
-| **CS Admin** | Leads the customer-service team. Reviews urgent requests and can manage CS users if allowed. | Leads, Schedule, Quote Approval, Urgent review, AI Assistance, CX/Tech Updates, Notifications |
+| **CS Admin** | Leads the customer-service team. Reviews urgent requests and CS cancellation requests, and can manage CS users if allowed. | Leads, Schedule, Quote Approval, Urgent review, Cancellation requests, AI Assistance, CX/Tech Updates, Notifications |
 | **Customer Service (CS)** | Talks to customers, creates leads, sends quotes, asks for urgent review. | Leads, Schedule, Quote Approval, AI Assistance, CX/Tech Updates, Notifications |
 | **Processor** | Dispatch. Finds and assigns technicians, follows jobs, handles cancellations. | Leads, Schedule, Processor Board, Cancellation requests, Map View, Technicians, CX/Tech Updates, Notifications |
 | **OPR (Operator)** | Works with a set of technicians. Narrow, mostly read-only view of their own leads. Cannot change a lead's status. | Leads only |
@@ -158,7 +158,7 @@ or grants allow.
 | Screen | What it is for | Who decides |
 |---|---|---|
 | **Need Attention** | Urgent leads whose schedule requirements are due or overdue. | — |
-| **Cancellation requests** | Approve or decline a cancellation, with proof image. | Admin, Processor |
+| **Cancellation requests** | Approve or decline a cancellation, with proof image. A Processor's request needs an Admin; a CS Admin decides only Customer Service requests. | Admin, Processor, CS Admin |
 | **Payment approvals** | Approve a payment and move the lead to Paid. | **Admin only** |
 | **Quote Approval** | Quotes that need approval before they are sent. | Granted reviewers |
 | **Quotes to send** | Approved quotes waiting to go to the customer. | Admin, Quotation Masters |

@@ -87,7 +87,7 @@ titles, messages and recipients:
 | Lead becomes Job in Progress, or its expected completion date changes | `job_in_progress` | Admin, Processor |
 | Lead becomes Quote Updated | `quote_updated` | quote requester, CS Admin |
 | Lead tagged Incomplete Details | `incomplete_details` | lead creator, CS Admin |
-| Cancellation request created | `cancellation_request` | Admin, plus Processor unless a Processor asked |
+| Cancellation request created | `cancellation_request` | Admin, plus Processor unless a Processor asked, plus CS Admin when Customer Service asked |
 | Paid approval request created | `paid_approval_request` | Admin |
 | Lead shared | `lead_shared` | the user it was shared with |
 | Lead assigned to an Operator | `lead_assigned` | that Operator |

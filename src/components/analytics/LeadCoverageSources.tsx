@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { format, parseISO } from "date-fns";
+import { z } from "zod";
 import { AlertCircle, ChevronLeft, ChevronRight, MapPin, Radio, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { canViewLeadCoverageAnalytics } from "@/lib/access";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchAllRows } from "@/lib/supabase-paginate";
 import {
   aggregateCoverage, COVERAGE_BUCKETS, COVERAGE_REPORT_COLORS, COVERAGE_REPORT_LABELS,
   coverageTrend, filterCoverageLeads, type CoverageAnalyticsLead, type CoverageGroup,
@@ -19,6 +19,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 
 const count = (value: number) => value.toLocaleString();
+const nullableText = z.string().nullable();
+const reportSchema = z.array(z.object({
+  created_at: z.string(), coverage_level: nullableText, coverage_area_label: nullableText,
+  city: nullableText, state: nullableText, number_name: nullableText,
+}));
 const EMPTY_ROWS: CoverageAnalyticsLead[] = [];
 const share = (value: number, total: number) => `${total ? (value / total * 100).toFixed(1) : "0.0"}%`;
 const TONES = {
@@ -60,8 +65,8 @@ function CoverageBreakdown({ title, description, groups, onChoose }: {
 }
 
 export function LeadCoverageSources({ startMs, endMs, rangeError }: { startMs: number; endMs: number; rangeError?: string | null }) {
-  const { role, user } = useAuth();
-  const allowed = canViewLeadCoverageAnalytics(role);
+  const { role, user, canAccess } = useAuth();
+  const allowed = canViewLeadCoverageAnalytics(role, canAccess("analytics"));
   const effectiveRangeError = rangeError || (!Number.isFinite(startMs) || !Number.isFinite(endMs)
     ? "Choose valid start and end dates."
     : startMs > endMs ? "Start date must be on or before the end date." : null);
@@ -72,17 +77,19 @@ export function LeadCoverageSources({ startMs, endMs, rangeError }: { startMs: n
   const areaKey = selection.range === rangeKey ? selection.area : "all";
   const choose = (dimension: "source" | "area", value: string) => setSelection({ range: rangeKey, source: sourceKey, area: areaKey, [dimension]: value });
   const query = useQuery({
-    queryKey: ["admin-lead-coverage-sources", user?.id, startMs, endMs],
+    queryKey: ["lead-coverage-sources", user?.id, role, startMs, endMs],
     enabled: allowed && !effectiveRangeError,
-    queryFn: async ({ signal }) => {
-      if (!allowed) throw new Error("This report is available to Admins only.");
-      // Existing authenticated leads SELECT RLS is preserved. No service-role
-      // credentials or new cross-role data access is introduced by this report.
-      return fetchAllRows<CoverageAnalyticsLead>((from, to) => supabase.from("leads")
-        .select("id, created_at, coverage_level, coverage_area_label, city, state, number_name")
-        .gte("created_at", new Date(startMs).toISOString()).lte("created_at", new Date(endMs).toISOString())
-        .order("created_at", { ascending: false }).order("id", { ascending: false })
-        .range(from, to).abortSignal(signal));
+    queryFn: async ({ signal }): Promise<CoverageAnalyticsLead[]> => {
+      // Reading leads directly would under-count for CS Admin, whose leads access hides
+      // finished statuses. The server checks the caller and returns the whole range.
+      // Not in the generated types until the migration is applied; the result is validated.
+      const { data, error } = await supabase.rpc("get_lead_coverage_report" as never, {
+        p_start: new Date(startMs).toISOString(), p_end: new Date(endMs).toISOString(),
+      } as never).abortSignal(signal);
+      if (error) throw new Error(error.message || "The coverage report is unavailable.");
+      const parsed = reportSchema.safeParse(data);
+      if (!parsed.success) throw new Error("The coverage report returned unexpected data.");
+      return parsed.data as CoverageAnalyticsLead[];
     },
   });
   const rows = query.data ?? EMPTY_ROWS;
@@ -98,7 +105,7 @@ export function LeadCoverageSources({ startMs, endMs, rangeError }: { startMs: n
   return (
     <section className="space-y-5" aria-label="Lead Coverage & Sources report">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div><div className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><ShieldCheck className="h-3.5 w-3.5" />Admin report</div><h2 className="text-xl font-semibold tracking-tight">Lead Coverage &amp; Sources</h2><p className="mt-1 text-sm text-muted-foreground">Understand where jobs arrive, how well those areas are covered, and which phone lines generate demand.</p></div>
+        <div><div className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><ShieldCheck className="h-3.5 w-3.5" />{role === "admin" ? "Admin report" : "Admin and CS Admin report"}</div><h2 className="text-xl font-semibold tracking-tight">Lead Coverage &amp; Sources</h2><p className="mt-1 text-sm text-muted-foreground">Understand where jobs arrive, how well those areas are covered, and which phone lines generate demand.</p></div>
         <div className="flex items-center gap-3"><span className="text-xs text-muted-foreground">Updated {format(query.dataUpdatedAt, "h:mm a")}</span><Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}><RefreshCw className={`mr-2 h-3.5 w-3.5 ${query.isFetching ? "animate-spin" : ""}`} />Refresh</Button></div>
       </div>
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-4">
