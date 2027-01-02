@@ -22,8 +22,8 @@ import { normalizeUrgentStatus } from "./urgent-status.ts";
 import { markLeadsChecked } from "./urgent-status-checks.ts";
 import { CANCEL_LABEL, CANCELLED_STATUSES, readInChunks, staleCancelledLeads } from "./urgent-status-reads.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { aiModel, aiRequest } from "./ai-model.ts";
 
-const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_MESSAGES = 40;
@@ -91,9 +91,7 @@ async function classify(apiKey: string, transcript: string, aiFetch: typeof fetc
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       signal: controller.signal,
       body: JSON.stringify({
-        model: MODEL,
-        temperature: 0,
-        max_tokens: 20,
+        ...aiRequest(20),
         response_format: {
           type: "json_schema",
           json_schema: { name: "lead_status", strict: true, schema: RESPONSE_SCHEMA },
@@ -301,7 +299,7 @@ export const createUrgentStatusHandler = ({ createClient, env, aiFetch }: Urgent
 
       await upsert({
         lead_id: lead.id, status: label, checked_at: now, last_message_at: conversation.last_message_at,
-        message_count: lines.length, source: "ai", model: MODEL,
+        message_count: lines.length, source: "ai", model: aiModel(),
       });
       refreshed++;
     }

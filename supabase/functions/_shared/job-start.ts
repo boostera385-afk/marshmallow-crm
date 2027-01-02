@@ -13,6 +13,7 @@
 // decides the status by itself.
 import { isOnlyQuestion } from "./schedule-confirmation.ts";
 import { phoneKey } from "./processor-job-status.ts";
+import { aiModel, aiRequest } from "./ai-model.ts";
 
 export type JobStartSide = "technician" | "customer";
 export type JobStartKind = "text" | "call" | "call_transcript" | "call_summary";
@@ -59,7 +60,6 @@ export interface JobStartResult {
   provider_status?: number;
 }
 
-export const JOB_START_MODEL = "gpt-4o-mini";
 /** Bumped when the worker's rules change; stored with every check (20261231002800). */
 export const JOB_START_RULES_VERSION = 4;
 const MAX_ITEMS_PER_CHAT = 120;
@@ -370,7 +370,7 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
     const response = await fetcher("https://api.openai.com/v1/chat/completions", {
       method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }, signal: controller.signal,
       body: JSON.stringify({
-        model: JOB_START_MODEL, temperature: 0, max_tokens: 500,
+        ...aiRequest(500),
         response_format: { type: "json_schema", json_schema: { name: "job_start", strict: true, schema: {
           type: "object", additionalProperties: false,
           required: ["analysis", "tech_confirms", "tech_items", "customer_confirms", "customer_items", "tech_completed", "tech_completed_items",
@@ -469,8 +469,8 @@ export async function assessJobStart(job: JobStartCheck, apiKey: string | undefi
       ...(blocked?.from === "technician" ? { block_about: blocked.about === "this_job" ? "this_job" as const : "unknown" as const } : {}),
       claims: { tech_confirms: content.tech_confirms, customer_confirms: content.customer_confirms, tech_completed: content.tech_completed,
         work_started: content.work_started === true, blocked: content.blocked },
-      rejected, evidence, rules_version: JOB_START_RULES_VERSION, model: JOB_START_MODEL };
-  } catch { return { decision: "unavailable", reason: "AI check failed or timed out. No status change.", rules_version: JOB_START_RULES_VERSION, model: JOB_START_MODEL }; }
+      rejected, evidence, rules_version: JOB_START_RULES_VERSION, model: aiModel() };
+  } catch { return { decision: "unavailable", reason: "AI check failed or timed out. No status change.", rules_version: JOB_START_RULES_VERSION, model: aiModel() }; }
   finally { clearTimeout(timer); }
 }
 
