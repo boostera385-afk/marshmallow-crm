@@ -61,6 +61,7 @@ Existing user grants are preserved. See
 ## Table of Contents
 
 - [Handover](docs/HANDOVER.md)
+- [OpenAI model switch, due 12 January 2027](docs/OPENAI_MODEL_SWITCH.md)
 - [What it does](#what-it-does)
 - [Application surface](#application-surface)
 - [Roles and permissions](#roles-and-permissions)
