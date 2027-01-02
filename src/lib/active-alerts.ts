@@ -10,7 +10,7 @@ import { activeNotificationSince } from "@/lib/notification-window";
  */
 export type PopupAlertKind = "urgent_job" | "job_in_progress" | "quote_updated" | "incomplete_details" | "system_health"
   | "ai_job_suggestion" | "ai_payment_pending" | "ai_payment_suggestion"
-  | "ai_conversate_suggestion" | "ai_tech_conversate";
+  | "ai_conversate_suggestion" | "ai_tech_conversate" | "technician_delay_alert";
 
 export interface ActiveAlert {
   id: string;
@@ -92,6 +92,7 @@ const TITLE_FALLBACK: Record<PopupAlertKind, string> = {
   ai_payment_suggestion: "[ai] approval: payment pending",
   ai_conversate_suggestion: "[ai] approval: tech conversate cx",
   ai_tech_conversate: "[ai] tech conversate cx",
+  technician_delay_alert: "technician delay alert",
 };
 
 /** Realtime rows carry `kind`; very old rows only have a title. */

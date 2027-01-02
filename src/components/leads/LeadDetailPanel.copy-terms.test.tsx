@@ -43,7 +43,7 @@ vi.mock("./CopyLeadButton", () => ({
 const Null = () => null;
 for (const path of [
   "./QuoPhoneTrigger", "./NoteThread", "./CheckTemplateButton", "./CompleteLeadCopyButton", "./CxUpdateRequestButton",
-  "./TechUpdateRequestButton", "./PaymentDialog", "./CancellationRequestSheet", "./CancellationRequestPanel",
+  "./TechUpdateRequestButton", "./TechnicianDelayAlertButton", "./PaymentDialog", "./CancellationRequestSheet", "./CancellationRequestPanel",
   "./UrgentAICheckDialog", "./LeadCoverageBadge", "./MultiDateTimePicker", "./NumberNameCombobox", "./NearbyAreasList",
   "./LeadUpdatesSection", "./LeadStatusHistoryDialog", "./AssignLeadToOperatorDialog",
 ]) vi.doMock(path, () => ({ default: Null }));

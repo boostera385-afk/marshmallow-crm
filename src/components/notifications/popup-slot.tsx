@@ -14,6 +14,8 @@ import type { ReactNode } from "react";
 export const POPUP_PRIORITY = {
   crmUpdate: 1,
   holdJob: 5,
+  // A customer is waiting right now.
+  technicianDelay: 8,
   urgent: 10,
   // A suggestion waits for a person; it shows before the Job in Progress reminder.
   aiJobStatus: 15,

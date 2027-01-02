@@ -78,6 +78,7 @@ import LeadPhotoActions from "./LeadPhotoActions";
 import CompleteLeadCopyButton from "./CompleteLeadCopyButton";
 import CxUpdateRequestButton from "./CxUpdateRequestButton";
 import TechUpdateRequestButton from "./TechUpdateRequestButton";
+import TechnicianDelayAlertButton from "./TechnicianDelayAlertButton";
 import {
   canCreateCancellationRequest,
   createCancellationRequest,
@@ -2027,6 +2028,7 @@ function LeadCard({
             <div className="flex flex-wrap items-center gap-1.5">
               <CxUpdateRequestButton leadId={lead.id} customerName={lead.customer_name} className="crm-lead-card-inner h-11 min-w-[132px] flex-1 rounded-[14px] px-3 text-[11px] font-semibold" />
               <TechUpdateRequestButton leadId={lead.id} customerName={lead.customer_name} className="crm-lead-card-inner h-11 min-w-[132px] flex-1 rounded-[14px] px-3 text-[11px] font-semibold" />
+              <TechnicianDelayAlertButton leadId={lead.id} status={lead.status} techName={lead.tech_name} techNumber={lead.tech_number} className="crm-lead-card-inner h-11 min-w-[132px] flex-1 rounded-[14px] px-3 text-[11px] font-semibold" />
               {!isOpr && (
                 <Button
                   variant="outline"
