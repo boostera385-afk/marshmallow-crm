@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { technicianJobCounts, technicianPhoneKey } from "../../supabase/functions/_shared/technician-job-counts";
+import { aiModel, aiRequest } from "../../supabase/functions/_shared/ai-model";
 import { meteredFetch, usageRecorder } from "../../supabase/functions/_shared/openai-usage";
 import { parseTechnicianQuoLink } from "../../supabase/functions/_shared/technician-quo-link";
 import { supportsTechnicianLabel } from "../../supabase/functions/_shared/technician-label-evidence";
@@ -43,7 +44,7 @@ function setup(role: string) {
   runInNewContext(transformSync(source, { loader: "ts", format: "esm" }).code, {
     createClient: () => ({ auth: { getUser: async () => ({ data: { user: { id: "fixture-user" } }, error: null }) }, from }),
     technicianJobCounts, technicianPhoneKey, parseTechnicianQuoLink, supportsTechnicianLabel,
-    historyTranscript, verifyHistoryEvidence, readLinkedTechnicianHistory, meteredFetch, usageRecorder,
+    historyTranscript, verifyHistoryEvidence, readLinkedTechnicianHistory, meteredFetch, usageRecorder, aiModel, aiRequest,
     Response: FakeResponse, AbortSignal: { timeout: () => new AbortController().signal }, fetch: fetcher,
     Deno: { env: { get: (name: string) => ["OPENAI_API_KEY", "QUO_API_KEY", "SB_SERVICE_ROLE_KEY"].includes(name) ? "fixture-key" : undefined }, serve: (callback: typeof handler) => { handler = callback; } },
   });
