@@ -12,8 +12,8 @@
 import { meteredFetch, usageRecorder } from "../_shared/openai-usage.ts";
 import { corsHeaders, jsonResponse, normalizePhone } from "../_shared/quo-ai.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { aiRequest } from "../_shared/ai-model.ts";
 
-const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const openAiFetch = meteredFetch("cancellation_reason", usageRecorder(Deno.env.get("SUPABASE_URL"), Deno.env.get("SB_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
 const REQUEST_TIMEOUT_MS = 3_000;
@@ -191,9 +191,7 @@ Deno.serve(async (req) => {
       },
       signal: controller.signal,
       body: JSON.stringify({
-        model: MODEL,
-        temperature: 0,
-        max_tokens: 80,
+        ...aiRequest(80),
         response_format: {
           type: "json_schema",
           json_schema: {

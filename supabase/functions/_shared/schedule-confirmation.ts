@@ -13,6 +13,7 @@
 // (confirmation_sent). Both decisions must cite the customer's own words.
 // SQL re-checks eligibility, freshness, matching and the quote before the only
 // possible changes (those two tag transitions) are made.
+import { aiRequest } from "./ai-model.ts";
 
 export type ScheduleDecision = {
   decision: "confirmed" | "new_schedule_needed" | "needs_review" | "unavailable";
@@ -40,7 +41,6 @@ export interface ConversationMessage {
   quo_message_id: string | null; dialogue?: DialogueLine[];
 }
 
-export const SCHEDULE_MODEL = "gpt-4o-mini";
 // A single call averages ~33 spoken lines; keep enough history for the proposal
 // our team made before the customer's short reply.
 export const MAX_TRANSCRIPT_MESSAGES = 160;
@@ -239,7 +239,7 @@ export async function assessScheduleCandidate(
     const response = await fetcher("https://api.openai.com/v1/chat/completions", {
       method: "POST", headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" }, signal: controller.signal,
       body: JSON.stringify({
-        model: SCHEDULE_MODEL, temperature: 0, max_tokens: 450,
+        ...aiRequest(450),
         // analysis comes first so the model reasons before it decides.
         response_format: { type: "json_schema", json_schema: { name: "schedule_confirmation", strict: true, schema: {
           type: "object", additionalProperties: false,

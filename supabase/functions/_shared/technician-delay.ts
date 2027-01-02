@@ -7,6 +7,7 @@
  */
 import { openAiErrorKind } from "./openai-usage.ts";
 import type { SendOutcome } from "./quo-send.ts";
+import { aiRequest } from "./ai-model.ts";
 
 export const DECISIONS = ["late", "no_show", "no_contact", "none", "unclear"] as const;
 export type Decision = (typeof DECISIONS)[number];
@@ -75,7 +76,6 @@ export function verifyAnswer(raw: unknown, check: DelayCheck): DelayAnswer | nul
   return source ? { decision: decision as Decision, messageId: source.id } : { decision: "unclear", messageId: null };
 }
 
-const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const REQUEST_TIMEOUT_MS = 12_000;
 /** Leaves time to record the last answer before the caller's 55 second limit. */
@@ -110,7 +110,7 @@ export async function runDelayAlerts(deps: DelayDeps) {
         headers: { Authorization: `Bearer ${deps.apiKey}`, "Content-Type": "application/json" },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         body: JSON.stringify({
-          model: MODEL, temperature: 0, max_tokens: 250,
+          ...aiRequest(250),
           response_format: { type: "json_schema", json_schema: { name: "technician_delay", strict: true, schema: RESPONSE_SCHEMA } },
           messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: userPrompt(check) }],
         }),

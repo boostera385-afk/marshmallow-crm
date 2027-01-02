@@ -32,8 +32,8 @@ import { completeReviewTranscript, REVIEW_FIELDS, sourceConversationId, URGENT_R
 import { technicianPhoneKey } from "../_shared/technician-job-counts.ts";
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { aiModel, aiRequest } from "../_shared/ai-model.ts";
 
-const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const openAiFetch = meteredFetch("urgent_check", usageRecorder(Deno.env.get("SUPABASE_URL"), Deno.env.get("SB_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
 // A customer waiting on a dispatch decision should not be watching a spinner
@@ -258,9 +258,7 @@ Deno.serve(async (req) => {
       },
       signal: controller.signal,
       body: JSON.stringify({
-        model: MODEL,
-        temperature: 0,
-        max_tokens: 3000,
+        ...aiRequest(3000),
         response_format: {
           type: "json_schema",
           json_schema: {
@@ -390,7 +388,7 @@ const customerAddress = verifiedCustomerAddress(parsed.customer_address, chat.me
       message_count: chat.messages.length,
       address_provider: google.match ? "google" : null,
       google_address: google.match?.formattedAddress ?? null,
-      model: MODEL,
+      model: aiModel(),
       elapsed_ms: Date.now() - startedAt,
     });
   } catch (error) {
@@ -415,7 +413,7 @@ const customerAddress = verifiedCustomerAddress(parsed.customer_address, chat.me
         conversation_found: chat.messages.length > 0,
         matched_by: chat.matchedBy,
         message_count: chat.messages.length,
-        model: MODEL,
+        model: aiModel(),
         elapsed_ms: Date.now() - startedAt,
       },
       200,

@@ -16,6 +16,9 @@ Format per entry:
 
 ## Unreleased
 <!-- Staged on main / preview but not yet Published to users. Move to a dated entry on Publish. -->
+- AI model ready to switch (2027-01-02): OpenAI stops `gpt-4o-mini` on 14 January 2027. One Edge Function setting (`AI_MODEL`)
+  now moves every live AI feature to a new model without a deploy. Until it is set, nothing changes. Steps:
+  `docs/OPENAI_MODEL_SWITCH.md`.
 - Less AI use (2026-12-31, functions deployed and migrations applied the same day): technicians without a phone number were sent to AI
   again every 15 minutes because their check was never saved; it is saved now. **Refresh AI Status** skips
   chats without new messages. AI Job in Progress waits 10 minutes after a new message, so a burst is read
