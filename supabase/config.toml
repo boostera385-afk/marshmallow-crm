@@ -37,3 +37,7 @@ verify_jwt = false
 # Called only by pg_cron (cron_customer_mood) with x-cron-secret.
 [functions.customer-mood]
 verify_jwt = false
+
+# Called only by the database (delay_alert_dispatch) with x-cron-secret.
+[functions.technician-delay-alert]
+verify_jwt = false

@@ -28,7 +28,7 @@ vi.mock("sonner", () => ({ toast: { error: state.error, success: vi.fn(), info: 
 const Null = () => null;
 for (const path of [
   "./QuoPhoneTrigger", "./NoteThread", "./CopyLeadButton", "./CheckTemplateButton", "./CompleteLeadCopyButton",
-  "./CxUpdateRequestButton", "./TechUpdateRequestButton", "./CancellationRequestSheet", "./CancellationRequestPanel",
+  "./CxUpdateRequestButton", "./TechUpdateRequestButton", "./TechnicianDelayAlertButton", "./CancellationRequestSheet", "./CancellationRequestPanel",
   "./UrgentAICheckDialog", "./LeadCoverageBadge", "./MultiDateTimePicker", "./NumberNameCombobox", "./NearbyAreasList",
   "./LeadUpdatesSection", "./LeadStatusHistoryDialog", "./AssignLeadToOperatorDialog",
 ]) vi.doMock(path, () => ({ default: Null }));

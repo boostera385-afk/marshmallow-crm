@@ -52,6 +52,7 @@ import CheckTemplateButton from "@/components/leads/CheckTemplateButton";
 import CompleteLeadCopyButton from "@/components/leads/CompleteLeadCopyButton";
 import CxUpdateRequestButton from "@/components/leads/CxUpdateRequestButton";
 import TechUpdateRequestButton from "@/components/leads/TechUpdateRequestButton";
+import TechnicianDelayAlertButton from "@/components/leads/TechnicianDelayAlertButton";
 import ReminderButton from "@/components/leads/ReminderButton";
 import NoteThread from "@/components/leads/NoteThread";
 import NearbyAreasList, { type NearbyAreasData } from "@/components/leads/NearbyAreasList";
@@ -1747,6 +1748,8 @@ export default function LeadDetailPage() {
                       <CompleteLeadCopyButton lead={currentCopyLead} />
                       {!isNew && leadId && <CxUpdateRequestButton leadId={leadId} customerName={originalLead?.customer_name || form.customer_name} />}
                       {!isNew && leadId && <TechUpdateRequestButton leadId={leadId} customerName={originalLead?.customer_name || form.customer_name} />}
+                      {/* The saved job, not unsaved edits: the text goes to the saved technician. */}
+                      {!isNew && leadId && originalLead && <TechnicianDelayAlertButton leadId={leadId} status={originalLead.status} techName={originalLead.tech_name} techNumber={originalLead.tech_number} />}
                       <ReminderButton
                         lead={currentCopyLead}
                         savedLead={originalLead}
