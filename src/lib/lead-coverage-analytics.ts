@@ -10,8 +10,8 @@ export const COVERAGE_REPORT_COLORS: Record<CoverageBucket, string> = {
   good: "#10b981", normal: "#f59e0b", bad: "#f43f5e", unknown: "#94a3b8",
 };
 
+/** One lead in get_lead_coverage_report(): no id, customer or status reaches the browser. */
 export interface CoverageAnalyticsLead {
-  id: string;
   created_at: string;
   coverage_level: string | null;
   coverage_area_label: string | null;

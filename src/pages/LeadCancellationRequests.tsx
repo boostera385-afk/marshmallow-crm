@@ -19,7 +19,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import StatusBadge from "@/components/leads/StatusBadge";
-import { canReviewCancellationRequest, reviewCancellationRequest } from "@/lib/cancellation-requests";
+import { cancellationWaitingText, canReviewCancellationRequest, reviewCancellationRequest } from "@/lib/cancellation-requests";
 import { CANCELLATION_PAGE_LEAD_COLUMNS, type CancellationPageLead } from "@/lib/request-page-leads";
 import type { LeadCancellationRequest } from "@/types";
 import { toast } from "sonner";
@@ -29,8 +29,13 @@ type RequestWithLead = LeadCancellationRequest & {
   requester_name?: string | null;
 };
 
+// Once a request is approved its lead is hidden from CS Admin, so the realtime update
+// that would remove it never reaches them. Their open page re-reads the list instead.
+const CS_ADMIN_REFRESH_MS = 30_000;
+
 const roleLabel: Record<string, string> = {
   customer_service: "CS",
+  cs_admin: "CS Admin",
   processor: "Processor",
   admin: "Admin",
 };
@@ -41,6 +46,7 @@ export default function LeadCancellationRequests() {
 
   const { data: requests = [], isLoading } = useQuery<RequestWithLead[]>({
     queryKey: ["lead-cancellation-requests-page"],
+    refetchInterval: role === "cs_admin" ? CS_ADMIN_REFRESH_MS : false,
     queryFn: async () => {
       const { data: requestRows, error } = await supabase
         .from("lead_cancellation_requests")
@@ -129,10 +135,13 @@ export default function LeadCancellationRequests() {
         action,
       });
       toast.success(action === "approved" ? "Lead cancelled" : "Cancellation request rejected");
-      queryClient.invalidateQueries({ queryKey: ["lead-cancellation-requests-page"] });
       queryClient.invalidateQueries({ queryKey: ["leads"] });
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Failed to review request");
+    } finally {
+      // Also after a failure: someone else may already have decided this request.
+      queryClient.invalidateQueries({ queryKey: ["lead-cancellation-requests-page"] });
+      queryClient.invalidateQueries({ queryKey: ["pending-cancellations-count"] });
     }
   };
 
@@ -265,7 +274,7 @@ export default function LeadCancellationRequests() {
                         </>
                       ) : (
                         <p className="rounded-xl border border-border/60 px-3 py-2 text-center text-xs text-muted-foreground">
-                          {request.requested_by_role === "processor" ? "Waiting for Admin approval" : "Waiting for Admin or Processor approval"}
+                          {cancellationWaitingText(request.requested_by_role)}
                         </p>
                       )}
                     </div>

@@ -43,6 +43,7 @@ import {
   canReviewCancellationRequest,
   reviewCancellationRequest,
   getCancellationApproverRoles,
+  cancellationWaitingText,
 } from "./cancellation-requests";
 import { supabase } from "@/integrations/supabase/client";
 import { logActivity } from "@/lib/activity";
@@ -160,10 +161,30 @@ describe("cancellation role gates", () => {
     expect(canReviewCancellationRequest("admin", { status: "approved", requested_by_role: "customer_service" } as never)).toBe(false);
   });
 
-  it("routes approvals to admin for processor requests, and admin+processor otherwise", () => {
+  it("lets a CS Admin decide Customer Service requests only", () => {
+    const from = (role: string, status = "pending") => ({ status, requested_by_role: role }) as never;
+    expect(canReviewCancellationRequest("cs_admin", from("customer_service"))).toBe(true);
+    expect(canReviewCancellationRequest("cs_admin", from("cs_admin"))).toBe(false);
+    expect(canReviewCancellationRequest("cs_admin", from("processor"))).toBe(false);
+    expect(canReviewCancellationRequest("cs_admin", from("customer_service", "approved"))).toBe(false);
+  });
+
+  it("refuses a CS Admin review of a CS Admin request before calling the server", async () => {
+    rpcSpy.mockClear();
+    await expect(reviewCancellationRequest({
+      request: { id: "req-1", status: "pending", requested_by_role: "cs_admin" } as never,
+      lead, reviewerRole: "cs_admin", action: "approved",
+    })).rejects.toThrow("do not have permission");
+    expect(rpcSpy).not.toHaveBeenCalled();
+  });
+
+  it("names the approvers for each requester, and says so to people who must wait", () => {
     expect(getCancellationApproverRoles("processor")).toEqual(["admin"]);
-    expect(getCancellationApproverRoles("customer_service")).toEqual(["admin", "processor"]);
+    expect(getCancellationApproverRoles("customer_service")).toEqual(["admin", "processor", "cs_admin"]);
     expect(getCancellationApproverRoles("cs_admin")).toEqual(["admin", "processor"]);
+    expect(cancellationWaitingText("processor")).toBe("Waiting for Admin approval");
+    expect(cancellationWaitingText("cs_admin")).toBe("Waiting for Admin or Processor approval");
+    expect(cancellationWaitingText("customer_service")).toBe("Waiting for Admin, Processor or CS Admin approval");
   });
 });
 

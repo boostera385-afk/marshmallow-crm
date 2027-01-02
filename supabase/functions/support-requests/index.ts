@@ -8,6 +8,7 @@
 // =============================================================================
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
+  CLOSED_STATUSES,
   SCREENSHOT_BUCKET,
   createSupportRequestHandler,
   postToSlackWebhook,
@@ -65,6 +66,32 @@ Deno.serve(createSupportRequestHandler({
   },
   async uploadScreenshot(path, bytes, contentType) {
     const { error } = await admin.storage.from(SCREENSHOT_BUCKET).upload(path, bytes, { contentType, upsert: false });
+    if (error) throw new Error(error.message);
+  },
+  async listClosed(ids) {
+    const { data, error } = await admin.from("support_requests").select("id, screenshot_paths").in("id", ids).in("status", [...CLOSED_STATUSES]);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  },
+  async removeFiles(paths) {
+    const { error } = await admin.storage.from(SCREENSHOT_BUCKET).remove(paths);
+    if (error) throw new Error(error.message);
+  },
+  async deleteClosed(ids) {
+    const { data, error } = await admin.from("support_requests").delete().in("id", ids).in("status", [...CLOSED_STATUSES]).select("ref");
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((row) => Number(row.ref));
+  },
+  async logDeletion({ userId, userName, refs }) {
+    const numbers = refs.map((ref) => `#${ref}`).join(", ");
+    const { error } = await admin.from("activity_logs").insert({
+      user_id: userId,
+      user_name: userName,
+      action: "support_requests_deleted",
+      target_type: "support_request",
+      target_id: numbers,
+      details: JSON.stringify({ refs, message: `Deleted ${refs.length === 1 ? "request" : "requests"} ${numbers} from Issues & Requests.` }),
+    });
     if (error) throw new Error(error.message);
   },
   postSlack: (message) => postToSlackWebhook(Deno.env.get("SLACK_REQUESTS_WEBHOOK_URL"), message),

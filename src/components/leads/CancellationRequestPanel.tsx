@@ -1,7 +1,7 @@
 import { AlertCircle, CheckCircle2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AppRole, LeadCancellationRequest } from "@/types";
-import { canReviewCancellationRequest } from "@/lib/cancellation-requests";
+import { cancellationWaitingText, canReviewCancellationRequest } from "@/lib/cancellation-requests";
 
 interface CancellationRequestPanelProps {
   request: LeadCancellationRequest | null;
@@ -13,6 +13,7 @@ interface CancellationRequestPanelProps {
 
 const roleLabel: Record<string, string> = {
   customer_service: "CS",
+  cs_admin: "CS Admin",
   processor: "Processor",
   admin: "Admin",
 };
@@ -27,7 +28,6 @@ export default function CancellationRequestPanel({
   if (!request) return null;
 
   const canReview = canReviewCancellationRequest(role, request);
-  const approverText = request.requested_by_role === "processor" ? "Waiting for Admin approval" : "Waiting for Processor/Admin approval";
 
   return (
     <div className="mx-4 mt-3 rounded-[22px] border border-destructive/20 bg-destructive/[0.055] p-3.5 text-[12px] shadow-[0_18px_30px_-25px_rgba(239,68,68,0.22)] dark:bg-destructive/[0.10]">
@@ -72,7 +72,7 @@ export default function CancellationRequestPanel({
             </div>
           ) : (
             <p className="rounded-xl border border-border/60 bg-background/60 px-2.5 py-2 text-[11px] font-medium text-muted-foreground">
-              {approverText}
+              {cancellationWaitingText(request.requested_by_role)}
             </p>
           )}
         </div>

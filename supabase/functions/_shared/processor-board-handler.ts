@@ -6,10 +6,10 @@ import { readProcessorHistory } from "./processor-history.ts";
 import { processorCallTranscripts, type StoredProcessorCall, type ProcessorCallCoverage } from "./processor-call-transcripts.ts";
 import { applyCustomerView, leadWindowStart, NO_CHAT_FACTS, PROCESSOR_BOARD_STATUSES, PROCESSOR_POLICY, PROCESSOR_SYSTEM_PROMPT, selectCustomerWindow, selectLeadWindow, verifyCustomerView, verifyProcessorFacts, type CustomerWindow, type ProcessorFacts } from "./processor-lead-window.ts";
 import { buildJobTimeline, mergeTimeline, timelineFacts, timelineSettlesJob, TIMELINE_RULES_VERSION } from "./processor-job-timeline.ts";
+import { aiRequest } from "./ai-model.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Cache-Control": "no-store" };
 const LEAD_COLUMNS = "id,job_id,customer_name,customer_phone,address,service_type,tech_number,scheduled_date,scheduled_time_start,scheduled_time_end,status,updated_at,created_at";
-const MODEL = "gpt-4o-mini";
 const TIMEZONES = ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Phoenix", "Pacific/Honolulu", "America/Anchorage"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Other jobs for the same technician, named so AI can ignore them. Recent only.
@@ -38,7 +38,7 @@ async function askAi(deps: Deps, system: string, user: unknown, maxTokens: numbe
   try {
     response = await (deps.fetcher ?? fetch)("https://api.openai.com/v1/chat/completions", {
       method: "POST", headers: { Authorization: `Bearer ${deps.env("OPENAI_API_KEY")}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(45000),
-      body: JSON.stringify({ model: MODEL, temperature: 0, max_tokens: maxTokens, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(user) }] }),
+      body: JSON.stringify({ ...aiRequest(maxTokens), response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: JSON.stringify(user) }] }),
     });
   } catch { throw new ProcessorReviewError("AI review timed out or could not connect. Previous result is kept; check again.", "ai_connection", true); }
   if (!response.ok) throw new ProcessorReviewError(response.status === 429 ? "AI provider is rate limited. Wait a minute, then check again." : [401, 403].includes(response.status) ? "AI provider rejected its server credentials. Ask Admin to check configuration." : "AI provider is unavailable. Previous result is kept; check again.", "ai_provider", ![401, 403].includes(response.status));

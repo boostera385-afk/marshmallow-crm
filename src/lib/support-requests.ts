@@ -160,6 +160,38 @@ export function resendSupportRequestToSlack(id: string) {
   return callSupportRequests<{ ok: true; slack: SlackDelivery }>({ action: "resend", id });
 }
 
+/** Only closed requests can be deleted, so active work is never removed by mistake. */
+export const isRequestClosed = (status: RequestStatus) => status === "done" || status === "rejected";
+
+const DELETE_BATCH = 100;
+
+export interface DeleteRequestsResult {
+  refs: number[];
+  /** Reopened or already deleted by someone else. */
+  skipped: number;
+  logged: boolean;
+  /** Set when a later batch failed: `refs` are gone, the rest are still there. */
+  error?: string;
+}
+
+/** Permanently deletes closed requests and their screenshots (Admin; checked on the server). */
+export async function deleteSupportRequests(ids: string[]): Promise<DeleteRequestsResult> {
+  const total: DeleteRequestsResult = { refs: [], skipped: 0, logged: true };
+  for (let start = 0; start < ids.length; start += DELETE_BATCH) {
+    try {
+      const batch = await callSupportRequests<DeleteRequestsResult>({ action: "delete", ids: ids.slice(start, start + DELETE_BATCH) });
+      total.refs.push(...batch.refs);
+      total.skipped += batch.skipped;
+      total.logged &&= batch.logged;
+    } catch (error) {
+      if (!total.refs.length) throw error;
+      total.error = error instanceof Error ? error.message : CONNECTION_MESSAGE;
+      return total;
+    }
+  }
+  return total;
+}
+
 /** What to tell the sender after a saved request. Never says "failed" for a saved one. */
 export function describeSubmitOutcome(result: SubmitRequestResult): { title: string; detail: string } {
   const title = `Request #${result.ref} sent`;

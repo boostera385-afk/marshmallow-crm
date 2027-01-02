@@ -4,70 +4,89 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CoverageAnalyticsLead } from "@/lib/lead-coverage-analytics";
 import { LeadCoverageSources } from "./LeadCoverageSources";
 
-const mocks = vi.hoisted(() => ({ role: "admin", from: vi.fn() }));
-vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: mocks.role, user: { id: "user-1" } }) }));
-vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: mocks.from } }));
+const mocks = vi.hoisted(() => ({ role: "admin", grants: [] as string[], rpc: vi.fn(), from: vi.fn() }));
+vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({
+  role: mocks.role, user: { id: "user-1" }, canAccess: (item: string) => mocks.role === "admin" || mocks.grants.includes(item),
+}) }));
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc, from: mocks.from } }));
 vi.mock("recharts", () => ({
   Bar: () => null, BarChart: () => null, CartesianGrid: () => null, Legend: () => null,
   ResponsiveContainer: () => null, Tooltip: () => null, XAxis: () => null, YAxis: () => null,
 }));
 
-function installRows(rows: CoverageAnalyticsLead[]) {
-  mocks.from.mockImplementation(() => {
-    let from = 0;
-    let to = 999;
-    const query = {
-      select: vi.fn(() => query), gte: vi.fn(() => query), lte: vi.fn(() => query), order: vi.fn(() => query),
-      range: vi.fn((start: number, end: number) => { from = start; to = end; return query; }),
-      abortSignal: vi.fn(() => Promise.resolve({ data: rows.slice(from, to + 1), error: null })),
-    };
-    return query;
-  });
-}
-const row = (id: string, overrides: Partial<CoverageAnalyticsLead> = {}): CoverageAnalyticsLead => ({
-  id, created_at: "2026-10-09T12:00:00Z", coverage_level: "good", coverage_area_label: "Dallas, TX", city: "Dallas", state: "TX", number_name: "Line A", ...overrides,
+const respond = (data: unknown, error: { message: string } | null = null) =>
+  mocks.rpc.mockImplementation(() => ({ abortSignal: () => Promise.resolve({ data, error }) }));
+const row = (overrides: Partial<CoverageAnalyticsLead> = {}): CoverageAnalyticsLead => ({
+  created_at: "2026-10-09T12:00:00Z", coverage_level: "good", coverage_area_label: "Dallas, TX", city: "Dallas", state: "TX", number_name: "Line A", ...overrides,
 });
 function renderReport(rangeError?: string) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><LeadCoverageSources startMs={Date.parse("2026-10-01")} endMs={Date.parse("2026-10-10")} rangeError={rangeError} /></QueryClientProvider>);
 }
+const findReport = () => screen.findByRole("region", { name: "Lead Coverage & Sources report" });
+const total = (region: HTMLElement) => within(region).getByText("Total incoming jobs").parentElement;
 
-describe("Admin lead coverage report", () => {
-  beforeEach(() => { mocks.role = "admin"; mocks.from.mockReset(); });
+describe("Lead coverage report", () => {
+  beforeEach(() => { mocks.role = "admin"; mocks.grants = []; mocks.rpc.mockReset(); mocks.from.mockReset(); });
 
-  it("does not query or render the report for a non-Admin", () => {
-    mocks.role = "processor";
+  it.each([["processor", ["analytics"]], ["customer_service", ["analytics"]], ["cs_admin", ["cs_team_performance"]]])(
+    "does not query or render the report for %s with %j", (role, grants) => {
+      mocks.role = role; mocks.grants = grants;
+      renderReport();
+      expect(screen.queryByRole("region", { name: "Lead Coverage & Sources report" })).not.toBeInTheDocument();
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+  it("gives CS Admin with Analytics the server's full totals, not their own lead scope", async () => {
+    mocks.role = "cs_admin"; mocks.grants = ["analytics"];
+    respond([row(), row({ coverage_level: "bad" })]);
     renderReport();
-    expect(screen.queryByRole("region", { name: "Lead Coverage & Sources report" })).not.toBeInTheDocument();
+    const region = await findReport();
+    expect(total(region)).toHaveTextContent("2");
+    expect(within(region).getByText("Admin and CS Admin report")).toBeInTheDocument();
+    // Reading leads directly would leave out statuses hidden from CS Admin.
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
   it("rejects invalid custom ranges before making a request", () => {
     renderReport("Start date must be on or before the end date.");
     expect(screen.getByRole("alert")).toHaveTextContent("Start date must be on or before the end date.");
-    expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("counts beyond PostgREST's 1000-row cap and keeps unknown coverage out of bad coverage", async () => {
-    installRows([...Array.from({ length: 1000 }, (_, i) => row(String(i))), row("extra", { coverage_level: null, number_name: "Line B" })]);
+  it("counts more than 1,000 leads in one request and keeps unknown coverage out of bad coverage", async () => {
+    respond([...Array.from({ length: 1000 }, () => row()), row({ coverage_level: null, number_name: "Line B" })]);
     renderReport();
-    const region = await screen.findByRole("region", { name: "Lead Coverage & Sources report" });
-    await waitFor(() => expect(within(region).getByText("Total incoming jobs").parentElement).toHaveTextContent((1001).toLocaleString()));
-    expect(mocks.from).toHaveBeenCalledTimes(2);
+    const region = await findReport();
+    await waitFor(() => expect(total(region)).toHaveTextContent((1001).toLocaleString()));
     expect(within(region).getByText("Unknown Coverage").parentElement).toHaveTextContent("1");
     expect(within(region).getByText("Bad Coverage").parentElement).toHaveTextContent("0");
-    const query = mocks.from.mock.results[0].value;
-    expect(query.gte).toHaveBeenCalledWith("created_at", "2026-10-01T00:00:00.000Z");
-    expect(query.lte).toHaveBeenCalledWith("created_at", "2026-10-10T00:00:00.000Z");
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc).toHaveBeenCalledWith("get_lead_coverage_report", { p_start: "2026-10-01T00:00:00.000Z", p_end: "2026-10-10T00:00:00.000Z" });
   });
 
   it("filters all report totals when a source row is selected and resets on demand", async () => {
-    installRows([row("1"), row("2", { coverage_level: "bad", number_name: "Line B" })]);
+    respond([row(), row({ coverage_level: "bad", number_name: "Line B" })]);
     renderReport();
-    const region = await screen.findByRole("region", { name: "Lead Coverage & Sources report" });
+    const region = await findReport();
     fireEvent.click(within(region).getByRole("button", { name: "Line B" }));
-    expect(within(region).getByText("Total incoming jobs").parentElement).toHaveTextContent("1");
+    expect(total(region)).toHaveTextContent("1");
     expect(within(region).getByText("Good Coverage").parentElement).toHaveTextContent("0");
     fireEvent.click(within(region).getByRole("button", { name: "Reset filters" }));
-    expect(within(region).getByText("Total incoming jobs").parentElement).toHaveTextContent("2");
+    expect(total(region)).toHaveTextContent("2");
+  });
+
+  it("shows a refusal and recovers on Try again", async () => {
+    respond(null, { message: "You do not have access to the Lead Coverage report" });
+    renderReport();
+    expect(await screen.findByRole("alert")).toHaveTextContent("You do not have access to the Lead Coverage report");
+    respond([row()]);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(total(await findReport())).toHaveTextContent("1");
+  });
+
+  it("rejects malformed data instead of showing zero totals", async () => {
+    respond({ unexpected: true });
+    renderReport();
+    expect(await screen.findByRole("alert")).toHaveTextContent("unexpected data");
   });
 });

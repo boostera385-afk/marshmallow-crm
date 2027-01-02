@@ -40,13 +40,23 @@ export const canCreateCancellationRequest = (role?: AppRole | null) =>
 export const canReviewCancellationRequest = (role: AppRole | null | undefined, request?: LeadCancellationRequest | null) => {
   if (!request || request.status !== "pending") return false;
   if (role === "admin") return true;
+  // CS Admin decides Customer Service requests only, never a CS Admin's (including their
+  // own) or a Processor's. marshmallow_private.cancellation_review enforces the same rule.
+  if (role === "cs_admin") return request.requested_by_role === "customer_service";
   return role === "processor" && (request.requested_by_role === "customer_service" || request.requested_by_role === "cs_admin");
 };
 
 export const getCancellationApproverRoles = (requesterRole: AppRole): AppRole[] => {
   if (requesterRole === "processor") return ["admin"];
+  if (requesterRole === "customer_service") return ["admin", "processor", "cs_admin"];
   return ["admin", "processor"];
 };
+
+const APPROVER_LABEL: Partial<Record<AppRole, string>> = { admin: "Admin", processor: "Processor", cs_admin: "CS Admin" };
+
+/** "Waiting for Admin or Processor approval": shown to people who cannot decide the request. */
+export const cancellationWaitingText = (requesterRole: AppRole) =>
+  `Waiting for ${getCancellationApproverRoles(requesterRole).map((role) => APPROVER_LABEL[role]).join(", ").replace(/, ([^,]+)$/, " or $1")} approval`;
 
 export async function fetchPendingCancellationRequest(leadId: string): Promise<LeadCancellationRequest | null> {
   const { data, error } = await cancellationRequestsTable()

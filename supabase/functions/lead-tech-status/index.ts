@@ -44,6 +44,7 @@ import {
   type TechRow,
   type VerdictResult,
 } from "../_shared/lead-tech-status.ts";
+import { aiRequest } from "../_shared/ai-model.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -55,7 +56,6 @@ function jsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
-const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const openAiFetch = meteredFetch("lead_tech_status", usageRecorder(Deno.env.get("SUPABASE_URL"), Deno.env.get("SB_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -86,9 +86,7 @@ async function askModel(apiKey: string, job: TechJob, messages: TechMessage[], p
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       signal: controller.signal,
       body: JSON.stringify({
-        model: MODEL,
-        temperature: 0,
-        max_tokens: 200,
+        ...aiRequest(200),
         response_format: { type: "json_schema", json_schema: { name: "tech_verdict", strict: true, schema: RESPONSE_SCHEMA } },
         messages: [
           { role: "system", content: SYSTEM_PROMPT },

@@ -6,6 +6,7 @@
  * no mood is shown. Advisory only: nothing here changes a lead or messages anyone.
  */
 import { openAiErrorKind } from "./openai-usage.ts";
+import { aiRequest } from "./ai-model.ts";
 
 export const MOODS = ["calm", "angry", "hurry", "casual", "confused"] as const;
 export type Mood = (typeof MOODS)[number];
@@ -63,7 +64,6 @@ export function verifyMood(raw: unknown, messages: MoodMessage[]): MoodResult | 
   return real ? { mood: mood as Mood, quote: words.slice(0, 300) } : { mood: null, quote: null };
 }
 
-const MODEL = "gpt-4o-mini";
 const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
 const REQUEST_TIMEOUT_MS = 15_000;
 const CONCURRENCY = 4;
@@ -89,9 +89,7 @@ export async function runMoodChecks(deps: MoodDeps) {
       headers: { Authorization: `Bearer ${deps.apiKey}`, "Content-Type": "application/json" },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       body: JSON.stringify({
-        model: MODEL,
-        temperature: 0,
-        max_tokens: 200,
+        ...aiRequest(200),
         response_format: { type: "json_schema", json_schema: { name: "customer_mood", strict: true, schema: RESPONSE_SCHEMA } },
         messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: userPrompt(messages) }],
       }),

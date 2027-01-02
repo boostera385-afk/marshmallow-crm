@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { aggregateCoverage, coverageArea, coverageBucket, coverageGroupKey, coverageSource, coverageTrend, filterCoverageLeads, type CoverageAnalyticsLead } from "./lead-coverage-analytics";
 
 const row = (overrides: Partial<CoverageAnalyticsLead> = {}): CoverageAnalyticsLead => ({
-  id: "1", created_at: "2026-10-09T12:00:00Z", coverage_level: "good", coverage_area_label: "Dallas, TX", city: "Dallas", state: "TX", number_name: "Houston Handyman", ...overrides,
+  created_at: "2026-10-09T12:00:00Z", coverage_level: "good", coverage_area_label: "Dallas, TX", city: "Dallas", state: "TX", number_name: "Houston Handyman", ...overrides,
 });
 
 describe("lead coverage intake analytics", () => {
   it("keeps unknown coverage separate and reconciles every breakdown with the total", () => {
-    const report = aggregateCoverage([row(), row({ id: "2", coverage_level: "normal" }), row({ id: "3", coverage_level: "bad" }), row({ id: "4", coverage_level: null }), row({ id: "5", coverage_level: "unexpected", number_name: null })]);
+    const report = aggregateCoverage([row(), row({ coverage_level: "normal" }), row({ coverage_level: "bad" }), row({ coverage_level: null }), row({ coverage_level: "unexpected", number_name: null })]);
     expect(report.totals).toEqual({ total: 5, good: 1, normal: 1, bad: 1, unknown: 2 });
     for (const groups of [report.areas, report.sources]) {
       expect(groups.reduce((sum, group) => sum + group.total, 0)).toBe(5);
@@ -30,9 +30,9 @@ describe("lead coverage intake analytics", () => {
   });
 
   it("applies source and area filters together so every visualization uses the same population", () => {
-    const leads = [row(), row({ id: "2", coverage_area_label: "Austin, TX" }), row({ id: "3", number_name: "Chicago Handyman" })];
+    const leads = [row(), row({ coverage_area_label: "Austin, TX" }), row({ number_name: "Chicago Handyman" })];
     const filtered = filterCoverageLeads(leads, coverageGroupKey("Houston Handyman"), coverageGroupKey("Dallas, TX"));
-    expect(filtered.map((lead) => lead.id)).toEqual(["1"]);
+    expect(filtered).toEqual([leads[0]]);
     expect(filterCoverageLeads(leads, "all", "all")).toHaveLength(3);
   });
 

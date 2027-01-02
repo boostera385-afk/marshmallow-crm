@@ -5,6 +5,8 @@
 //   submit      any role   -> saves the request, uploads screenshots, alerts Slack
 //   set_status  Admin only -> approve / in progress / done / reject, Slack update
 //   resend      Admin only -> retries a Slack alert that failed
+//   delete      Admin only -> permanently deletes Done / Rejected requests with
+//               their screenshots, and records who did it in activity_logs
 //
 // The request is saved BEFORE Slack is called: a Slack outage never loses a
 // request and never reports the save as failed. Who sent it comes from the
@@ -20,6 +22,9 @@ export type SlackStatus = "pending" | "sent" | "failed" | "not_configured";
 
 export const REQUEST_STATUSES: readonly RequestStatus[] = ["new", "approved", "in_progress", "done", "rejected"];
 export const CLOSED_STATUSES: readonly RequestStatus[] = ["done", "rejected"];
+/** Deleted by the daily clean-up. Done requests are history: only an Admin deletes them. */
+export const AUTO_DELETE_STATUSES: readonly RequestStatus[] = ["rejected"];
+export const MAX_DELETE = 100;
 export const MAX_MESSAGE = 4000;
 export const MIN_MESSAGE = 3;
 export const MAX_SCREENSHOTS = 3;
@@ -112,6 +117,12 @@ export interface RequestDeps {
   updateReport(id: string, patch: ReportPatch): Promise<SupportRequest | null>;
   uploadScreenshot(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   postSlack(message: SlackMessage): Promise<SlackResult>;
+  /** The Done / Rejected ones among these ids. */
+  listClosed(ids: string[]): Promise<{ id: string; screenshot_paths: string[] }[]>;
+  removeFiles(paths: string[]): Promise<void>;
+  /** Deletes the ids that are still Done / Rejected; returns their numbers. */
+  deleteClosed(ids: string[]): Promise<number[]>;
+  logDeletion(entry: { userId: string; userName: string; refs: number[] }): Promise<void>;
   crmBaseUrl: string;
   now(): Date;
 }
@@ -268,6 +279,7 @@ export function createSupportRequestHandler(deps: RequestDeps) {
     try {
       if (body.action === "submit") return await submit(deps, userId, body);
       if (body.action === "set_status" || body.action === "resend") return await review(deps, userId, body);
+      if (body.action === "delete") return await removeRequests(deps, userId, body);
       return reply({ error: "Invalid action" }, 400);
     } catch (error) {
       console.error("support-requests failed:", error instanceof Error ? error.message : error);
@@ -402,6 +414,46 @@ async function review(deps: RequestDeps, userId: string, body: Record<string, un
   return reply({ ok: true, report: updated, slack });
 }
 
+/**
+ * Screenshots go first, as in the clean-up: if they cannot be removed the requests
+ * stay, so no private screenshot is left behind without a request to find it by.
+ */
+async function removeRequests(deps: RequestDeps, userId: string, body: Record<string, unknown>): Promise<Response> {
+  const raw = body.ids;
+  if (!Array.isArray(raw) || !raw.length || !raw.every((id): id is string => typeof id === "string" && UUID.test(id))) {
+    return reply({ error: "Choose the requests to delete." }, 400);
+  }
+  const ids = [...new Set(raw.map((id) => id.toLowerCase()))];
+  if (ids.length > MAX_DELETE) return reply({ error: `Delete up to ${MAX_DELETE} requests at a time.` }, 400);
+  const actor = await deps.getReporter(userId);
+  if (actor.role !== "admin") return reply({ error: "Only an Admin can delete requests." }, 403);
+
+  const rows = await deps.listClosed(ids);
+  if (!rows.length) return reply({ ok: true, refs: [], skipped: ids.length, logged: true });
+  const files = rows.flatMap((row) => row.screenshot_paths ?? []);
+  if (files.length) {
+    try {
+      await deps.removeFiles(files);
+    } catch (error) {
+      console.error("request screenshots not removed:", error instanceof Error ? error.message : error);
+      return reply({ error: "The screenshots couldn't be removed, so no requests were deleted. Try again." }, 502);
+    }
+  }
+  const refs = (await deps.deleteClosed(rows.map((row) => row.id))).sort((a, b) => a - b);
+
+  // Deleted. A log failure is reported, not treated as a failed delete.
+  let logged = true;
+  if (refs.length) {
+    try {
+      await deps.logDeletion({ userId, userName: actor.name || actor.email || "Admin", refs });
+    } catch (error) {
+      logged = false;
+      console.error("request deletion not logged:", refs.join(","), error instanceof Error ? error.message : error);
+    }
+  }
+  return reply({ ok: true, refs, skipped: ids.length - refs.length, logged });
+}
+
 // ---------------------------------------------------------------------------
 // Slack incoming webhook
 // ---------------------------------------------------------------------------
@@ -433,7 +485,7 @@ export async function postToSlackWebhook(
 }
 
 // ---------------------------------------------------------------------------
-// 10-day clean-up of closed requests
+// 10-day clean-up of rejected requests
 // ---------------------------------------------------------------------------
 
 export interface CleanupDeps {
@@ -445,7 +497,7 @@ export interface CleanupDeps {
 export interface CleanupResult { deleted: number; filesRemoved: number; batches: number; stopped: "done" | "files_failed" | "limit" }
 
 /**
- * Deletes requests closed (done/rejected) before the cutoff, screenshots first.
+ * Deletes requests rejected before the cutoff, screenshots first.
  * When a screenshot cannot be removed its rows are kept, so nothing is left
  * pointing at a missing file and the next run retries.
  */

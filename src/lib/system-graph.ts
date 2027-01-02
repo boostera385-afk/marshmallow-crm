@@ -57,7 +57,7 @@ export const NODE_KIND_INFO: Record<GraphNodeKind, { label: string; color: strin
 
 /** Groups of tables shown as one data dot. Login/role checks (user_roles, profiles) are left out. */
 export const DATA_HUBS = {
-  leads: { label: "Leads", description: "Lead records and what hangs off them: notes, photos, payments, shares, Operator assignments.", tables: ["leads", "lead_notes", "lead_photos", "lead_payments", "lead_updates", "lead_shares", "lead_operator_assignments", "lead_contact_events", "lead_first_contacts", "lead_customer_moods"] },
+  leads: { label: "Leads", description: "Lead records and what hangs off them: notes, photos, payments, shares, Operator assignments.", tables: ["leads", "lead_notes", "lead_photos", "lead_payments", "lead_updates", "lead_shares", "lead_operator_assignments", "lead_contact_events", "lead_first_contacts", "lead_customer_moods", "technician_delay_alerts"] },
   quo_data: { label: "Quo conversations", description: "The CRM's copy of Quo texts and calls: conversations, messages, webhook events, numbers, flags.", tables: ["quo_conversations", "quo_messages", "quo_webhook_events", "quo_phone_numbers", "quo_conversation_flags", "quo_sync_logs", "quo_outbound_messages", "quo_pinned_conversations", "quo_number_preferences"] },
   approvals: { label: "Approval requests", description: "Quote, payment, cancellation, urgent-review, CX/Tech update and technician-change requests.", tables: ["lead_cancellation_requests", "lead_payment_requests", "lead_quote_approval_requests", "lead_urgent_review_requests", "lead_cx_update_requests", "technician_change_requests"] },
   notifications: { label: "Notifications", description: "In-app notifications for each user.", tables: ["notifications"] },
@@ -107,6 +107,7 @@ export const FUNCTION_FACTS: Record<string, FunctionFacts> = {
   "suggest-cancellation-reason": { ai: true, data: ["leads", "quo_data"] },
   "schedule-confirmation-monitor": { ai: true, data: [], dataViaDatabaseFunction: ["leads", "quo_data", "notifications"] },
   "customer-mood": { ai: true, data: [], dataViaDatabaseFunction: ["leads", "quo_data"] },
+  "technician-delay-alert": { ai: true, quoApi: true, data: [], dataViaDatabaseFunction: ["leads", "quo_data"] },
   "job-start-monitor": { ai: true, data: [], dataViaDatabaseFunction: ["leads", "quo_data"] },
   "technician-chat-assessment": { ai: true, quoApi: true, data: ["leads", "quo_data", "technicians"] },
   "marshmallow-copilot": { ai: true, data: [] },

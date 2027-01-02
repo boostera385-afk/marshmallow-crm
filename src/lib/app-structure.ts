@@ -61,6 +61,7 @@ export const EDGE_FUNCTIONS: EdgeFunctionInfo[] = [
   { name: "refresh-urgent-statuses", group: "AI checks (advisory)", purpose: "Short AI Status label for each urgent lead, from its customer chat.", callers: ["crm", "schedule"] },
   { name: "lead-tech-status", group: "AI checks (advisory)", purpose: "Tech Status for a job: whether each tech marked Texted / Called agreed to it, read from their stored Quo chat (Admin and Processor).", callers: ["crm", "schedule"] },
   { name: "customer-mood", group: "AI checks (advisory)", purpose: "Every 5 minutes, for open leads with a new customer text: reads how the customer feels (calm, angry, in a hurry, casual, confused) and keeps it only with their own words. Never replaces a mood set by hand.", callers: ["schedule"] },
+  { name: "technician-delay-alert", group: "AI checks (advisory)", purpose: "At once for each new customer text on today's jobs: when the customer is still waiting, turns on the Technician Delay Alert and texts the assigned technician a fixed message through Quo. Off / Trial / On in Settings.", callers: ["schedule"] },
   { name: "suggest-cancellation-reason", group: "AI checks (advisory)", purpose: "Suggests a cancellation reason from a fixed list.", callers: ["crm"] },
   { name: "schedule-confirmation-monitor", group: "AI checks (advisory)", purpose: "Reads replies on leads Waiting for CX for schedule confirmation and sets Ready to schedule or Customer Require New Schedule.", callers: ["schedule"] },
   { name: "job-start-monitor", group: "AI checks (advisory)", purpose: "Reads the technician's and the customer's Quo chats for Scheduled jobs past their start; both confirm contact moves the job to Job in Progress (AI), one side is a suggestion.", callers: ["schedule"] },
@@ -71,8 +72,8 @@ export const EDGE_FUNCTIONS: EdgeFunctionInfo[] = [
   { name: "processor-board-daily", group: "Processor Board", purpose: "Background re-check (every 5 minutes) of completed, unpaid jobs, including Send Dose.", callers: ["schedule"] },
 
   { name: "workflow-inbox", group: "Notifications & requests", purpose: "Notification center and request resolution API.", callers: ["crm"] },
-  { name: "support-requests", group: "Notifications & requests", purpose: "Report an issue / Request a feature: saves the request with the sender's account, alerts the team's Slack channel, Admin approves or closes it.", callers: ["crm", "donut"] },
-  { name: "support-requests-cleanup", group: "Notifications & requests", purpose: "Daily: deletes requests closed (done or rejected) more than 10 days ago, with their screenshots. Open requests are kept.", callers: ["schedule"] },
+  { name: "support-requests", group: "Notifications & requests", purpose: "Report an issue / Request a feature: saves the request with the sender's account, alerts the team's Slack channel, Admin approves, closes or deletes it (deletions are logged).", callers: ["crm", "donut"] },
+  { name: "support-requests-cleanup", group: "Notifications & requests", purpose: "Daily: deletes requests rejected more than 10 days ago, with their screenshots. Open and Done requests are kept.", callers: ["schedule"] },
   { name: "cx-update-requests", group: "Notifications & requests", purpose: "Older proxy for Get CX / Tech Update. The CRM now calls the workflow_requests database function directly.", callers: [] },
 
   { name: "admin-users", group: "Admin, data & health", purpose: "Admin user API (create, password, delete, 2FA) and the sign-in access-code check.", callers: ["crm", "donut"] },

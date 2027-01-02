@@ -85,7 +85,7 @@ export const NAV_ACCESS_ROWS: string[][] = [
   ["quo_monitor", "QUO Inbox", "Admin by default; grantable per user"],
   ["ai_assistance", "AI Assistance (Missed-Lead Tracker)", "Admin, CS Admin, CS only (fixed)"],
   ["notifications", "Notifications", "Admin, Processor, CS Admin, CS (fixed)"],
-  ["cancellation_requests", "Cancellation Requests", "Admin and Processor always; grantable to others"],
+  ["cancellation_requests", "Cancellation Requests", "Admin, Processor and CS Admin always; grantable to others. CS Admin decides Customer Service requests only"],
   ["payment_requests", "Payment Approval Pending (Paid and Partial Paid)", "Admin only (fixed)"],
   ["quote_approval_requests", "Quote Approval", "CS Admin, CS; grantable per user (only Admin and CS Admin can approve)"],
   ["quote_pending_requests", "Quotes to Send", "Admin and Quotation Masters (fixed)"],
@@ -242,7 +242,7 @@ export const DOC_SECTIONS: DocSection[] = [
     title: "10. Approval Workflows",
     blocks: [
       { type: "kv", label: "Quote approval", value: "CS choosing Pending to Send creates a request in Quote Approval; the lead keeps its status. Admin or CS Admin approves (lead moves to Quote Pending to Send for Quotation Masters) or declines (lead stays where it was). When the quote is ready the lead becomes Quote Updated and is pinned for the requester." },
-      { type: "kv", label: "Cancellation", value: "A user submits a reason and optional proof image; the lead becomes Cancellation Pending and its previous status is stored. AI can suggest a reason (section 12). Admin or Processor reviews a request; a Processor's own request needs Admin. Approve: Cancelled. Reject: previous status." },
+      { type: "kv", label: "Cancellation", value: "A user submits a reason and optional proof image; the lead becomes Cancellation Pending and its previous status is stored. AI can suggest a reason (section 12). Admin or Processor reviews a request; a Processor's own request needs Admin. CS Admin reviews Customer Service requests only, never their own. Approve: Cancelled. Reject: previous status." },
       { type: "kv", label: "Payment", value: "A Processor requests Paid or Partial Paid, carrying the amount, an optional screenshot and a comment; the lead becomes Payment Approval Pending either way. Only Admin approves (the lead becomes Paid, permanently, or Partial Paid) or rejects (previous status). Admin can mark an area for Optimization while approving." },
       { type: "kv", label: "Urgent review", value: "When CS, CS Admin or Admin makes a lead Urgent, the urgent check runs first (section 12). Processors set Urgent directly. A clean result proceeds; issues send it to Urgent Review for a CS Admin, who cannot approve their own request; unavailable must be acknowledged and is logged as urgent_unverified_acknowledged. The database gate in 20261104000000_urgent_review_gate.sql enforces that a check happened." },
       { type: "kv", label: "Technician changes", value: "Processors cannot change a technician's Good Tech or active flag directly. They request it (request_technician_change); Admin approves in Tech Approvals, or declines with a reason." },
@@ -260,11 +260,12 @@ export const DOC_SECTIONS: DocSection[] = [
     id: "ai",
     title: "12. AI Features",
     blocks: [
-      { type: "p", text: "All AI features use OpenAI gpt-4o-mini through Edge Functions; the key is the OPENAI_API_KEY Edge Function secret and never reaches the browser. Customer and technician chat text is treated as untrusted data. AI output is advisory: it never changes a status, approves a request or sends a message. If a check cannot run, it reports unavailable, never passed." },
+      { type: "p", text: "All AI features use OpenAI gpt-4o-mini through Edge Functions; the key is the OPENAI_API_KEY Edge Function secret and never reaches the browser. Customer and technician chat text is treated as untrusted data. AI output is advisory: it never approves a request or writes a message. The one automatic text is the Technician Delay Alert: a fixed message the database approves. If a check cannot run, it reports unavailable, never passed." },
       {
         type: "table",
         headers: ["Feature", "Where", "What it does"],
         rows: [
+          ["Technician Delay Alert (technician-delay-alert)", "At once, new customer texts on active jobs on the appointment day or the day after", "When the customer says the technician is late, did not come or nobody contacted them, the alert turns on and the assigned technician gets a fixed text through Quo. One text per complaint; a new one only after 60 minutes without a technician reply, at most 3 per job in 24 hours. Before the appointment time, or when anything is unclear or not delivered, Admin and Processors are notified instead. Admin sets Off, Trial or On in Settings > Feature Access"],
           ["Customer Mood (customer-mood)", "Every 5 minutes, open leads with a new customer text", "Shows Calm, Angry, In a hurry, Casual or Confused on the lead with the customer's own words; no sign when it is unclear. Admin and CS Admin can set it by hand, and AI never replaces that. It never changes status, priority or schedule. Admin turns it on or off in Settings > Feature Access"],
           ["Urgent check (check-urgent-lead)", "Making a lead Urgent (CRM and Donut)", "Compares the saved lead with the whole customer conversation and the latest agreement. Suggests fixes to customer name, service type, service details and quote, each with the customer's exact words; every fix must be applied or dismissed. Address corrections come from Google geocoding, not the AI."],
           ["AI Status (refresh-urgent-statuses)", "Urgent leads box", "Short label from the customer chat: Awaiting Response, Awaiting Schedule, Schedule Confirmed, Schedule Confirmation Pending, New Schedule, Quote Rejected, Need to Cancel, Need Requote, or Needs Review. Runs every 30 minutes for changed chats; obvious cases use rules without AI."],
@@ -355,7 +356,7 @@ export const DOC_SECTIONS: DocSection[] = [
     blocks: [
       { type: "p", text: "Area Insights: totals, closure and cancel rates, top cities and services, a status breakdown, cross-tab and ranking for 7 days, 30 days, 90 days or a year." },
       { type: "p", text: "Optimization (Admin only): areas ranked on jobs that actually closed; mark an area to track it afterwards." },
-      { type: "p", text: "Analytics: Operations Performance (daily intake, conversion funnel, open-lead aging, pipeline, CS agent performance, top services and sources), Lead Coverage & Sources (Admin) and CS Team Performance (leads added per CS / CS Admin and how far they progressed; point at a column heading for its formula; rated Good / Fair / Low from 250 leads in the chosen dates, grey \"Not Yet Evaluated\" below that). Performance Graph shows the same team month by month: a line per person, a ranking and one person's details, for 3, 6 or 12 months." },
+      { type: "p", text: "Analytics: Operations Performance (daily intake, conversion funnel, open-lead aging, pipeline, CS agent performance, top services and sources), Lead Coverage & Sources (Admin, and CS Admin with Analytics access) and CS Team Performance (leads added per CS / CS Admin and how far they progressed; point at a column heading for its formula; rated Good / Fair / Low from 250 leads in the chosen dates, grey \"Not Yet Evaluated\" below that). Performance Graph shows the same team month by month: a line per person, a ranking and one person's details, for 3, 6 or 12 months." },
     ],
   },
   {

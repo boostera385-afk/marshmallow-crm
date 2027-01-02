@@ -33,6 +33,7 @@ import PaidLeadAccessDialog from "@/components/settings/PaidLeadAccessDialog";
 import { describePaidWindow, fetchPaidLeadAccess, setPaidLeadAccess, type PaidAccessChoice } from "@/lib/paid-lead-access";
 import { type AccessFeature } from "@/components/settings/FeatureAccessMatrix";
 import { CustomerMoodSwitch } from "@/components/settings/CustomerMoodSwitch";
+import { TechnicianDelaySettings } from "@/components/settings/TechnicianDelaySettings";
 const CrmUpdates = lazy(() => import("@/pages/CrmUpdates"));
 const StructureTab = lazy(() => import("@/components/settings/StructureTab"));
 const IssuesRequestsTab = lazy(() => import("@/components/settings/IssuesRequestsTab"));
@@ -1338,6 +1339,7 @@ const Settings = () => {
 
       {activeTab === "nav_permissions" && isAdmin && (
         <div className="space-y-4">
+          <TechnicianDelaySettings />
           <CustomerMoodSwitch />
           <LeadCopyAccessSettings users={users} features={featureColumns} />
           {navPermissionsError && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-destructive/30 p-4"><p role="alert" className="text-sm text-destructive">Navigation permissions could not be loaded: {navPermissionsError.message}</p><Button variant="outline" onClick={() => void refetchNavPermissions()}>Retry navigation permissions</Button></div>}

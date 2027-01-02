@@ -49,6 +49,7 @@ import CheckTemplateButton from "./CheckTemplateButton";
 import CompleteLeadCopyButton from "./CompleteLeadCopyButton";
 import CxUpdateRequestButton from "./CxUpdateRequestButton";
 import TechUpdateRequestButton from "./TechUpdateRequestButton";
+import TechnicianDelayAlertButton from "./TechnicianDelayAlertButton";
 import NoteThread from "./NoteThread";
 import { CustomerMoodControl } from "./CustomerMoodControl";
 import { ContactHistoryStrip, FirstContactControl } from "./FirstContactControl";
@@ -866,6 +867,7 @@ const LeadDetailPanel = ({ leadId, onClose, onUpdate }: Props) => {
                 <CompleteLeadCopyButton lead={copyLead ?? lead} />
                 <CxUpdateRequestButton leadId={lead.id} customerName={lead.customer_name} />
                 <TechUpdateRequestButton leadId={lead.id} customerName={lead.customer_name} />
+                <TechnicianDelayAlertButton leadId={lead.id} status={lead.status} techName={lead.tech_name} techNumber={lead.tech_number} />
 
                 {!isOpr && (
                   <Button

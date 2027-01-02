@@ -56,11 +56,11 @@ interface AnalyticsLeadRow {
 
 const Analytics = () => {
   const { role, user, canAccess } = useAuth();
-  const canCoverageReport = canViewLeadCoverageAnalytics(role);
   const canDepartmentReport = canViewLeadDepartmentAnalytics(role);
   // "analytics" opens the whole page; "cs_team_performance" alone opens only the
   // CS Team Performance report and graph, with team-wide counts from the database.
   const fullAnalytics = canAccess("analytics");
+  const canCoverageReport = canViewLeadCoverageAnalytics(role, fullAnalytics);
   const teamWideCs = canAccess("cs_team_performance");
   const csOnly = !fullAnalytics && teamWideCs;
   const [activeTab, setActiveTab] = useState<"overview" | "cs_report" | "cs_graph" | "coverage_sources" | "departments">("overview");

@@ -12,31 +12,6 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.4"
   }
-  graphql_public: {
-    Tables: {
-      [_ in never]: never
-    }
-    Views: {
-      [_ in never]: never
-    }
-    Functions: {
-      graphql: {
-        Args: {
-          extensions?: Json
-          operationName?: string
-          query?: string
-          variables?: Json
-        }
-        Returns: Json
-      }
-    }
-    Enums: {
-      [_ in never]: never
-    }
-    CompositeTypes: {
-      [_ in never]: never
-    }
-  }
   public: {
     Tables: {
       activity_logs: {
@@ -676,6 +651,59 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      lead_customer_moods: {
+        Row: {
+          lead_id: string
+          message_at: string | null
+          mood: string | null
+          quote: string | null
+          set_by: string | null
+          source: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          lead_id: string
+          message_at?: string | null
+          mood?: string | null
+          quote?: string | null
+          set_by?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Update: {
+          lead_id?: string
+          message_at?: string | null
+          mood?: string | null
+          quote?: string | null
+          set_by?: string | null
+          source?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_customer_moods_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: true
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_customer_moods_set_by_fkey"
+            columns: ["set_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_customer_moods_set_by_fkey"
+            columns: ["set_by"]
+            isOneToOne: false
+            referencedRelation: "profiles_public"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       lead_cx_update_requests: {
         Row: {
@@ -3643,6 +3671,7 @@ export type Database = {
         Args: { p_cooldown_seconds?: number; p_trigger: string }
         Returns: boolean
       }
+      claim_customer_mood_checks: { Args: { p_limit?: number }; Returns: Json }
       claim_job_start_checks: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -3804,6 +3833,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      customer_mood_switch: { Args: { p_enabled?: boolean }; Returns: boolean }
       cx_update_requests: {
         Args: {
           p_action: string
@@ -3865,6 +3895,10 @@ export type Database = {
       }
       get_lead_copy_settings: {
         Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_lead_coverage_report: {
+        Args: { p_end: string; p_start: string }
         Returns: Json
       }
       get_lead_department_breakdown: {
@@ -4379,6 +4413,16 @@ export type Database = {
         }
         Returns: string
       }
+      save_customer_mood: {
+        Args: {
+          p_claim: string
+          p_lead_id: string
+          p_mood: string
+          p_quote: string
+          p_read_through: string
+        }
+        Returns: boolean
+      }
       save_jellybean_matches: { Args: { p_rows: Json }; Returns: number }
       save_processor_job_assessment: {
         Args: {
@@ -4421,6 +4465,10 @@ export type Database = {
       set_can_add_manual_leads: {
         Args: { allowed: boolean; target_user_id: string }
         Returns: undefined
+      }
+      set_customer_mood: {
+        Args: { p_lead_id: string; p_mood: string }
+        Returns: Json
       }
       set_lead_copy_permission: {
         Args: {
@@ -4684,9 +4732,6 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  graphql_public: {
-    Enums: {},
-  },
   public: {
     Enums: {
       app_role: [

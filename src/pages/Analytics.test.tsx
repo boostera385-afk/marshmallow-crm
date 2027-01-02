@@ -15,7 +15,7 @@ vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: state.role, u
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: state.rpc, from: state.from } }));
 vi.mock("@/lib/supabase-paginate", () => ({ fetchAllRows: async () => state.leads }));
 vi.mock("@/lib/zipCentroids", () => ({ preloadZipDataset: async () => undefined }));
-vi.mock("@/components/analytics/LeadCoverageSources", () => ({ LeadCoverageSources: () => null }));
+vi.mock("@/components/analytics/LeadCoverageSources", () => ({ LeadCoverageSources: () => <div data-testid="coverage-report" /> }));
 vi.mock("@/components/analytics/LeadDepartmentReport", () => ({ LeadDepartmentReport: ({ startMs, endMs }: { startMs: number; endMs: number }) => <div data-testid="department-report" data-start={startMs} data-end={endMs} /> }));
 vi.mock("recharts", () => ({ Bar: () => null, BarChart: () => null, CartesianGrid: () => null, Line: () => null, LineChart: () => null, Cell: () => null, ResponsiveContainer: () => null, Tooltip: () => null, XAxis: () => null, YAxis: () => null }));
 
@@ -257,5 +257,23 @@ describe("Leads by Department tab", () => {
       expect(screen.getByRole("tablist", { name: "Analytics views" })).toBeInTheDocument();
       expect(screen.queryByRole("tab", { name: "Leads by Department" })).not.toBeInTheDocument();
       expect(screen.queryByTestId("department-report")).not.toBeInTheDocument();
+    });
+});
+
+describe("Lead Coverage & Sources in Analytics", () => {
+  it.each(["admin", "cs_admin"])("opens for %s with Analytics", (role) => {
+    state.role = role; state.grants = ["analytics"];
+    mount();
+    fireEvent.click(screen.getByRole("tab", { name: "Lead Coverage & Sources" }));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Lead Coverage & Sources");
+    expect(screen.getByTestId("coverage-report")).toBeInTheDocument();
+  });
+
+  it.each([["cs_admin", ["cs_team_performance"]], ["customer_service", ["analytics"]], ["processor", ["analytics"]]])(
+    "is hidden from %s with only %j", (role, grants) => {
+      state.role = role; state.grants = grants;
+      mount();
+      expect(screen.queryByRole("tab", { name: "Lead Coverage & Sources" })).not.toBeInTheDocument();
+      expect(screen.queryByTestId("coverage-report")).not.toBeInTheDocument();
     });
 });
